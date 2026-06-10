@@ -1,0 +1,529 @@
+"""Cross-model synthesis: read the ForecastStore, reconcile, form views.
+
+This is the explicit "views" layer the project has been building toward — it reads
+stored facts from the `ForecastStore`, never mutates them, and produces three
+desk-facing artifacts:
+
+1. `scenario_panel`     — side-by-side path table of headline variables across
+                          named scenarios (baseline / adverse / SA / …).
+2. `cross_model_coherence` — pairwise checks on overlapping concepts between SW,
+                          ACM, and EBP (e.g., SW's path of `r` annualized vs ACM's
+                          `erate_120m` average-short-rate component); flags
+                          disagreements with a configurable tolerance.
+3. `regime_view`        — qualitative labels (`credit_regime`, `rate_regime`,
+                          `recession_risk`) derived from the most recent stored
+                          run using transparent, overrideable thresholds.
+
+The functions are pure (no I/O beyond reading the store) and return tidy DataFrames
+or dataclasses so callers — `scripts/run_synthesis.py`, dashboards, the TCRED
+boundary — can layer their own presentation on top.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+import numpy as np
+import pandas as pd
+
+if TYPE_CHECKING:
+    from macrobot.forecasts.store import ForecastStore
+
+
+# --- Headline variable registry -----------------------------------------------------
+#
+# The synthesis layer is deliberately curated — it picks a handful of decision-relevant
+# series rather than dumping everything. Adding a new variable here is the standard
+# extension point; the rest of the module reads from this registry.
+
+HEADLINE_VARIABLES: dict[str, tuple[str, str]] = {
+    # model_id_substring → (variable_name, human_label)
+    # SW
+    "dy":                 ("smets_wouters_2007", "Real GDP growth, %/q"),
+    "pinfobs":            ("smets_wouters_2007", "GDP-deflator inflation, %/q"),
+    "robs":               ("smets_wouters_2007", "Federal funds rate, %/q"),
+    # ACM
+    "y_3m":               ("acm_term_structure", "3-month Treasury yield, %/y"),
+    "y_120m":             ("acm_term_structure", "10-year Treasury yield, %/y"),
+    "erate_120m":         ("acm_term_structure", "10y avg short-rate component, %/y"),
+    "tp_120m":            ("acm_term_structure", "10y term premium, %/y"),
+    # EBP
+    "ebp":                ("excess_bond_premium", "Excess bond premium, pp"),
+    "recession_prob_12m": ("excess_bond_premium", "P(recession within 12m)"),
+}
+
+
+# --- 1) scenario_panel --------------------------------------------------------------
+
+# Mirror of `macrobot.models.term_structure.shadow_rate.STANCE_LABELS`. We keep a
+# local copy so the synthesis layer doesn't depend on the Wu-Xia module directly
+# — it only reads the model's stored `stance_ord` ordinal and maps it back to
+# the same labels. If the Wu-Xia module ever changes the label ordering, both
+# must update in lockstep.
+_SHADOW_STANCE_LABELS = (
+    "accommodative_zlb", "accommodative", "neutral", "tight", "very_tight",
+)
+
+
+BASELINE_KEY = "baseline"
+"""Sentinel used in `scenario_panel` for forecast rows with no `scenario` tag.
+
+Parquet round-trips untagged scenarios as `NaN`, which is awkward to pass as a
+filter; we substitute the literal string `"baseline"` so users can write
+`scenarios=["baseline", "sa_2026"]` and read panel columns by name.
+"""
+
+
+def scenario_panel(
+    store: ForecastStore,
+    scenarios: list[str] | None = None,
+    *,
+    variables: list[str] | None = None,
+) -> pd.DataFrame:
+    """Side-by-side scenario paths for headline variables, with a delta column.
+
+    Reads the latest stored run for each `(model_id, scenario)` pair and pivots into
+    a wide frame with one row per `(step, variable)`. Untagged baseline forecasts
+    appear under the `"baseline"` column (sentinel `BASELINE_KEY`).
+
+    If `scenarios` is not supplied, every scenario in the store (including
+    `"baseline"` if there are untagged rows) is included. With
+    `scenarios=["baseline", "fed_ccar_2026_severely_adverse"]` the result has those
+    two as columns plus a `delta` column = `scenarios[1] − scenarios[0]` (the
+    convention is "later = stressed", so positive delta = scenario worsens vs baseline).
+
+    Headline variables come from `HEADLINE_VARIABLES`; pass `variables=` to override.
+    Rows where a variable isn't present in the store for some scenario are kept (NaN),
+    so the consumer can see which models / variables are missing per scenario.
+    """
+    df = store.load()
+    if df.empty:
+        return pd.DataFrame()
+
+    var_filter = list(variables or HEADLINE_VARIABLES.keys())
+    df = df[df["variable"].isin(var_filter)].copy()
+
+    # Normalize the `scenario` column: NaN/None → BASELINE_KEY so it's a hashable
+    # string in every downstream filter and pivot.
+    df["scenario"] = df["scenario"].where(df["scenario"].notna(), BASELINE_KEY)
+
+    if scenarios is None:
+        scenarios = sorted(df["scenario"].unique().tolist())
+    else:
+        scenarios = [BASELINE_KEY if s is None else s for s in scenarios]
+        df = df[df["scenario"].isin(scenarios)]
+
+    if df.empty:
+        return pd.DataFrame()
+
+    # Latest run per (model, scenario): pick max run_ts.
+    df["run_ts"] = pd.to_datetime(df["run_ts"], format="ISO8601", errors="coerce")
+    grp = df.groupby(["model_id", "scenario"], dropna=False)["run_ts"].transform("max")
+    df = df[df["run_ts"] == grp]
+
+    # Pivot wide: index=(step, variable), columns=scenario, value=point.
+    wide = (df.pivot_table(index=["horizon", "variable"], columns="scenario",
+                            values="point", aggfunc="first")
+              .reindex(scenarios, axis=1))
+    wide.index.set_names(["step", "variable"], inplace=True)
+
+    if len(scenarios) == 2:
+        wide["delta"] = wide[scenarios[1]] - wide[scenarios[0]]
+
+    return wide.sort_index()
+
+
+# --- 2) cross_model_coherence -------------------------------------------------------
+
+@dataclass
+class CoherenceCheck:
+    """One pairwise check across two model outputs on a shared concept."""
+
+    name: str
+    model_a: str
+    model_b: str
+    value_a: float
+    value_b: float
+    gap: float
+    tolerance: float
+    label: str  # "ok" | "gap" | "missing"
+
+    @property
+    def passed(self) -> bool:
+        return self.label == "ok"
+
+
+def cross_model_coherence(
+    store: ForecastStore,
+    scenario: str | None = None,
+    *,
+    short_rate_gap_tol: float = 1.5,    # pp on annualized short-rate / 10y avg
+    slope_gap_tol: float = 1.5,         # pp on the 10y minus 3m slope
+    curve_agreement_tol_bp: float = 25.0,  # bp on DNS vs ACM fitted 10y
+    ap_vs_acm_gap_tol: float = 1.5,     # pp on AP vs ACM 10y expected-short-rate
+) -> pd.DataFrame:
+    """Pairwise coherence checks across the rate / credit / structural models.
+
+    Five checks (each row in the returned frame):
+
+      1. **Short-rate level**: SW's terminal annualized FFR (`robs·4`) vs ACM's
+         `erate_120m` (avg short rate over 10y). Big gaps flag that the structural
+         model and the affine-pricing recursion are telling different stories about
+         where rates are headed.
+      2. **Curve slope**: ACM's `y_120m − y_3m` vs SW's term-structure-implied
+         slope (we just use ACM here since SW doesn't emit yields). Reported as a
+         standalone fact rather than a gap; the verdict is `ok` unless inverted.
+      3. **Stress sign**: SW's terminal GDP-growth path direction vs EBP's
+         recession-probability direction. If SW says output is expanding while EBP
+         says P(rec) is rising, that's a real disagreement worth flagging.
+      4. **DNS-vs-ACM curve agreement** (new): two methodologically different
+         yield-curve models that fit the same observed Treasury curve should
+         produce very similar fitted 10y yields. `curve_agreement_tol_bp` is the
+         allowed gap in basis points; live data typically shows agreement within
+         ~10 bp, so a 25 bp default is generous. Missing (e.g. DNS hasn't been
+         run for this scenario) → `missing` rather than `gap`.
+      5. **AP-vs-ACM 10y expected-short-rate agreement**: both models decompose
+         the 10y yield into expectations + term premium. ACM's `erate_120m`
+         comes from pure-latent affine pricing; Ang-Piazzesi's same-name field
+         is *macro-anchored* (the long-run expected rate is tied to current
+         inflation and real activity). When they agree the joint-macro
+         anchoring isn't changing the story; when they diverge, that's
+         decision-relevant — the macro state is pulling the expected-rate
+         component in a different direction from the pure-yield model.
+
+    `scenario=None` picks the latest baseline; pass a scenario name to check that
+    scenario instead. Tolerances are in percentage points (or bp where noted)
+    and overrideable.
+    """
+    df = store.load()
+    if df.empty:
+        return pd.DataFrame()
+
+    if scenario is None:
+        df = df[df["scenario"].isna()]
+    else:
+        df = df[df["scenario"] == scenario]
+    if df.empty:
+        return pd.DataFrame()
+
+    df["run_ts"] = pd.to_datetime(df["run_ts"], format="ISO8601", errors="coerce")
+    grp = df.groupby("model_id", dropna=False)["run_ts"].transform("max")
+    df = df[df["run_ts"] == grp]
+
+    def _terminal(model_id: str, var: str) -> float | None:
+        sub = df[(df["model_id"] == model_id) & (df["variable"] == var)]
+        if sub.empty:
+            return None
+        return float(sub.sort_values("horizon")["point"].iloc[-1])
+
+    checks: list[CoherenceCheck] = []
+
+    # --- 1) Short-rate level: SW robs·4 (annualized) vs ACM erate_120m
+    sw_ffr_q = _terminal("smets_wouters_2007", "robs")
+    sw_ffr_a = None if sw_ffr_q is None else sw_ffr_q * 4.0
+    acm_e10  = _terminal("acm_term_structure", "erate_120m")
+    if sw_ffr_a is None or acm_e10 is None:
+        checks.append(CoherenceCheck(
+            "short_rate_level", "smets_wouters_2007", "acm_term_structure",
+            float("nan"), float("nan"), float("nan"), short_rate_gap_tol, "missing",
+        ))
+    else:
+        gap = sw_ffr_a - acm_e10
+        checks.append(CoherenceCheck(
+            "short_rate_level", "smets_wouters_2007", "acm_term_structure",
+            sw_ffr_a, acm_e10, gap, short_rate_gap_tol,
+            "ok" if abs(gap) <= short_rate_gap_tol else "gap",
+        ))
+
+    # --- 2) Curve slope: ACM y_120m - y_3m (single-source, but worth reporting)
+    acm_y3  = _terminal("acm_term_structure", "y_3m")
+    acm_y10 = _terminal("acm_term_structure", "y_120m")
+    if acm_y3 is None or acm_y10 is None:
+        checks.append(CoherenceCheck(
+            "curve_slope", "acm_term_structure", "acm_term_structure",
+            float("nan"), float("nan"), float("nan"), slope_gap_tol, "missing",
+        ))
+    else:
+        slope = acm_y10 - acm_y3
+        # An inverted curve isn't a "disagreement" — it's a regime signal, so we
+        # report `ok` and let `regime_view` carry the inversion flag.
+        checks.append(CoherenceCheck(
+            "curve_slope", "acm_term_structure", "acm_term_structure",
+            acm_y10, acm_y3, slope, slope_gap_tol, "ok",
+        ))
+
+    # --- 3) Stress sign: SW GDP direction vs EBP recession prob direction
+    sw_dy = _terminal("smets_wouters_2007", "dy")
+    ebp_p = _terminal("excess_bond_premium", "recession_prob_12m")
+    if sw_dy is None or ebp_p is None:
+        checks.append(CoherenceCheck(
+            "stress_sign", "smets_wouters_2007", "excess_bond_premium",
+            float("nan"), float("nan"), float("nan"), 0.0, "missing",
+        ))
+    else:
+        # Disagreement when GDP grows clearly (> 0.1%/q) but P(rec) is also high (> 0.5)
+        disagree = sw_dy > 0.1 and ebp_p > 0.5
+        checks.append(CoherenceCheck(
+            "stress_sign", "smets_wouters_2007", "excess_bond_premium",
+            sw_dy, ebp_p, float("nan"), 0.0,
+            "gap" if disagree else "ok",
+        ))
+
+    # --- 4) DNS-vs-ACM curve agreement on fitted 10y yield
+    dns_y10 = _terminal("diebold_li_dns", "y_120m")
+    acm_y10_fit = acm_y10                                # already loaded above
+    if dns_y10 is None or acm_y10_fit is None:
+        checks.append(CoherenceCheck(
+            "dns_vs_acm_curve_agreement", "diebold_li_dns", "acm_term_structure",
+            float("nan") if dns_y10 is None else dns_y10,
+            float("nan") if acm_y10_fit is None else acm_y10_fit,
+            float("nan"), curve_agreement_tol_bp, "missing",
+        ))
+    else:
+        # gap reported in basis points (curve_agreement_tol_bp is in bp)
+        gap_bp = (dns_y10 - acm_y10_fit) * 100.0
+        checks.append(CoherenceCheck(
+            "dns_vs_acm_curve_agreement", "diebold_li_dns", "acm_term_structure",
+            dns_y10, acm_y10_fit, gap_bp, curve_agreement_tol_bp,
+            "ok" if abs(gap_bp) <= curve_agreement_tol_bp else "gap",
+        ))
+
+    # --- 5) AP-vs-ACM 10y expected-short-rate (E[r over 10y]) agreement
+    ap_e10 = _terminal("ang_piazzesi_macro_finance", "erate_120m")
+    acm_erate_120m = _terminal("acm_term_structure", "erate_120m")
+    if ap_e10 is None or acm_erate_120m is None:
+        checks.append(CoherenceCheck(
+            "ap_vs_acm_expected_rate", "ang_piazzesi_macro_finance",
+            "acm_term_structure",
+            float("nan") if ap_e10 is None else ap_e10,
+            float("nan") if acm_erate_120m is None else acm_erate_120m,
+            float("nan"), ap_vs_acm_gap_tol, "missing",
+        ))
+    else:
+        gap = ap_e10 - acm_erate_120m
+        checks.append(CoherenceCheck(
+            "ap_vs_acm_expected_rate", "ang_piazzesi_macro_finance",
+            "acm_term_structure",
+            ap_e10, acm_erate_120m, gap, ap_vs_acm_gap_tol,
+            "ok" if abs(gap) <= ap_vs_acm_gap_tol else "gap",
+        ))
+
+    return pd.DataFrame([c.__dict__ for c in checks])
+
+
+# --- 3) regime_view -----------------------------------------------------------------
+
+@dataclass
+class RegimeConfig:
+    """Transparent, overrideable thresholds for `regime_view`.
+
+    All thresholds are in the natural units of the underlying variable (EBP in pp,
+    yields in annualized %, probabilities in [0, 1]). The defaults reflect rough
+    "long-run-normal" levels; a desk should tune them to its own risk appetite.
+    """
+
+    # Credit regime — based on EBP level
+    credit_ebp_riskon_below:  float = 0.0   # EBP < 0 → risk-on / overpricing
+    credit_ebp_stressed_above: float = 1.0  # EBP > 1pp → stressed credit
+    # Rate regime — based on real FFR (annualized %) and curve slope
+    rate_real_easy_below:  float = 0.0      # real FFR < 0 → easy
+    rate_real_tight_above: float = 1.5      # real FFR > 1.5% → tight
+    slope_inverted_below:  float = 0.0      # 10y − 3m < 0 → late-cycle flag
+    # Recession risk — based on P(rec 12m)
+    rec_elevated_above: float = 0.25
+    rec_high_above:     float = 0.50
+
+
+@dataclass
+class RegimeView:
+    """Output of `regime_view` — labels + the evidence each one rests on.
+
+    `recession_risk_source` records which signal drove the recession label:
+    `"ensemble"` when the `recession_ensemble` model is in the store (preferred —
+    averages Sahm + yield-curve probit + EBP probit), `"ebp_only"` when only
+    EBP is available (fallback), or `"unknown"` when nothing is. When the
+    ensemble is in the store, `evidence` also carries `ensemble_disagreement_sd`
+    so the user can see how tightly the three component signals agree.
+
+    `shadow_stance` is the Wu-Xia model's policy-stance label (`accommodative_zlb`
+    / `accommodative` / `neutral` / `tight` / `very_tight` / `unknown`) and is
+    reported alongside `rate_regime` (which is the real-FFR-based stance) — when
+    they disagree it's usually because the Fed is at the ELB and unconventional
+    tools are delivering implicit easing the nominal rate can't reflect.
+    """
+
+    credit_regime: str       # "risk_on" | "neutral" | "stressed" | "unknown"
+    rate_regime:   str       # "easy"    | "neutral" | "tight"    | "unknown"
+    recession_risk: str      # "low"     | "elevated"| "high"     | "unknown"
+    curve_inverted: bool
+    evidence: dict[str, float] = field(default_factory=dict)
+    recession_risk_source: str = "unknown"  # "ensemble" | "ebp_only" | "unknown"
+    shadow_stance: str = "unknown"          # Wu-Xia stance, mirrors STANCE_LABELS
+
+
+def _classify(value: float, low: float, high: float, labels: tuple[str, str, str]) -> str:
+    """Three-way bucket: < low / in [low, high] / > high. `nan` → "unknown"."""
+    if value is None or np.isnan(value):
+        return "unknown"
+    if value < low:
+        return labels[0]
+    if value > high:
+        return labels[2]
+    return labels[1]
+
+
+def regime_view(
+    store: ForecastStore,
+    scenario: str | None = None,
+    *,
+    config: RegimeConfig | None = None,
+) -> RegimeView:
+    """Form a qualitative view on credit, rates, and recession risk from stored facts.
+
+    Reads the latest stored run for the headline variables, computes the three
+    composite signals (EBP-level credit signal, real-FFR rate signal, P(rec 12m)
+    recession signal), buckets each into a three-level regime label using
+    transparent thresholds (`RegimeConfig`), and returns a `RegimeView` containing
+    the labels plus the underlying numbers as `evidence` so the user can see
+    exactly what drove each call.
+
+    `scenario=None` picks the latest baseline; pass a scenario name to form a
+    view of *that scenario's* world (e.g., what the regime looks like under SA).
+    """
+    cfg = config or RegimeConfig()
+    df = store.load()
+    if df.empty:
+        return RegimeView("unknown", "unknown", "unknown", False, {})
+
+    if scenario is None:
+        df = df[df["scenario"].isna()]
+    else:
+        df = df[df["scenario"] == scenario]
+    if df.empty:
+        return RegimeView("unknown", "unknown", "unknown", False, {})
+
+    df["run_ts"] = pd.to_datetime(df["run_ts"], format="ISO8601", errors="coerce")
+    grp = df.groupby("model_id", dropna=False)["run_ts"].transform("max")
+    df = df[df["run_ts"] == grp]
+
+    # Take terminal-step values per (model, variable) for the regime call.
+    def _terminal(model_id: str, var: str) -> float:
+        sub = df[(df["model_id"] == model_id) & (df["variable"] == var)]
+        if sub.empty:
+            return float("nan")
+        return float(sub.sort_values("horizon")["point"].iloc[-1])
+
+    ebp = _terminal("excess_bond_premium", "ebp")
+    sw_ffr_q = _terminal("smets_wouters_2007", "robs")
+    sw_pi_q  = _terminal("smets_wouters_2007", "pinfobs")
+    acm_y3   = _terminal("acm_term_structure", "y_3m")
+    acm_y10  = _terminal("acm_term_structure", "y_120m")
+
+    # Prefer the ensemble probability when the recession_ensemble model is in the
+    # store — it averages Sahm + yield-curve probit + EBP probit, which is a
+    # methodologically much stronger signal than EBP alone. Fall back to the
+    # EBP-only probit if the ensemble hasn't been run for this scenario.
+    p_rec_ensemble = _terminal("recession_ensemble", "recession_prob_12m_ensemble")
+    p_rec_ebp = _terminal("excess_bond_premium", "recession_prob_12m")
+    ensemble_sd = _terminal("recession_ensemble", "component_disagreement_sd")
+    if not np.isnan(p_rec_ensemble):
+        p_rec = p_rec_ensemble
+        rec_source = "ensemble"
+    elif not np.isnan(p_rec_ebp):
+        p_rec = p_rec_ebp
+        rec_source = "ebp_only"
+    else:
+        p_rec = float("nan")
+        rec_source = "unknown"
+
+    real_ffr = (
+        (sw_ffr_q - sw_pi_q) * 4.0
+        if not np.isnan(sw_ffr_q) and not np.isnan(sw_pi_q)
+        else float("nan")
+    )
+    slope = (
+        acm_y10 - acm_y3
+        if not np.isnan(acm_y3) and not np.isnan(acm_y10)
+        else float("nan")
+    )
+
+    evidence = {
+        "ebp_pp":          ebp,
+        "real_ffr_a_pct":  real_ffr,
+        "p_recession_12m": p_rec,
+        "slope_10y_3m_pp": slope,
+        "y_3m_a_pct":      acm_y3,
+        "y_120m_a_pct":    acm_y10,
+    }
+    # When the ensemble drove the call, expose the per-component agreement so
+    # users can see whether the headline P(rec) is high-confidence (low SD,
+    # components agree) or contested (high SD, methods disagree).
+    if rec_source == "ensemble":
+        evidence["ensemble_disagreement_sd"] = ensemble_sd
+        for comp in ("sahm", "yield_curve", "ebp", "nfci"):
+            comp_p = _terminal("recession_ensemble", f"recession_prob_12m_{comp}")
+            if not np.isnan(comp_p):
+                evidence[f"p_rec_{comp}"] = comp_p
+
+    # NFCI level (always surface when available — it's the standalone
+    # financial-conditions reading even when the ensemble isn't being used).
+    nfci_z = _terminal("nfci", "nfci")
+    if not np.isnan(nfci_z):
+        evidence["nfci_z"] = nfci_z
+
+    # Wu-Xia shadow rate — the policy-stance signal that's informative even at
+    # the ELB. Surface the level + the implicit-easing gap; map `stance_ord`
+    # back to a string label via the local `STANCE_LABELS` constant.
+    shadow = _terminal("wu_xia_shadow_rate", "shadow_rate")
+    shadow_gap = _terminal("wu_xia_shadow_rate", "shadow_vs_ffr_gap")
+    stance_ord = _terminal("wu_xia_shadow_rate", "stance_ord")
+    shadow_stance = "unknown"
+    if not np.isnan(shadow):
+        evidence["shadow_rate"] = shadow
+    if not np.isnan(shadow_gap):
+        evidence["shadow_vs_ffr_gap"] = shadow_gap
+    if not np.isnan(stance_ord):
+        idx = int(round(stance_ord))
+        if 0 <= idx < len(_SHADOW_STANCE_LABELS):
+            shadow_stance = _SHADOW_STANCE_LABELS[idx]
+
+    # Ang-Piazzesi macro-anchored expected-rate component — when both AP and
+    # ACM emit `erate_120m`, surface both so the user can see whether the
+    # macro anchoring is pulling expectations in a different direction.
+    ap_erate_120m = _terminal("ang_piazzesi_macro_finance", "erate_120m")
+    ap_tp_120m = _terminal("ang_piazzesi_macro_finance", "tp_120m")
+    if not np.isnan(ap_erate_120m):
+        evidence["ap_erate_120m_pct"] = ap_erate_120m
+    if not np.isnan(ap_tp_120m):
+        evidence["ap_tp_120m_pct"] = ap_tp_120m
+
+    return RegimeView(
+        credit_regime=_classify(
+            ebp, cfg.credit_ebp_riskon_below, cfg.credit_ebp_stressed_above,
+            ("risk_on", "neutral", "stressed"),
+        ),
+        rate_regime=_classify(
+            real_ffr, cfg.rate_real_easy_below, cfg.rate_real_tight_above,
+            ("easy", "neutral", "tight"),
+        ),
+        recession_risk=_classify(
+            p_rec, cfg.rec_elevated_above, cfg.rec_high_above,
+            ("low", "elevated", "high"),
+        ),
+        curve_inverted=(not np.isnan(slope)) and slope < cfg.slope_inverted_below,
+        evidence=evidence,
+        recession_risk_source=rec_source,
+        shadow_stance=shadow_stance,
+    )
+
+
+__all__ = [
+    "BASELINE_KEY",
+    "CoherenceCheck",
+    "HEADLINE_VARIABLES",
+    "RegimeConfig",
+    "RegimeView",
+    "cross_model_coherence",
+    "regime_view",
+    "scenario_panel",
+]

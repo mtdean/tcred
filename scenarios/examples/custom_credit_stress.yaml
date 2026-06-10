@@ -1,0 +1,43 @@
+# Example custom stress scenario for the macrobot SW -> ACM -> EBP stack.
+#
+# Run with:
+#   python scripts/run_scenario.py --from-yaml scenarios/examples/custom_credit_stress.yaml
+#
+# Authoring rules:
+#   - Lists are step-indexed (step 1 .. horizon). null = don't pin that step.
+#   - Lists shorter than `horizon` are NaN-padded; longer is an error.
+#   - You only need to specify the variables your models can map; the back-solver
+#     fits structural shocks to match what you pinned.
+
+name: custom_credit_stress
+description: >
+  Credit-led recession: BBB OAS blows out to ~650bp, growth and the curve follow.
+  Inflation stays sticky in the front and only normalizes late, and the Fed cuts
+  less aggressively than in a typical CCAR SA path (Taylor-rule phi_pi raised).
+horizon: 13
+
+observables:
+  # Real GDP growth (%/q), quarterly
+  gdp_growth: [-0.80, -1.50, -1.30, -0.50, 0.10, 0.30, 0.50, 0.65, 0.65, 0.60, 0.55, 0.55, 0.55]
+  # GDP-deflator inflation (%/q) — sticky in the front, normalizes by year 3
+  inflation:  [0.65, 0.55, 0.45, 0.35, 0.30, 0.30, 0.35, 0.45, 0.50, 0.55, 0.55, 0.55, 0.55]
+  # Quarterly FFR (annualized FFR / 4). Fed cuts ~250bp, less than the SA template.
+  ffr:        [1.10, 0.95, 0.75, 0.55, 0.45, 0.45, 0.45, 0.50, 0.60, 0.70, 0.80, 0.85, 0.90]
+  # 3-month Treasury (annualized %) — usually pinned for the back-solver; leave
+  # blank to let ACM determine from the macro path + back-solved shocks.
+  y_3m:       [4.40, 3.80, 3.00, 2.20, 1.80, 1.80, 1.80, 2.00, 2.40, 2.80, 3.20, 3.40, 3.60]
+  # 10-year Treasury (annualized %) — FTQ rally then steepening
+  y_120m:     [4.20, 3.70, 3.20, 2.80, 2.70, 2.75, 2.85, 3.00, 3.20, 3.40, 3.55, 3.65, 3.75]
+  # BBB OAS-style credit spread (pp) — the headline credit shock
+  bbb_spread: [3.00, 5.20, 6.50, 6.30, 5.50, 4.50, 3.50, 2.80, 2.40, 2.20, 2.10, 2.00, 2.00]
+
+# Per-model parameter perturbations (optional). Leave out if you only want to
+# stress the observable path.
+config_overrides:
+  sw:
+    # Stronger Taylor-rule inflation response — Fed leans against the sticky CPI.
+    crpi: 2.20
+
+metadata:
+  author: td
+  tags: [credit-stress, example, custom]

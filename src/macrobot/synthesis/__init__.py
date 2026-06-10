@@ -1,0 +1,27 @@
+"""Synthesis / views layer — reads `ForecastStore` and forms cross-model views.
+
+This is the explicit "our view" layer per CLAUDE.md §3: it reads stored facts
+without mutating them and produces side-by-side scenario panels, pairwise
+coherence checks across SW / ACM / EBP, and qualitative regime labels.
+"""
+from macrobot.synthesis.views import (
+    BASELINE_KEY,
+    HEADLINE_VARIABLES,
+    CoherenceCheck,
+    RegimeConfig,
+    RegimeView,
+    cross_model_coherence,
+    regime_view,
+    scenario_panel,
+)
+
+__all__ = [
+    "BASELINE_KEY",
+    "CoherenceCheck",
+    "HEADLINE_VARIABLES",
+    "RegimeConfig",
+    "RegimeView",
+    "cross_model_coherence",
+    "regime_view",
+    "scenario_panel",
+]
