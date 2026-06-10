@@ -1,0 +1,510 @@
+"""Pseudo-real-time backtests: how accurate has each model actually been?
+
+For each evaluation date `t`, a model is refit on data truncated at `t`
+(`from_fred(end=t)`), its forecast extracted, and scored against the realized
+value from the full sample. **Caveat**: FRED returns final-vintage (revised)
+data, so this is the standard "pseudo" real-time design — information *timing*
+is honest (no future observations), but data *revisions* are not replayed
+(ALFRED vintages are the future upgrade).
+
+Two harnesses, matching the desk's two headline questions:
+
+- `backtest_gdp_nowcast` — who nowcasts current-quarter GDP growth best? Each
+  nowcaster sees data through the *second month* of the target quarter (the
+  realistic mid-quarter information set; the quarter's own GDP print does not
+  exist yet). Benchmark: the historical-mean growth rate.
+- `backtest_y10` — who forecasts the 10y yield 12 months ahead best? Curve
+  models are refit at `t` and their `y_120m` h=12 forecast is scored against
+  the observed 10y CMT at `t+12m`. Benchmark: the random walk (`y(t+12)=y(t)`),
+  notoriously hard to beat (Duffee 2002).
+
+Metrics land in a tidy frame `(concept, model_id, horizon_m, rmse, mae, n)`
+and are persisted by `scripts/backtest.py` to
+`data/forecasts/backtest_metrics.csv`, which `forecast_ensemble` can consume
+as inverse-MSE weights.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from datetime import date
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+METRICS_COLUMNS = ["concept", "model_id", "horizon_m", "rmse", "mae", "n", "design"]
+
+
+def evaluate(
+    forecaster: Callable[[date], float],
+    realized: Callable[[date], float],
+    eval_dates: Iterable[date],
+    *,
+    retries: int = 1,
+) -> pd.DataFrame:
+    """Generic pseudo-real-time loop: per date, `forecaster(t)` (fit on data
+    through t, return the point forecast) vs `realized(t)` (the outcome the
+    forecast targets). Either side may raise or return NaN for a date — the
+    call is retried `retries` times (transient FRED rate limits; each distinct
+    truncation date is a fresh cache key) and then the date is skipped, so a
+    model that cannot fit early subsamples still gets scored on the dates it
+    can handle. Returns per-date rows `(eval_date, forecast, actual, error)`."""
+    import time
+
+    rows: list[dict] = []
+    for t in eval_dates:
+        for attempt in range(retries + 1):
+            try:
+                fc = float(forecaster(t))
+                actual = float(realized(t))
+                break
+            except Exception:
+                if attempt == retries:
+                    fc = float("nan")
+                    actual = float("nan")
+                else:
+                    time.sleep(1.0)
+        if not (np.isfinite(fc) and np.isfinite(actual)):
+            continue
+        rows.append({"eval_date": pd.Timestamp(t), "forecast": fc,
+                     "actual": actual, "error": fc - actual})
+    return pd.DataFrame(rows)
+
+
+def summarize(per_date: pd.DataFrame, *, concept: str, model_id: str,
+              horizon_m: int, design: str = "pseudo") -> dict:
+    """Collapse per-date errors into one metrics row. `design` records whether
+    the information set was final-vintage truncation ("pseudo") or ALFRED
+    as-known-at snapshots ("vintage")."""
+    e = per_date["error"].to_numpy() if not per_date.empty else np.array([])
+    return {
+        "concept": concept, "model_id": model_id, "horizon_m": horizon_m,
+        "rmse": float(np.sqrt(np.mean(e ** 2))) if e.size else np.nan,
+        "mae": float(np.mean(np.abs(e))) if e.size else np.nan,
+        "n": int(e.size),
+        "design": design,
+    }
+
+
+def _quarter_ends(n: int, end: date | None = None) -> list[pd.Timestamp]:
+    """Last `n` completed quarters (excluding the current, incomplete one)."""
+    anchor = pd.Timestamp(end or date.today())
+    last_complete = (anchor - pd.offsets.QuarterEnd(1)).normalize()
+    return list(pd.date_range(end=last_complete, periods=n, freq="QE"))
+
+
+def backtest_gdp_nowcast(
+    n_quarters: int = 12, *, vintage: bool = False, return_details: bool = False,
+    mf_config: Any | None = None,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """Mid-quarter GDP nowcast accuracy for the three live nowcasters + the
+    historical-mean benchmark, over the last `n_quarters` completed quarters.
+    Forecasts and errors are in Δlog units (multiply by 100 for %/q).
+
+    With `vintage=True`, each refit uses the ALFRED as-of-date snapshot — the
+    data exactly as it stood at the information cutoff, including unrevised
+    prints. Realized values are always scored from the final vintage."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.macro.bvar import BVARMinnesotaModel
+    from macrobot.models.nowcasting.dfm import DynamicFactorModel
+    from macrobot.models.nowcasting.mf_dfm import MixedFrequencyDFM
+
+    design = "vintage" if vintage else "pseudo"
+    gdp = FredSource().get_series("GDPC1").values.resample("QE").last().astype(float)
+    realized_q = np.log(gdp).diff().dropna()
+
+    def realized(q: date) -> float:
+        return float(realized_q.loc[pd.Timestamp(q)])
+
+    def info_cutoff(q: pd.Timestamp) -> date:
+        """Last day of the target quarter's second month."""
+        return (q - pd.offsets.MonthEnd(1)).date()
+
+    def fetch_kw(q: pd.Timestamp) -> dict:
+        kw: dict = {"end": info_cutoff(q)}
+        if vintage:
+            kw["vintage"] = info_cutoff(q)
+        return kw
+
+    quarters = _quarter_ends(n_quarters)
+
+    def _q_diff(q: pd.Timestamp, last_obs: pd.Timestamp) -> int:
+        """Quarters from the model's last observed target quarter to `q`."""
+        return (q.to_period("Q") - last_obs.to_period("Q")).n
+
+    def mf_dfm(q: pd.Timestamp) -> Callable[[date], float]:
+        def f(_: date) -> float:
+            m = MixedFrequencyDFM.from_fred(mf_config, **fetch_kw(q))
+            # `_now` targets the first quarter after the last GDP print; when a
+            # release was delayed (e.g. the Q3-2025 vintage gap) the target
+            # quarter q sits further out — pick the matching path row.
+            k = _q_diff(q, m._require_fit().target_q.index.max()) - 1
+            if k < 0:
+                raise ValueError("target quarter already published at cutoff")
+            frame = m.forecast(3 * (k + 2)).frame.set_index("variable")
+            return float(frame.loc["GDPC1_now" if k == 0 else f"GDPC1_h{k}", "point"])
+        return f
+
+    def sw_dfm(q: pd.Timestamp) -> Callable[[date], float]:
+        def f(_: date) -> float:
+            # The static-PCA DFM drops the incomplete quarter (balanced-panel
+            # PCA), so its h{k} forecast counts quarters from its last balanced
+            # row — unlike the ragged-edge MF-DFM whose `_now` targets q itself.
+            m = DynamicFactorModel.from_fred(**fetch_kw(q))
+            k = _q_diff(q, m._require_fit().target_series.index.max())
+            if k < 1:
+                raise ValueError("target quarter already in sample at cutoff")
+            return float(m.forecast(k).frame.set_index("variable")
+                         .loc[f"GDPC1_h{k}", "point"])
+        return f
+
+    def bvar(q: pd.Timestamp) -> Callable[[date], float]:
+        def f(_: date) -> float:
+            m = BVARMinnesotaModel.from_fred(**fetch_kw(q))
+            k = _q_diff(q, m._require_fit().history.index.max())
+            if k < 1:
+                raise ValueError("target quarter already in sample at cutoff")
+            fc = m.forecast(k).frame
+            return float(fc[(fc["variable"] == "GDPC1") & (fc["horizon"] == k)]
+                         ["point"].iloc[0])
+        return f
+
+    def mean_benchmark(q: pd.Timestamp) -> Callable[[date], float]:
+        def f(_: date) -> float:
+            past = realized_q[realized_q.index < q]
+            return float(past.mean())
+        return f
+
+    makers: list[tuple[str, Callable[[pd.Timestamp], Callable[[date], float]]]] = [
+        ("mixed_frequency_dfm", mf_dfm), ("stock_watson_dfm", sw_dfm),
+        ("bvar_minnesota", bvar), ("mean_benchmark", mean_benchmark),
+    ]
+    rows = []
+    details: dict[str, pd.DataFrame] = {}
+    for name, maker in makers:
+        def run(t: date, mk: Callable = maker) -> float:
+            return mk(pd.Timestamp(t))(t)
+
+        per_date = evaluate(run, realized, [q.date() for q in quarters])
+        details[name] = per_date
+        rows.append(summarize(per_date, concept="gdp_growth",
+                              model_id=name, horizon_m=0, design=design))
+    metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
+    return (metrics, details) if return_details else metrics
+
+
+def _mf_quarterly_target(
+    q: pd.Timestamp, fetch_kw: dict, variable_stem: str,
+) -> float:
+    """MF-DFM quarterly-aggregate forecast for quarter `q` (e.g. CPIAUCSL_q,
+    UNRATE_q): refit at the cutoff and pick the path row whose quarter is `q`.
+    The anchor for monthly targets is the quarter of the panel's last month."""
+    from macrobot.models.nowcasting.mf_dfm import MixedFrequencyDFM
+
+    m = MixedFrequencyDFM.from_fred(**fetch_kw)
+    anchor = (m._require_fit().panel.index[-1] + pd.offsets.QuarterEnd(0))
+    k = (q.to_period("Q") - anchor.to_period("Q")).n
+    if k < 0:
+        raise ValueError("target quarter precedes anchor")
+    frame = m.forecast(3 * (k + 2)).frame.set_index("variable")
+    var = f"{variable_stem}_now" if k == 0 else f"{variable_stem}_h{k}"
+    return float(frame.loc[var, "point"])
+
+
+def backtest_inflation_nowcast(
+    n_quarters: int = 12, *, vintage: bool = False, return_details: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """Mid-quarter CPI-inflation nowcast accuracy (quarterly Δlog on QE-last CPI
+    — the shared unit of the MF-DFM quarterly aggregate and the BVAR's tcode-5
+    column). Benchmark: historical mean. SW is excluded (it forecasts the GDP
+    deflator, a different index — its `inflation` ensemble weight therefore
+    stays equal-weight)."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.macro.bvar import BVARMinnesotaModel
+
+    design = "vintage" if vintage else "pseudo"
+    cpi = FredSource().get_series("CPIAUCSL").values.resample("QE").last().astype(float)
+    realized_q = np.log(cpi).diff().dropna()
+
+    def realized(q: date) -> float:
+        return float(realized_q.loc[pd.Timestamp(q)])
+
+    def info_cutoff(q: pd.Timestamp) -> date:
+        return (q - pd.offsets.MonthEnd(1)).date()
+
+    def fetch_kw(q: pd.Timestamp) -> dict:
+        kw: dict = {"end": info_cutoff(q)}
+        if vintage:
+            kw["vintage"] = info_cutoff(q)
+        return kw
+
+    quarters = _quarter_ends(n_quarters)
+
+    def mf(t: date) -> float:
+        q = pd.Timestamp(t)
+        return _mf_quarterly_target(q, fetch_kw(q), "CPIAUCSL_q")
+
+    def bvar(t: date) -> float:
+        q = pd.Timestamp(t)
+        m = BVARMinnesotaModel.from_fred(**fetch_kw(q))
+        k = (q.to_period("Q") - m._require_fit().history.index.max().to_period("Q")).n
+        if k < 1:
+            raise ValueError("target quarter already in sample")
+        fc = m.forecast(k).frame
+        return float(fc[(fc["variable"] == "CPIAUCSL") & (fc["horizon"] == k)]
+                     ["point"].iloc[0])
+
+    def mean_benchmark(t: date) -> float:
+        return float(realized_q[realized_q.index < pd.Timestamp(t)].mean())
+
+    rows = []
+    details: dict[str, pd.DataFrame] = {}
+    for name, fc in [("mixed_frequency_dfm", mf), ("bvar_minnesota", bvar),
+                     ("mean_benchmark", mean_benchmark)]:
+        per_date = evaluate(fc, realized, [q.date() for q in quarters])
+        details[name] = per_date
+        rows.append(summarize(per_date, concept="inflation",
+                              model_id=name, horizon_m=0, design=design))
+    metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
+    return (metrics, details) if return_details else metrics
+
+
+def backtest_unemployment(
+    n_quarters: int = 12, *, vintage: bool = False, return_details: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """Mid-quarter unemployment nowcast accuracy (quarterly-average UNRATE
+    level, %). Members: the MF-DFM level reconstruction, the BVAR's Δ-forecast
+    added to the last observed level, and the Sahm model's last monthly print
+    (which is what its `unrate` ensemble member contributes). Benchmark:
+    previous quarter's average (persistence)."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.macro.bvar import BVARMinnesotaModel
+
+    design = "vintage" if vintage else "pseudo"
+    un_m = FredSource().get_series("UNRATE").values.astype(float)
+    realized_q = un_m.resample("QE").mean().dropna()
+
+    def realized(q: date) -> float:
+        return float(realized_q.loc[pd.Timestamp(q)])
+
+    def info_cutoff(q: pd.Timestamp) -> date:
+        return (q - pd.offsets.MonthEnd(1)).date()
+
+    def fetch_kw(q: pd.Timestamp) -> dict:
+        kw: dict = {"end": info_cutoff(q)}
+        if vintage:
+            kw["vintage"] = info_cutoff(q)
+        return kw
+
+    quarters = _quarter_ends(n_quarters)
+
+    def mf(t: date) -> float:
+        q = pd.Timestamp(t)
+        return _mf_quarterly_target(q, fetch_kw(q), "UNRATE_q")
+
+    def bvar(t: date) -> float:
+        q = pd.Timestamp(t)
+        m = BVARMinnesotaModel.from_fred(**fetch_kw(q))
+        f = m._require_fit()
+        k = (q.to_period("Q") - f.history.index.max().to_period("Q")).n
+        if k < 1:
+            raise ValueError("target quarter already in sample")
+        fc = m.forecast(k).frame
+        deltas = fc[fc["variable"] == "UNRATE"].sort_values("horizon")
+        last_level = float(un_m[un_m.index <= pd.Timestamp(info_cutoff(q))].iloc[-1])
+        return last_level + float(deltas["point"].iloc[:k].sum())
+
+    def sahm_last_print(t: date) -> float:
+        cutoff = pd.Timestamp(info_cutoff(pd.Timestamp(t)))
+        return float(un_m[un_m.index <= cutoff].iloc[-1])
+
+    def persistence(t: date) -> float:
+        q = pd.Timestamp(t)
+        return float(realized_q[realized_q.index < q].iloc[-1])
+
+    rows = []
+    details: dict[str, pd.DataFrame] = {}
+    for name, fc in [("mixed_frequency_dfm", mf), ("bvar_minnesota", bvar),
+                     ("sahm_rule", sahm_last_print), ("persistence_benchmark", persistence)]:
+        per_date = evaluate(fc, realized, [q.date() for q in quarters])
+        details[name] = per_date
+        rows.append(summarize(per_date, concept="unemployment",
+                              model_id=name, horizon_m=0, design=design))
+    metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
+    return (metrics, details) if return_details else metrics
+
+
+def backtest_y10(
+    n_months: int = 18, *, return_details: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """12m-ahead 10y-yield accuracy for the three curve models + the random
+    walk, over `n_months` monthly origins ending 12 months ago. Forecast =
+    each model's `y_120m` at h=12 after refitting with data through the
+    origin; realized = the observed 10y CMT monthly average at origin+12m."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.term_structure.acm import ACMModel
+    from macrobot.models.term_structure.ang_piazzesi import AngPiazzesiMacroFinanceModel
+    from macrobot.models.term_structure.dns import DynamicNelsonSiegelModel
+
+    dgs10 = (FredSource().get_series("DGS10").values.astype(float)
+             .resample("ME").mean().dropna())
+    last_target = dgs10.index.max()
+    origins = pd.date_range(end=last_target - pd.DateOffset(months=12),
+                            periods=n_months, freq="ME")
+
+    def realized(t: date) -> float:
+        return float(dgs10.loc[pd.Timestamp(t) + pd.DateOffset(months=12)
+                               + pd.offsets.MonthEnd(0)])
+
+    def model_forecaster(cls: Any) -> Callable[[date], float]:
+        def f(t: date) -> float:
+            m = cls.from_fred(end=t)
+            fc = m.forecast(12).frame
+            return float(fc[(fc["variable"] == "y_120m") & (fc["horizon"] == 12)]
+                         ["point"].iloc[0])
+        return f
+
+    def random_walk(t: date) -> float:
+        return float(dgs10.loc[pd.Timestamp(t) + pd.offsets.MonthEnd(0)])
+
+    from macrobot.models.term_structure.market_forwards import MarketForwardsModel
+
+    forecasters: list[tuple[str, Callable[[date], float]]] = [
+        ("acm_term_structure", model_forecaster(ACMModel)),
+        ("diebold_li_dns", model_forecaster(DynamicNelsonSiegelModel)),
+        ("ang_piazzesi_macro_finance", model_forecaster(AngPiazzesiMacroFinanceModel)),
+        # The priced-in path — the benchmark a model must beat to add value.
+        ("market_forwards", model_forecaster(MarketForwardsModel)),
+        ("random_walk", random_walk),
+    ]
+    rows = []
+    details: dict[str, pd.DataFrame] = {}
+    for name, fc in forecasters:
+        # Treasury yields are never revised, so truncation IS the true vintage.
+        per_date = evaluate(fc, realized, [o.date() for o in origins])
+        details[name] = per_date
+        rows.append(summarize(per_date, concept="ust_10y",
+                              model_id=name, horizon_m=12, design="vintage"))
+    metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
+    return (metrics, details) if return_details else metrics
+
+
+# --- density scoring / band calibration ------------------------------------------------
+
+CALIBRATION_COLUMNS = ["concept", "coverage_raw", "band_multiplier", "crps", "n", "design"]
+
+# Concept → the backtested model_ids that are also live ensemble members
+# (benchmarks excluded — they don't sit in the published ensemble).
+CONCEPT_BACKTEST_MEMBERS: dict[str, list[str]] = {
+    "gdp_growth": ["mixed_frequency_dfm", "stock_watson_dfm", "bvar_minnesota"],
+    "inflation": ["mixed_frequency_dfm", "bvar_minnesota"],
+    "unemployment": ["mixed_frequency_dfm", "sahm_rule"],
+    "ust_10y": ["acm_term_structure", "diebold_li_dns",
+                "ang_piazzesi_macro_finance", "market_forwards"],
+}
+
+
+def _normal_crps(y: np.ndarray, mu: np.ndarray, sigma: np.ndarray) -> float:
+    """Mean CRPS of N(mu, sigma²) forecasts against realizations (closed form)."""
+    from macrobot.estimation import norm_cdf, norm_pdf
+
+    z = (y - mu) / sigma
+    crps = sigma * (z * (2.0 * norm_cdf(z) - 1.0) + 2.0 * norm_pdf(z)
+                    - 1.0 / np.sqrt(np.pi))
+    return float(np.mean(crps))
+
+
+def density_calibration(
+    details: dict[str, pd.DataFrame],
+    *,
+    concept: str,
+    metrics: pd.DataFrame | None = None,
+    nominal: float = 0.68,
+    design: str = "vintage",
+) -> dict:
+    """Score the *ensemble band* for one concept against history.
+
+    Reconstructs, at every common historical origin, exactly what the live
+    ensemble would have published: the (inverse-MSE-weighted where covered)
+    member mean and the cross-member dispersion sd. Then:
+
+    - `coverage_raw`: how often the realized value fell inside mean ± 1·sd —
+      what the published disagreement band *actually* delivered.
+    - `band_multiplier`: k* = the `nominal` quantile of |error|/sd — scaling
+      the band to ±k*·sd makes empirical coverage equal the nominal level.
+    - `crps`: mean CRPS of N(mean, (k*·sd)²) — the density score at the
+      calibrated width.
+    """
+    members = [m for m in CONCEPT_BACKTEST_MEMBERS.get(concept, []) if m in details]
+    frames = {m: details[m].set_index("eval_date") for m in members
+              if not details[m].empty}
+    if len(frames) < 2:
+        return {"concept": concept, "coverage_raw": np.nan,
+                "band_multiplier": np.nan, "crps": np.nan, "n": 0, "design": design}
+    frame_list = list(frames.values())
+    common = frame_list[0].index
+    for f in frame_list[1:]:
+        common = common.intersection(f.index)
+    if len(common) < 4:
+        return {"concept": concept, "coverage_raw": np.nan,
+                "band_multiplier": np.nan, "crps": np.nan, "n": int(len(common)),
+                "design": design}
+
+    pts = pd.DataFrame({m: f.loc[common, "forecast"] for m, f in frames.items()})
+    actual = frames[members[0]].loc[common, "actual"]
+
+    weights = None
+    if metrics is not None:
+        from macrobot.synthesis.ensemble import _member_weights
+
+        weights = _member_weights(metrics, concept, pts.columns)
+    mean = (pts * weights).sum(axis=1) if weights is not None else pts.mean(axis=1)
+    sd = pts.std(axis=1, ddof=0)
+    ok = sd > 1e-12
+    mean, sd, actual = mean[ok], sd[ok], actual[ok]
+    if len(mean) < 4:
+        return {"concept": concept, "coverage_raw": np.nan,
+                "band_multiplier": np.nan, "crps": np.nan, "n": int(len(mean)),
+                "design": design}
+
+    u = (actual - mean).abs() / sd
+    coverage_raw = float((u <= 1.0).mean())
+    k_star = float(np.quantile(u.to_numpy(), nominal))
+    crps = _normal_crps(actual.to_numpy(), mean.to_numpy(),
+                        np.maximum(k_star * sd.to_numpy(), 1e-12))
+    return {"concept": concept, "coverage_raw": coverage_raw,
+            "band_multiplier": k_star, "crps": crps, "n": int(len(u)),
+            "design": design}
+
+
+def common_sample_metrics(
+    details: dict[str, pd.DataFrame],
+    *,
+    concept: str,
+    horizon_m: int,
+    design: str,
+) -> pd.DataFrame:
+    """Member metrics on the *common* origins only (inner join across the
+    concept's ensemble members). Raw per-model samples can differ — a model
+    that fails to fit in wild quarters scores only the calm ones, which would
+    bias inverse-MSE weights in its favor. Benchmarks are excluded (they are
+    not ensemble members and keep their full-sample rows)."""
+    members = [m for m in CONCEPT_BACKTEST_MEMBERS.get(concept, []) if m in details]
+    frames = {m: details[m].set_index("eval_date") for m in members
+              if not details[m].empty}
+    if len(frames) < 2:
+        return pd.DataFrame(columns=METRICS_COLUMNS)
+    frame_list = list(frames.values())
+    common = frame_list[0].index
+    for f in frame_list[1:]:
+        common = common.intersection(f.index)
+    rows = []
+    for m, f in frames.items():
+        e = f.loc[common, "error"].to_numpy()
+        rows.append({
+            "concept": concept, "model_id": m, "horizon_m": horizon_m,
+            "rmse": float(np.sqrt(np.mean(e ** 2))) if e.size else np.nan,
+            "mae": float(np.mean(np.abs(e))) if e.size else np.nan,
+            "n": int(e.size), "design": f"{design}_common",
+        })
+    return pd.DataFrame(rows, columns=METRICS_COLUMNS)

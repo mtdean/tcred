@@ -1,18 +1,39 @@
 """Versioned export to TCRED (~/situation-monitor).
 
-macrobot NEVER imports TCRED. Hand-off is a documented, versioned tidy artifact; TCRED
-reads it. Treat the schema below as a stable API -- bump TCRED_SCHEMA_VERSION on change.
-Confirm the exact schema with the user before wiring the dashboard (see CLAUDE.md s7).
+macrobot NEVER imports TCRED. Hand-off is a documented, versioned artifact bundle;
+TCRED reads it. Treat the schemas below as a stable API -- bump TCRED_SCHEMA_VERSION
+on change. Confirm final dashboard wiring with the user (see CLAUDE.md s7).
+
+v0.2.0 bundle (`export_tcred_bundle`):
+- `tcred_export.parquet`  — the v0.1.0 facts table, unchanged columns
+  (model_id, scenario, variable, horizon, point, lower, upper, vintage, run_ts).
+- `tcred_metrics.csv`     — TCRED-native flat rows (series_id, label, category,
+  date, value): a curated snapshot of the synthesis layer (ensemble points +
+  cross-model dispersion per concept/horizon, implied forward-curve segments,
+  regime-view evidence scalars). Matches TCRED's `metrics` table /
+  drop-folder ingestion convention (one value per series per run date; TCRED
+  upserts on (series_id, date) so repeated runs accumulate history).
+- `tcred_manifest.json`   — schema version + series catalog (id, label,
+  category) so the TCRED loader can register metadata without guessing.
+- `tcred_views.json`      — (v0.3.0) structured visualization payload: full
+  per-concept ensemble *paths* (every horizon, with per-model member values
+  and inverse-MSE weights where available), the implied forward curve with
+  per-model forwards, and the regime view (labels + evidence). This is what a
+  dashboard charts; the flat metrics file remains the time-series-accumulation
+  surface.
 """
 from __future__ import annotations
 
+import json
+from datetime import date as _date
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from macrobot.forecasts.store import ForecastStore
 
-TCRED_SCHEMA_VERSION = "0.1.0"
+TCRED_SCHEMA_VERSION = "0.3.0"
 
 # Stable export columns consumed by TCRED.
 _EXPORT_COLUMNS = [
@@ -43,3 +64,197 @@ def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:
     else:
         df.to_csv(out_path, index=False)
     return out_path
+
+
+# --- v0.2.0 flat-metrics bundle -------------------------------------------------------
+
+_METRIC_HORIZONS_M = (0, 3, 12)        # nowcast / next quarter / one year out
+
+
+def _metric(series_id: str, label: str, category: str, value: float,
+            asof: str) -> dict:
+    return {"series_id": series_id, "label": label, "category": category,
+            "date": asof, "value": float(value)}
+
+
+def tcred_metric_rows(
+    store: ForecastStore,
+    *,
+    metrics: pd.DataFrame | None = None,
+    asof: _date | None = None,
+) -> list[dict]:
+    """Curated flat snapshot of the synthesis layer in TCRED's native row shape.
+
+    One row per (series_id, run date). Sources: `forecast_ensemble` (ensemble
+    point + cross-model dispersion per concept at 0/3/12 months ahead),
+    `forward_curve` (ensemble implied forwards per segment), and
+    `regime_view.evidence` (numeric scalars). Pure read — never mutates facts.
+    """
+    from macrobot.synthesis import (
+        ENSEMBLE_ID,
+        forecast_ensemble,
+        forward_curve,
+        regime_view,
+    )
+
+    asof_s = (asof or _date.today()).isoformat()
+    rows: list[dict] = []
+
+    ens = forecast_ensemble(store, metrics=metrics)
+    if not ens.empty:
+        sel = ens[(ens["kind"] == "ensemble")
+                  & (ens["horizon_m"].isin(_METRIC_HORIZONS_M))]
+        for _, r in sel.iterrows():
+            sid = f"MACRO_ENS_{r['concept'].upper()}_{int(r['horizon_m'])}M"
+            label = f"{r['label']} — ensemble, {int(r['horizon_m'])}m ahead ({r['unit']})"
+            rows.append(_metric(sid, label, "macro_forecasts", r["point"], asof_s))
+            if np.isfinite(r["dispersion_sd"]):
+                rows.append(_metric(f"{sid}_SD", f"{label} — model disagreement (1sd)",
+                                    "macro_forecasts", r["dispersion_sd"], asof_s))
+
+    fwd = forward_curve(store)
+    if not fwd.empty:
+        for _, r in fwd[fwd["model_id"] == ENSEMBLE_ID].iterrows():
+            sid = f"MACRO_FWD_{int(r['start_m'])}M_{int(r['end_m'])}M"
+            label = f"Implied forward {r['segment']} — ensemble (% p.a.)"
+            rows.append(_metric(sid, label, "macro_curve", r["point"], asof_s))
+            if np.isfinite(r["dispersion_sd"]):
+                rows.append(_metric(f"{sid}_SD", f"{label} — model disagreement (1sd)",
+                                    "macro_curve", r["dispersion_sd"], asof_s))
+
+    rv = regime_view(store)
+    for key, val in rv.evidence.items():
+        if val is not None and np.isfinite(val):
+            rows.append(_metric(f"MACRO_REGIME_{key.upper()}", key.replace("_", " "),
+                                "macro_regime", val, asof_s))
+    return rows
+
+
+def tcred_views_payload(
+    store: ForecastStore,
+    *,
+    metrics: pd.DataFrame | None = None,
+    calibration: pd.DataFrame | None = None,
+    asof: _date | None = None,
+) -> dict:
+    """Structured visualization payload (see module docstring, v0.3.0)."""
+    from macrobot.synthesis import (
+        ENSEMBLE_ID,
+        forecast_ensemble,
+        forward_curve,
+        regime_view,
+    )
+
+    def _clean(x: float) -> float | None:
+        return None if x is None or not np.isfinite(x) else float(x)
+
+    payload: dict = {
+        "tcred_schema_version": TCRED_SCHEMA_VERSION,
+        "asof": (asof or _date.today()).isoformat(),
+        "concepts": [],
+        "forward_curve": [],
+        "regime": {},
+    }
+
+    ens = forecast_ensemble(store, metrics=metrics, calibration=calibration)
+    if not ens.empty:
+        for key, grp in ens.groupby("concept", sort=True):
+            first = grp.iloc[0]
+            path = []
+            for h, hg in grp.groupby("horizon_m", sort=True):
+                e = hg[hg["kind"] == "ensemble"]
+                members = hg[hg["kind"] == "member"]
+                votes = members.groupby("model_id")["point"].mean()
+                weights = (members.dropna(subset=["weight"])
+                           .groupby("model_id")["weight"].first())
+                path.append({
+                    "h_m": int(h),
+                    "ensemble": _clean(e["point"].iloc[0]) if not e.empty
+                                else _clean(votes.mean()),
+                    "lo": _clean(e["lower"].iloc[0]) if not e.empty else None,
+                    "hi": _clean(e["upper"].iloc[0]) if not e.empty else None,
+                    "members": {m: _clean(v) for m, v in votes.items()},
+                    "weights": {m: _clean(w) for m, w in weights.items()},
+                })
+            ens_rows = grp[grp["kind"] == "ensemble"]
+            band_k = (_clean(ens_rows["band_multiplier"].iloc[0])
+                      if not ens_rows.empty and "band_multiplier" in ens_rows
+                      else None)
+            payload["concepts"].append({
+                "key": key, "label": first["label"], "unit": first["unit"],
+                "band_multiplier": band_k,
+                "path": path,
+            })
+
+    fwd = forward_curve(store)
+    if not fwd.empty:
+        for seg, grp in fwd.groupby("segment", sort=False):
+            e = grp[grp["model_id"] == ENSEMBLE_ID]
+            members = grp[grp["kind"] == "member"]
+            payload["forward_curve"].append({
+                "segment": seg,
+                "start_m": int(grp.iloc[0]["start_m"]),
+                "end_m": int(grp.iloc[0]["end_m"]),
+                "ensemble": _clean(e["point"].iloc[0]) if not e.empty else None,
+                "lo": _clean(e["lower"].iloc[0]) if not e.empty else None,
+                "hi": _clean(e["upper"].iloc[0]) if not e.empty else None,
+                "members": {r["model_id"]: _clean(r["point"])
+                            for _, r in members.iterrows()},
+            })
+        payload["forward_curve"].sort(key=lambda s: s["start_m"])
+
+    rv = regime_view(store)
+    payload["regime"] = {
+        "labels": {
+            "credit_regime": rv.credit_regime,
+            "rate_regime": rv.rate_regime,
+            "recession_risk": rv.recession_risk,
+            "recession_risk_source": rv.recession_risk_source,
+            "shadow_stance": rv.shadow_stance,
+            "curve_inverted": bool(rv.curve_inverted),
+        },
+        "evidence": {k: _clean(v) for k, v in rv.evidence.items()},
+    }
+    return payload
+
+
+def export_tcred_bundle(
+    store: ForecastStore,
+    out_dir: Path,
+    *,
+    metrics: pd.DataFrame | None = None,
+    calibration: pd.DataFrame | None = None,
+    asof: _date | None = None,
+) -> dict[str, Path]:
+    """Write the full v0.2.0 hand-off bundle; returns {artifact_name: path}."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    facts_path = export_for_tcred(store, out_dir / "tcred_export.parquet")
+
+    rows = tcred_metric_rows(store, metrics=metrics, asof=asof)
+    flat = pd.DataFrame(rows, columns=["series_id", "label", "category", "date", "value"])
+    metrics_path = out_dir / "tcred_metrics.csv"
+    flat.to_csv(metrics_path, index=False)
+
+    views_path = out_dir / "tcred_views.json"
+    views_path.write_text(json.dumps(
+        tcred_views_payload(store, metrics=metrics, calibration=calibration,
+                            asof=asof), indent=2))
+
+    manifest = {
+        "tcred_schema_version": TCRED_SCHEMA_VERSION,
+        "artifacts": {
+            "facts": facts_path.name,
+            "metrics": metrics_path.name,
+            "views": views_path.name,
+        },
+        "series": [
+            {"series_id": r["series_id"], "label": r["label"], "category": r["category"]}
+            for r in rows
+        ],
+    }
+    manifest_path = out_dir / "tcred_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2))
+    return {"facts": facts_path, "metrics": metrics_path, "views": views_path,
+            "manifest": manifest_path}

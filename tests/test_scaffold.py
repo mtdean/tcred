@@ -20,11 +20,14 @@ def test_registry_has_all_families(tmp_path):
 
 def test_models_declare_paper_and_series():
     register_defaults()
+    # Meta-models that read from other fitted models instead of raw series.
+    no_direct_data = {"recession_ensemble"}
     for model_id, cls in REGISTRY.all().items():
         model = cls()
         assert isinstance(model, MacroModel)
-        assert model.paper.year > 1990
-        assert model.required_series()  # non-empty
+        assert model.paper.year > 1980  # oldest reproduced paper: Litterman 1986
+        if model_id not in no_direct_data:
+            assert model.required_series()  # non-empty
 
 
 def test_store_append_and_query(tmp_path):

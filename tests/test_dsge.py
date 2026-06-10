@@ -145,3 +145,38 @@ def test_rwmh_moves_and_recovers_on_simulated_nk():
     assert 0.0 < acc < 1.0
     assert chain[200:].std() > 0          # it actually moves
     assert 0.2 < chain[200:].mean() < 0.8  # stays near the mode
+
+
+# ---- SW data-conditional forecast (fit_observables → forecast path) ----
+def test_sw_conditional_forecast_path():
+    rng = np.random.default_rng(0)
+    idx = pd.date_range("1990-03-31", periods=60, freq="QE")
+    obs = pd.DataFrame({
+        "dy":      0.4 + 0.3 * rng.standard_normal(60),
+        "dc":      0.4 + 0.3 * rng.standard_normal(60),
+        "dinve":   0.4 + 1.0 * rng.standard_normal(60),
+        "dw":      0.4 + 0.4 * rng.standard_normal(60),
+        "pinfobs": 0.6 + 0.2 * rng.standard_normal(60),
+        "robs":    1.0 + 0.3 * rng.standard_normal(60),
+        "labobs":  0.0 + 1.0 * rng.standard_normal(60),
+    }, index=idx)
+
+    m = SmetsWoutersModel()
+    m.solve()
+    m.fit_observables(obs)
+    frame = m.forecast(8).frame.set_index(["variable", "horizon"])
+
+    for v in ("dy", "pinfobs", "robs"):
+        for h in (1, 4, 8):
+            row = frame.loc[(v, h)]
+            assert np.isfinite(row["point"])
+            assert row["lower"] < row["point"] < row["upper"]
+    # Bands widen with horizon (forecast-error variance accumulates).
+    w1 = frame.loc[("dy", 1), "upper"] - frame.loc[("dy", 1), "lower"]
+    w8 = frame.loc[("dy", 8), "upper"] - frame.loc[("dy", 8), "lower"]
+    assert w8 > w1
+    # Diagnostics still present; unconditioned model emits only diagnostics.
+    assert ("determinate", 0) in frame.index
+    bare = SmetsWoutersModel()
+    bare.solve()
+    assert "dy" not in bare.forecast(4).frame["variable"].tolist()

@@ -4,7 +4,514 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-05-31. **All flagged second-tier models landed + fully
+_Last updated: 2026-06-10 (iteration 25). **ABG downside/upside entropy —
+the GDP-at-Risk feature set is complete.**
+
+- `GDPatRiskModel.entropy(h)`: relative entropy of the unconditional GDP
+  distribution vs today's conditional (both skew-t fits), split at the
+  conditional median — ABG's vulnerability metric proper. Emits
+  `gar_h{h}_entropy_down/_up`; `gar_h4_entropy_down` in `regime_view`
+  evidence and the dashboard regime feed (70 series). Tests: identical
+  distributions → 0; left-shifted/fat-left conditional → L_D ≫ L_U.
+- Live: 4q downside entropy **0.088** — mildly more downside than the
+  historical norm, consistent with the benign-but-tight regime readings.
+- Suite green. GDP-at-Risk now ships: conditional quantiles, skew-t density,
+  expected shortfall, and entropy — the full ABG toolkit.
+
+Iteration 24. **Mariano-Murasawa in-state GDP —
+built, measured, kept opt-in (split verdict).**
+
+- `MFDFMConfig.mm_gdp_in_state` (default **False**): companion state
+  [f_t…f_{t-4}], GDP as a partially observed monthly row with restricted
+  [1,2,3,2,1]⊗λ_Q loadings (BM 2014 eq. 19), EM M-steps for λ_Q/σ_Q and
+  within-time cross-block A/Q; GDP row demeaned per BM standardization (the
+  intercept-free in-state equation requires it — found via a failing test).
+  Forecasts from λ_Q'z at quarter-third months. 12 tests incl. an exact-MM
+  DGP.
+- **Measured (40q vintage, same harness)**: MM RMSE 170bp / MAE **76bp** vs
+  bridge RMSE **151bp** / MAE 80bp — MM is better in typical quarters, the
+  bridge more robust in tails (quarterly averaging damps COVID months that
+  the [1,2,3,2,1] weights amplify). No clear win ⇒ **bridge stays default**,
+  MM available via config with the trade-off documented here.
+
+Iteration 23. **View-history charts on the
+Forecasts page.** The TCRED metrics table accumulates one snapshot per run
+day; four new history panels (reusing `FredSeriesPanel` over the `MACRO_*`
+series via the existing `/fred/history` endpoint) chart how the ensemble's
+calls evolve: fitted-vs-12m 10y, GDP nowcast vs GDP-at-Risk, P(recession) +
+EBP, and the three forward segments. One point today; fills daily as
+`run_synthesis` + the hourly ingest run. Frontend rebuilt + verified.
+
+Iteration 22. **Weekly claims in the MF-DFM panel
+— the biggest single nowcast improvement of the session.**
+
+- `ICSA`/`CCSA` (weekly, Δlog) added to the MF-DFM panel via per-series
+  monthly aggregation (`_to_monthly`: mean for weeklies, last default); the
+  partial current month is kept, so the panel now extends into the *running*
+  month (June 2026) and the nowcast moves intra-month as claims print.
+- **Measured (40q common-origin, vintage)**: MF-DFM GDP RMSE **573 → 151bp**
+  — the COVID quarters are exactly where weekly claims rescue the model — and
+  it is now the **best GDP nowcaster on both RMSE and MAE** (151/80 vs SW-DFM
+  277/93, BVAR 300/118). Unemployment improved 182→55bp (Sahm still best at
+  11bp); inflation 59→48bp (extends its lead over the mean benchmark). GDP
+  band k* tightened 3.42→3.27. Live GDP h0 ensemble: MF .55 / SW-DFM .45,
+  nowcast 0.65%/q with honest band 0.35–0.94.
+- Tests: 194 pass (suite count shifted with earlier test renames). Pipeline + dashboard refreshed.
+
+Iteration 21. **Robust shrunk ensemble weights.**
+
+- `_member_weights` (renamed from `_inverse_mse_weights`): **∝ 1/MAE²**
+  (single tail quarters can't dominate the ranking) **shrunk toward equal
+  weights** with γ = 20/(20+n) — short windows only gradually earn the right
+  to move weights off 1/N. Exact-arithmetic test updated.
+- Live weights under the robust scheme: 10y — DNS .30 / MKT .29 / AP .23 /
+  ACM .18 (weighted 12m 10y 4.58%, calibrated band 4.11–5.06); unemployment —
+  Sahm .81 / MF .19 (was .997/.003 under raw inverse-MSE — shrinkage keeps
+  the model in the room); GDP/inflation weights similarly tempered.
+- Tests: 195 pass.
+
+Iteration 20. **Regime-spanning backtests (40q /
+60 origins, through COVID + the 2022-23 hiking cycle) — several calm-window
+verdicts reversed; weights now computed on common origins.**
+
+- **Sample-selection fix**: member weights now come from *common-origin*
+  metrics (`common_sample_metrics`, design tag `*_common`) — a model that
+  fails wild quarters can no longer be scored only on calm ones. Benchmarks
+  keep full-sample rows.
+- **Reversals vs the 12q/18m window**: (1) 10y — DNS 88bp and market forwards
+  90bp now both **beat the RW (96bp)** across the cycle; weights rebalanced to
+  DNS .31 / MKT .30 / AP .23 / ACM .17. (2) 10y band honesty reversed:
+  coverage 27%, **k\* = 5.89** — disagreement badly understates rate risk in
+  regime moves; published 12m 10y band now 4.11–5.05%. (3) GDP — on the full
+  common sample **SW-DFM wins (277bp) < BVAR (300) < MF-DFM (573**, COVID
+  quarters dominate its RMSE); earlier MF "win" was a transient-fetch n=30
+  artifact. (4) Inflation — MF-DFM **beats the mean** over 40q (54 vs 63bp).
+  (5) Unemployment — Sahm last-print dominates in shocks (11bp vs >100).
+- Calibration (full windows): gdp k* 3.42, inflation 2.19, unemployment 1.21,
+  ust_10y 5.89 — all auto-applied through views/bundle/dashboard.
+- Open consideration: RMSE weights are COVID-tail sensitive (MF's MAE is much
+  closer); robust (MAE/trimmed) weighting is a candidate refinement.
+
+Iteration 19. **Improvement-plan step 3: density
+scoring + auto-calibrated bands. The improvement plan is complete.**
+
+- All four backtest harnesses expose per-origin member forecasts
+  (`return_details`); new **`density_calibration`** reconstructs the live
+  ensemble at every historical origin and scores the band: `coverage_raw`
+  (what ±1sd actually delivered), `band_multiplier` k* (the 68th percentile of
+  |error|/sd — scales the band to true 68% coverage), and closed-form normal
+  **CRPS** at the calibrated width. Persisted to
+  `data/forecasts/band_calibration.csv`; **`forecast_ensemble` applies k*
+  automatically** (user-approved), reports it per row, and it flows through
+  views/bundle/dashboard (fan-chart subtitles show "band ×k (calibrated)").
+- **Measured (vintage design)**: ust_10y coverage 67%, k*=0.96 (the
+  disagreement band was already honest); unemployment 67%, k*=0.88;
+  **gdp_growth 25%, k*=5.68** and **inflation 17%, k*=3.32** — the macro
+  nowcast members herd (shared indicators/methods), so their spread badly
+  understates uncertainty. GDP t+1 honest band: **−0.6 → +2.0 %/q** (was
+  0.46–0.93). Caveat: k* estimated on n=12 origins — noisy; re-estimate as
+  windows lengthen.
+- Tests: 194 pass (calibration math exact-checked on a known DGP; auto-
+  application + no-calibration fallback).
+- **Improvement plan recap**: ① BRW bias correction ✅ (−13%/−17% RMSE) →
+  ② market forwards member + benchmark ✅ (forwards over-predicted; DNS beat
+  what's priced) / terminal-rate anchoring ✖ (measured harmful, default off)
+  → ③ density scoring + calibrated bands ✅.
+
+Iteration 18. **Improvement-plan step 2b:
+terminal-rate anchoring — built, measured, and turned OFF (negative result).**
+
+- Implemented FOMC-dot anchoring (`FEDTARMDLR`, 3.1% as of the Mar-2026 SEP)
+  for ACM/AP: the VAR attractor shifts so the long-run short rate hits the
+  anchor while λ0 shifts equally — fitted curve *exactly* unchanged (tested to
+  1e-10), TP absorbs the level. `fit(terminal_rate=)` + as-of fetch in
+  `from_fred` (honors `end=`).
+- **Measured: it backfired** — 12m 10y RMSE ACM 65→252bp, AP 49→113bp. Root
+  cause: with the bias-corrected near-unit-root Φ, the unconditional mean
+  (I−Φ)⁻¹μ is ill-conditioned; anchoring through it injects a large
+  uncontrolled level shift into forecasts. **Default flipped to OFF**, the
+  failure documented in the config docstring; the mechanism remains available
+  for stationary-dynamics decomposition use. Metrics/weights remain at the
+  iteration-17 (bias-corrected, unanchored) values — verified by suite +
+  spot-check.
+- Lesson recorded: persistence correction (step 1) and level anchoring through
+  the unconditional mean are mutually incompatible; if level anchoring is
+  revisited, parameterize the drift directly (e.g. local-level/shadow anchor),
+  not via (I−Φ)⁻¹. Next: **step 3 — density scoring** (CRPS + band coverage).
+
+Iteration 17. **Improvement-plan step 2a:
+the market's forward curve as model #17 + the beat-the-forwards benchmark.**
+
+- **`models/term_structure/market_forwards.py`** (`market_forwards`,
+  Fama-Bliss 1987): zero estimation — today's CMT curve interpolated through
+  30y (DGS20/DGS30 added so 12m-ahead 10y forwards interpolate, never
+  extrapolate); `forecast()` emits `y_{n}m` at h=0..H as implied forwards
+  `f(h,n) = ((h+n)y(h+n) − h·y(h))/n`. Reproduction = exact forward-
+  consistency identity. Registered (17 models, 16 live), in the ust ensemble
+  concepts, the forward-curve view (the "MARKET" line on the dashboard), and
+  `backtest_y10`.
+- **Beat-the-forwards verdict (18 origins, 12m-ahead 10y)**: RW 27.4bp ≈
+  DNS 27.9 < **market forwards 32.4** < AP 49.3 < ACM 64.9. The priced curve
+  *over-predicted* rates (the classic forward-rate-bias / term-premium wedge)
+  — DNS beat what was priced, which is the monetizable read. 10y weights now
+  DNS 0.45 / **market 0.33** / AP 0.14 / ACM 0.08; weighted 12m-ahead 10y =
+  4.57%. Per-segment market-vs-model wedge visible in the forward-curve view
+  (5y→10y: market 4.80 vs models ~4.6).
+- Tests: 190 pass. Next: step 2b — anchor ACM/AP long-run short-rate mean to
+  the market/survey terminal rate (the remaining level-anchor gap), then
+  step 3 (density scoring).
+
+Iteration 16. **Forecast-improvement plan step 1:
+BRW bias-corrected factor VARs — measured −13%/−17% RMSE.**
+
+- New `estimation.var1_bias_correct` (Kilian 1998 bootstrap-after-bootstrap
+  with stationarity-guarded shrink, numpy-only) applied in **ACM and
+  Ang-Piazzesi** between the VAR step and the price-of-risk recovery
+  (innovations recomputed under the corrected dynamics).
+  `bias_correct_var=True` by default; `validate_acm_termpremium.py` pins
+  False (the NY Fed published series is OLS-based).
+- **Measured (ALFRED-design 10y backtest, 18 origins)**: ACM 74.2→**64.9bp**
+  (−13%), AP 59.1→**49.3bp** (−17%); DNS/RW unchanged. The literature's
+  prediction confirmed; the remaining gap to RW is the *level anchor*
+  (sample-mean reversion) — addressed next by market-forward anchoring
+  (improvement-plan step 2). 10y weights now DNS 0.66 / AP 0.21 / ACM 0.12;
+  weighted 12m-ahead 10y = 4.51%. Metrics + bundle + dashboard refreshed.
+- Tests: 187 pass (estimator test: corrected φ beats OLS toward truth,
+  stationarity preserved).
+- Improvement plan (user-approved order): ① bias correction ✅ → ② market
+  forwards as ensemble member + beat-the-forwards benchmark → ③ density
+  scoring (CRPS/coverage of the bands).
+
+Iteration 15. **Backtest coverage extended to
+inflation + unemployment; knowledge filing backfilled.**
+
+- **`backtest_inflation_nowcast`** (quarterly Δlog CPI on QE-last — the
+  shared unit of MF-DFM aggregates and BVAR's tcode-5 column; SW excluded, it
+  forecasts the deflator) and **`backtest_unemployment`** (quarterly-average
+  UNRATE level; BVAR Δ-reconstructed; Sahm = last monthly print, which is
+  what its ensemble member contributes). Shared `_mf_quarterly_target`
+  extraction; both in the CLI, vintage-mode default.
+- **Live (ALFRED vintage, 12 quarters)**: unemployment — Sahm last-print
+  **6.8bp** < MF-DFM 8.4 < BVAR 10.3 < persistence 11.1 → unemployment
+  ensemble weights now active (**Sahm 0.60 / MF-DFM 0.40**, nowcast 4.36%).
+  Inflation — mean benchmark **32bp** < MF-DFM 35 < BVAR 49: short-horizon
+  CPI is hard; inflation weights stay equal-weight (SW uncovered by design).
+  Bundle + dashboard refreshed with the new weights.
+- Knowledge base: consolidated-learnings backfilled to **15/15 filed entries**
+  (background agent; see file for the per-paper filings).
+
+Iteration 14. **Dedicated /forecasts page with
+visual displays (user feedback: subpage, not tables on the busy Macro page).**
+
+- macrobot bundle **v0.3.0**: new `tcred_views.json` — full per-concept
+  ensemble *paths* (every horizon, per-model member values, inverse-MSE
+  weights), forward curve with per-model forwards, regime labels + evidence.
+  NaN→null JSON hygiene tested; `tcred_metrics.csv` unchanged (remains the
+  history-accumulation surface).
+- situation-monitor: `GET /api/macro/forecasts/views` (serves the JSON
+  verbatim) + new **ForecastsPage** at `/forecasts` (nav tab between Macro
+  and Private Credit): regime tiles (color-coded credit/recession/GDP-at-Risk/
+  stance/curve), implied-forward-curve chart with shaded model-disagreement
+  band + per-model dashed lines, and six per-concept fan charts (10y, 1y,
+  GDP, inflation, policy rate, term premium) with ensemble weights in the
+  subtitle. The MacroPage table panel was removed (superseded). Typechecked,
+  rebuilt, backend restarted, endpoint + bundle verified.
+
+Iteration 13. **TCRED wiring live (user-approved)
+— the dashboard now shows the model suite.**
+
+- situation-monitor side (in `~/situation-monitor`, per its own conventions):
+  `backend/data/macroforecasts.py` (bundle loader, reads
+  `~/macro-research/data/forecasts` — override `MACRO_FORECASTS_DIR`;
+  schema-major check; idempotent upserts), hourly scheduler job
+  (`macro_forecasts`), `GET /api/macro/forecasts` +
+  `POST /api/macro/forecasts/refresh`, and `MacroForecastsPanel` (forward
+  curve / ensemble forecasts / regime evidence with ± disagreement bands)
+  mounted on MacroPage. Frontend typechecks; bundle rebuilt; backend
+  restarted; endpoints verified live (69 series ingested).
+- The full loop now runs: `update_forecasts` → store → `run_synthesis` →
+  TCRED bundle → dashboard within the hour (or instantly via the refresh
+  endpoint). Both repos have uncommitted changes.
+
+Iteration 12. **TCRED hand-off bundle v0.2.0 —
+the Surface phase.**
+
+- Surveyed `~/situation-monitor` (read-only): it ingests flat
+  `(series_id, label, category, date, value)` rows into a `metrics` table,
+  with a drop-folder precedent (SIFMA). No schema change needed on their side.
+- **`reporting/tcred.py` v0.2.0**: `export_tcred_bundle(store, out_dir)` →
+  (1) `tcred_export.parquet` — the v0.1.0 facts table, columns unchanged;
+  (2) `tcred_metrics.csv` — TCRED-native flat snapshot: ensemble point +
+  model-disagreement SD per concept at 0/3/12 months, implied forward-curve
+  segments, regime-view evidence scalars (TCRED upserts on (series_id, date),
+  so repeated runs accumulate history); (3) `tcred_manifest.json` — schema
+  version + series catalog. Wired into `run_synthesis`. Live bundle:
+  **69 series** as of 2026-06-10.
+- Remaining for full wiring (TCRED side, needs user sign-off per CLAUDE.md
+  §7): a `backend/data/macroforecasts.py` loader reading the bundle from a
+  drop folder + scheduler job + frontend panel. macrobot's side is done and
+  versioned.
+- Tests: 184 pass (`test_tcred_bundle.py`: artifact shapes, exact ensemble
+  values, manifest/series consistency, empty-store behavior).
+
+Iteration 11. **GDP-at-Risk completed: skew-t
+density + expected shortfall (ABG step 2).**
+
+- `gdp_at_risk` now fits the Azzalini skewed-t (μ, σ, α, ν) to the five
+  conditional quantiles per horizon (minimize Σ(F(q̂)−τ)², Nelder-Mead with
+  numeric CDF — ABG's "interpolating between the estimated quantiles using
+  the skewed t-distribution") and emits **`gar_h{h}_es05`** (expected
+  shortfall = mean of the worst 5% of outcomes) and `gar_h{h}_skew`. The
+  density layer is additive — quantile rows always emit even if the fit fails.
+- Validation: feeding exact N(2,1) quantiles recovers the analytic normal
+  ES(5%) within 0.15 and ≈0 skew. Live (2026-06-10): 1q ES05 **−2.54%**
+  (vs Q05 −0.55), 4q ES05 **−0.19%**; fitted α > 0 (right-skewed — the shape
+  ABG associate with cycle peaks). `regime_view.evidence` now carries
+  `gdp_at_risk_4q_es05_pct`.
+- Tests: 182 pass. Remaining ABG increment (not blocking): downside/upside
+  entropy.
+
+Iteration 10. **Consolidation: 7-angle code-review
+sweep over the session's ~35-file diff; 5 fixes applied, 3 risks documented.**
+
+- **Fixed**: (1) DNS notebook fan table silently used the h=0 fitted curve
+  after the multi-horizon path change (`scripts/_build_notebook_dns.py` —
+  `.loc[h]`); (2) `assemble_observables` (SW) gained the same quarter-start
+  timing-honesty guard as DFM/BVAR (latent leakage under `end=` truncation);
+  (3) MF-DFM drops zero-variance panel columns before z-scoring (inf guard);
+  (4) latest-run selection consolidated into shared `views.latest_runs`
+  (was 4 copies); (5) `VintageStore` hoisted out of the update loop.
+- **Accepted risks (documented, not fixed)**: forecast store `append()`
+  rewrites the whole file — fine now, revisit (partitioned parquet) if the
+  store passes ~100K rows; `recession_ensemble.from_fred` refits its 4
+  components already run standalone in the same update (cached fetches,
+  seconds); `scenarios/{report,ccar}.py` pivots assume single-horizon frames —
+  safe with `simulate()` output, would break on `forecast()` frames.
+- Refuted by verification: kalman_loglik reparametrization (identical
+  algebra), QR-IRLS weight "explosion" (eps-bounded), equal-weight fallback
+  for unbacktested ensemble members (by design).
+- Tests: 180 pass; mypy/ruff clean on all touched regions.
+
+Iteration 9. **GDP-at-Risk (ABG 2019 "Vulnerable
+Growth") — model #15, the severity companion to recession probability.**
+
+- **`models/credit/gdp_at_risk.py`** (`gdp_at_risk`): quantile regressions of
+  1q/4q-ahead average annualized GDP growth on (current growth, NFCI), per ABG
+  AER 2019. New shared numpy-only estimator
+  `estimation.quantile_regression` (Koenker-Bassett pinball loss via IRLS).
+  Paper note `knowledge/papers/adrian-boyarchenko-giannone-2019.md`;
+  consolidated filing at 6 entries (+2 stale open questions retired).
+- **Reproduction**: synthetic location-scale DGP — QR recovers the analytic
+  quantile slopes `β + γσz_τ` with max error **0.024 vs tol 0.15**.
+- **Live (2026-06-10, 212 quarters 1973→)**: the paper's signature asymmetry
+  reproduces on real data — NFCI slope at τ=.05 is **−2.74** vs −0.58 at the
+  median and **+0.52** at τ=.95; fitted Q05-path std 2.81 vs Q95 0.56 ("lower
+  quantiles vary … upper quantiles are stable"). Current conditional 4q
+  distribution: Q05 **+1.05%**, median 2.83%, Q95 5.69% (annualized) — benign
+  downside tail under today's loose financial conditions.
+- Wired into `regime_view.evidence` (`gdp_at_risk_4q_q05_pct` / `_q50_pct`);
+  registered (16 models, **15 run live**, only DD needs user data). Next ABG
+  increments: skew-t smoothing → downside entropy / expected shortfall.
+- Tests: 180 pass.
+
+Iteration 8. **True real-time (ALFRED vintage)
+backtests.**
+
+- `from_fred(vintage=…)` on MF-DFM / SW-DFM / BVAR forwards the ALFRED
+  as-of-date snapshot (the data layer already supported it);
+  `backtest_gdp_nowcast(vintage=True)` is now the default in
+  `scripts/backtest.py` (`--no-vintage` for the old design). Metrics carry a
+  `design` column ("vintage"/"pseudo"); Treasury yields are never revised so
+  the 10y backtest is inherently "vintage".
+- Forecast extraction generalized: when a GDP release was delayed (the
+  Q3-2025 vintage gap), the target quarter sits deeper in the path — the
+  harness now picks `GDPC1_h{k}` by quarter arithmetic instead of assuming
+  `_now`/`h1`.
+- **True real-time results (2026-06-10, 12 quarters)**: GDP nowcast RMSE —
+  MF-DFM 42bp ≈ mean benchmark 42bp < SW-DFM 43bp (n=8; some vintage
+  snapshots break its balanced panel) < BVAR 52bp. Vs pseudo (39bp), data
+  revisions cost the MF-DFM ~3bp, and over this *calm* window the
+  sophisticated nowcasts only tie the unconditional mean — their value is
+  concentrated in turning points (consistent with BM2014). Honest weights now
+  in `backtest_metrics.csv`: GDP h0 ≈ 0.51/0.49 MF-vs-SW-DFM; the 10y
+  weights (DNS 0.73) are unchanged.
+- Tests: 175 pass (incl. vintage-param forwarding to the FRED fetch).
+
+Iteration 7. **Backtests + performance-weighted
+ensembles — the ensemble now listens to the evidence.**
+
+- **`src/macrobot/backtest.py`** (+ `scripts/backtest.py`): pseudo-real-time
+  harness (refit with `from_fred(end=t)`, score vs realized; final-vintage
+  data, so revisions aren't replayed — ALFRED is the future upgrade).
+  Two harnesses: mid-quarter **GDP nowcast** (vs historical-mean benchmark)
+  and **12m-ahead 10y yield** (vs random walk). Metrics persist to
+  `data/forecasts/backtest_metrics.csv`.
+- **Leakage bug found & fixed**: FRED dates quarterly series at the quarter
+  *start*, so truncated samples leaked the target quarter's GDP into
+  SW-DFM/BVAR rows built from 2 months of indicators (BVAR "scored" an
+  absurd 9bp RMSE before the fix). `from_fred` in both models now drops
+  quarter rows the raw data doesn't cover. MF-DFM was immune (monthly
+  reindex). Also: the static DFM's `_now` actually targets the *previous*
+  quarter (balanced-panel dropna) — its q-forecast is `h1`; documented.
+- **Honest results (2026-06-10)**: GDP nowcast RMSE — **MF-DFM 39bp** <
+  SW-DFM 41bp < mean 42bp < BVAR 60bp (the BM2014 build is the best
+  nowcaster). 10y 12m-ahead — **DNS 27.9bp ≈ RW 27.4bp**; AP 59bp, ACM 74bp
+  (Duffee's lesson: ACM is the decomposition tool, not the point forecaster).
+- **`forecast_ensemble(…, metrics=…)`**: inverse-MSE weighted mean wherever
+  every member of a (concept, horizon) group is covered (else equal-weight
+  fallback so new models are never zero-weighted); per-member `weight` column.
+  Live: 10y view = DNS 0.73 / AP 0.16 / ACM 0.10; GDP h0 = MF-DFM 0.53 /
+  SW-DFM 0.47. `run_synthesis` auto-loads the metrics CSV.
+- Tests: 174 pass (evaluate loop skip/retry semantics; exact weighted-mean
+  and equal-weight-fallback arithmetic).
+
+Iteration 6. **The ensemble forward rate curve —
+the user's headline artifact.**
+
+- **Curve models emit full paths**: ACM / DNS / Ang-Piazzesi `forecast()` now
+  prices the curve at *every* step h=0..horizon (h=0 = current fitted curve)
+  instead of a single terminal snapshot — `y_{n}m` (+ `erate`/`tp` for
+  ACM/AP) per (maturity, month-ahead). The pricing recursion is
+  horizon-independent so the path is essentially free. ACM's default
+  `report_maturities` gained 3m so it participates in the front segment.
+- **`synthesis.forward_curve(store)`**: implied forwards
+  `f = (n2·y2 − n1·y1)/(n2−n1)` per segment (3m→1y, 1y→5y, 5y→10y) from each
+  model's h=0 fitted curve, with a cross-model `__ensemble__` mean ± 1-sd
+  *model-disagreement band*. Surfaced in `run_synthesis` + CSV
+  (`synthesis_forward_curve.csv`).
+- **Live (2026-06-10)**: 3m→1y **3.90% ±10bp** (ACM 3.94 / AP 3.76 / DNS
+  3.99), 1y→5y **4.33% ±14bp** (AP the dove at 4.13), 5y→10y **4.58% ±3.5bp**
+  (tight cross-model agreement at the long end). The rates concepts
+  (`ust_1y/5y/10y`, `tp_10y`, `erate_10y`) now carry the full monthly forecast
+  path in the ensemble view as well.
+- Tests: 170 pass (forward-curve arithmetic exact-checked; ACM path identity
+  holds per (maturity, horizon)).
+
+Iteration 5. **Smets-Wouters runs live —
+all 14 models now in the pipeline, zero skipped.**
+
+- **`SmetsWoutersModel.fit_observables(df)`**: Kalman-filters the 7 SW
+  observables (at the calibrated 1966-2004 posterior-mean parameters — no live
+  re-estimation) to the current state; **`forecast()` now emits the
+  data-conditional path** of all 7 observables (h=1..H quarters) with bands
+  from the propagated forecast-error covariance, alongside the old IRF
+  diagnostics. **`from_fred`** assembles the observables (moved from
+  `scripts/estimate_sw.py` into the module; the script now imports it) and
+  conditions on 1966→present.
+- Live (2026-06-10): SW says FFR 3.51% (annualized) next quarter → 4.69% by
+  h8; dy ≈ 1.0%/q (per-capita, pulled toward its 1966-2004 trend — the gap vs
+  the nowcasters is now *visible* in the ensemble). **GDP t+1 ensemble = 4
+  models** (BVAR 0.36 / SW-DFM 0.64 / MF-DFM 0.79 / SW 1.00 → 0.70 ±0.23 %/q);
+  policy-rate concept has the SW path next to the Wu-Xia stance level.
+- Caveat documented in `ensemble.py`: SW dy is per-capita growth (~0.1-0.2pp
+  below total GDP growth); kept in the same concept deliberately.
+- Tests: 168 pass (new `test_sw_conditional_forecast_path` — finite paths,
+  monotone band widening, diagnostics-only when unconditioned).
+
+Iteration 4. **News automated in the pipeline +
+Wu-Xia live again.**
+
+- **`forecasts/vintages.py` — `VintageStore`**: append-only, timestamped CSV
+  snapshots of model input panels under `data/forecasts/vintages/`.
+- **Generic news hook in `update_forecasts`**: any model exposing
+  `vintage_frame()` + `news()` (currently the MF-DFM) automatically gets its
+  nowcast revision decomposed against the previously stored vintage; the
+  report lands in `UpdateSummary.news` and prints in the run summary. News is
+  best-effort (failures recorded in `skipped`, never abort the run).
+  `update_forecasts` also gained `registry=`/`vintage_store=` params for
+  isolated testing. Verified live: second back-to-back run prints the news
+  block with zero revision/residual (no new data between runs — correct).
+- **Wu-Xia fixed**: `WUXIASHADOWRATE` is gone from FRED and the Atlanta Fed
+  file is behind an HTML wall, so `from_fred` now tries FRED and falls back to
+  the SRTSM identity shadow ≡ FFR above the ELB (exact in the current regime;
+  understates easing during ELB episodes — `Panel.source` records provenance).
+  Live: shadow 3.64% = FFR, stance "tight", gap 0. **All 13 live-capable
+  models now run end-to-end** (only SW lacks a live builder).
+- Tests: 167 pass (`test_vintages.py`: store roundtrip + dummy-model hook).
+
+Iteration 3. **MF-DFM extended: CPI + UNRATE
+nowcast targets and the BM news decomposition.**
+
+- `forecast()` now also emits **`CPIAUCSL_q_now/_h{k}`** (quarterly inflation =
+  sum of observed-plus-predicted monthly Δlog) and **`UNRATE_q_now/_h{k}`**
+  (quarterly-average level rebuilt from the last raw print + cumulated Δ
+  forecasts). Both are wired into the ensemble: inflation t+1 is now BVAR 1.30
+  vs MF-DFM 0.95 → **1.12 ±0.18 %/q**; unemployment gets a 2-member h0
+  ensemble (Sahm level + MF-DFM nowcast 4.30%).
+- **`MixedFrequencyDFM.news(previous_vintage)`** — BM 2014 eq. (17): per-series
+  *news* (released value − model expectation under the old vintage) and its
+  contribution to the GDP-nowcast revision, via single-release conditioning
+  with the non-additivity residual reported explicitly (exact for single-series
+  releases, which is the common intra-month case). Live demo correctly
+  attributed the only fresh print (T10Y3M) with zero residual. Not yet
+  automated in the update pipeline — needs per-vintage panel persistence
+  (next).
+- New internals: `_smooth_factors` (fixed-parameter smoothing of arbitrary
+  vintages), `_project_factors`, `_filled_monthly` (observed-else-predicted
+  panel). 9 tests in `test_mf_dfm.py` (165 total).
+
+Iteration 2. **Bańbura-Modugno mixed-frequency
+ragged-edge EM-DFM landed** — the standing-directive #1 (real-time nowcasting)
+build:
+
+- **`models/nowcasting/mf_dfm.py`** (`mixed_frequency_dfm`): EM estimation of a
+  monthly DFM with *arbitrary missing data* (BM 2014, JAE) — ragged edges from
+  publication lags and short-history series are handled natively by a new
+  shared missing-data **Kalman filter + RTS smoother with lag-one covariances**
+  (`estimation.kalman_smoother`), selection-matrix M-step updates, quarterly
+  GDP via a bridge on smoothed monthly factors. Nowcast updates whenever any
+  monthly indicator prints; emits `GDPC1_now` (current incomplete quarter) +
+  `GDPC1_h{k}` with bands.
+- **Reproduction**: BM2014 Table 1 Monte Carlo (r=1, n=50, T=100, 25% random
+  missing) — our trace R² **0.939 vs paper 0.93** (tol 0.05); stationary
+  burn-in on the factor draw was essential. Paper note:
+  `knowledge/papers/banbura-modugno-2014.md` (consolidated-learnings updated,
+  5 papers filed).
+- **Live (2026-06-10)**: 12-series monthly panel 1960+ (798 months), bridge
+  R² 0.676; Q2-2026 nowcast +0.73%/q (≈2.9% ann.). Now in the registry and the
+  `gdp_growth` ensemble concept: horizon-0 ensemble = MF-DFM 0.73 + SW-DFM 0.55
+  → 0.64 ±0.09; t+1 adds BVAR (3 models, 0.60 ±0.18).
+- macOS note: Apple Accelerate LAPACK raises spurious FP warnings inside
+  `slogdet`; silenced locally in `kalman_smoother` with a comment.
+- Next nowcasting increments (not yet built): full Mariano-Murasawa restricted
+  loadings (GDP in-state), **news decomposition** of nowcast revisions per
+  release (BM eq. 17 — the data-surprise attribution), inflation/unemployment
+  as additional bridge targets.
+
+Earlier today (iteration 1). **Full model suite registered in the live pipeline +
+per-variable cross-model forecast ensemble landed.** Standing user directive
+(2026-06-10): (1) best-possible nowcast of key model inputs, (2) audit unused /
+improvable models, (3) per-variable ensemble views (rates / GDP / unemployment /
+inflation) showing each model's forecast and bands. User is a credit investor —
+forward-rate-curve accuracy and speed of adaptation are paramount.
+
+Today's increment:
+
+- **Registry gap closed**: `register_defaults()` previously registered only 3
+  of 14 models (ACM, EBP, SW) — the live `update_forecasts` never ran the rest.
+  Now all 13 non-firm-panel models are registered; 11 run live end-to-end
+  (verified 2026-06-10 against FRED).
+- **`RecessionEnsembleModel.from_fred`**: the headline recession ensemble can
+  now build its four components (Sahm / YC-probit / EBP / NFCI) live, so it
+  finally lands in the store (previously `regime_view` preferred it but the
+  pipeline could never produce it). A failed component is dropped, not fatal.
+- **`synthesis/ensemble.py` — `forecast_ensemble()`**: maps heterogeneous
+  per-model variables (`y_120m`, `dy`, `GDPC1`, `GDPC1_h{h}`, …) onto shared
+  concepts in common units on a monthly-horizon axis (quarterly steps land on
+  months 3, 6, …; Δlog members ×100). Output: each model's point + own band
+  (`kind="member"`) plus a cross-model mean ± 1-sd dispersion row
+  (`kind="ensemble"`, `model_id="__ensemble__"`) wherever ≥2 models overlap.
+  Surfaced in `scripts/run_synthesis.py` (prints + writes
+  `data/forecasts/synthesis_ensemble.csv`). Live first cut (12m ahead):
+  10y UST ensemble 4.61% (ACM 4.72 / AP 4.66 / DNS 4.47, sd 11bp); 1y 4.00%
+  (sd 18bp); P(rec 12m) 0.125 (EBP 0.07 / NFCI 0.09 / YC 0.22).
+- **Known gaps found in the live run**: `wu_xia_shadow_rate` fails — FRED
+  rejects `WUXIASHADOWRATE` (400); needs the Atlanta Fed file as a source
+  instead. SW is skipped by the live update (no `from_fred` — estimation is a
+  script, not a builder), so the GDP/inflation concepts currently ensemble
+  BVAR + DFM only.
+
+Previous update (2026-05-31): **All flagged second-tier models landed + fully
 wired into the synthesis layer.** Fourteen reproduced priority models, with
 the synthesis layer now consuming signals from every one of them:
 - `cross_model_coherence` runs five pairwise checks (short-rate level,
@@ -114,6 +621,7 @@ macro-modeling skill are all in place.
 | **Excess Bond Premium** (credit) | reproduced — 12m recession probit AUC 0.876 | `models/credit/ebp.py` |
 | **Smets-Wouters 2007** (DSGE) | reproduced — canonical spec + IRFs match Figs 3–6 | `models/dsge/smets_wouters.py` |
 | **Stock-Watson DFM** (nowcasting) | reproduced — 12-series K=3 explains 73% var, GDP bridge R²=0.88 | `models/nowcasting/dfm.py` |
+| **Bańbura-Modugno MF-DFM** (nowcasting, ragged-edge/mixed-freq) | reproduced — BM2014 MC trace R² 0.939 vs 0.93; live bridge R²=0.68, monthly-release-responsive GDP nowcast | `models/nowcasting/mf_dfm.py` |
 | **Naive distance-to-default** (credit, single-name) | reproduced — perfect AUC on stressed/healthy synthetic cross-section | `models/credit/distance_to_default.py` |
 | **Diebold-Li DNS** (rates, cross-check on ACM) | reproduced — fit RMSE 5.0bp on 1990-now CMT, corr 0.9996 with ACM 10y fit | `models/term_structure/dns.py` |
 | **TIPS Breakeven Decomposition** (AACM 2016 — inflation companion to ACM) | reproduced (synthetic MVP) — survey-based decomposition; identity holds to machine precision | `models/term_structure/breakeven.py` |
@@ -133,7 +641,12 @@ macro-modeling skill are all in place.
 | Knowledge base: 4 deep notes + consolidated filing | done | `knowledge/papers/*.md`, `knowledge/consolidated-learnings.md` |
 | Macro-modeling skill (repo + portable) | done | `skills/macro-modeling-agent/` |
 
-**Tests:** 123 offline tests pass (`tests/`) — 26 baseline + 6 in `test_solvers.py`
+**Tests:** 162 offline tests pass (`tests/`, verified via `pytest` in a real
+venv on 2026-06-10) — incl. 8 in `test_ensemble_view.py` (concept mapping,
+unit scaling, horizon alignment, ensemble mean/dispersion, scenario filtering,
+registry coverage) and 6 in `test_mf_dfm.py` (BM2014 trace-R² reproduction,
+EM loglik monotonicity, ragged-edge fit, nowcast emission, real-time update
+responsiveness, registration). Earlier breakdown: 26 baseline + 6 in `test_solvers.py`
 + 2 in `test_dsge.py` + 1 in `test_acm.py` + 10 in `test_scenarios.py`
 + **22 in `test_synthesis.py`** (16 prior + 6 new for AP-vs-ACM coherence
 check + Wu-Xia shadow signals + AP macro-anchored decomposition surfacing)
@@ -221,6 +734,14 @@ to CSV when no parquet engine is present, but with pyarrow installed it uses par
 
 ## 5. Next steps (prioritized)
 
+0. **Mixed-frequency nowcasting upgrade** (standing directive #1): replace /
+   complement the quarterly static-PCA DFM with a Bańbura-Giannone-Modugno
+   (2014)-style EM Kalman DFM on monthly indicators with ragged-edge handling,
+   so nowcasts of GDP / inflation / unemployment update on every data release
+   (t, t+1, t+2 …). This is the biggest gap vs the user's "adapt as quickly as
+   possible" requirement. Also: fix `wu_xia_shadow_rate` live source (Atlanta
+   Fed file, not FRED) and give SW a stored-posterior `from_fred` path so the
+   structural model joins the GDP/inflation ensembles.
 1. **TCRED wiring** (Phase 4 → 5 hand-off): confirm the exact export schema
    with the user (`reporting/tcred.py`, currently v0.1.0), then validate the
    hand-off artifact against TCRED ingestion at `~/situation-monitor`. With

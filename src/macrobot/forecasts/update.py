@@ -7,15 +7,17 @@ lives in the models; storage in the store; export in reporting.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
 
 from macrobot.config import SETTINGS
-from macrobot.forecasts.registry import REGISTRY, register_defaults
+from macrobot.data.base import Panel
+from macrobot.forecasts.registry import REGISTRY, ModelRegistry, register_defaults
 from macrobot.forecasts.store import ForecastStore
+from macrobot.forecasts.vintages import VintageStore
 from macrobot.models.base import MacroModel
 
 
@@ -26,12 +28,22 @@ class UpdateSummary:
     skipped: dict[str, str]            # model_id -> reason
     deltas: pd.DataFrame               # model_id, variable, horizon, point, prev_point, change
     export_path: str | None
+    news: dict[str, pd.DataFrame] = field(default_factory=dict)  # model_id -> news report
 
     def __str__(self) -> str:
         lines = [f"update-forecasts @ vintage {self.run_vintage}",
                  f"  ran:     {', '.join(self.ran) or '(none)'}"]
         if self.skipped:
             lines.append("  skipped: " + ", ".join(f"{k} ({v})" for k, v in self.skipped.items()))
+        for model_id, report in self.news.items():
+            lines.append(f"  news ({model_id}) — nowcast revision attribution:")
+            for _, r in report.iterrows():
+                if str(r["series"]).startswith("__"):
+                    lines.append(f"    {r['series']:>22}  contribution = {r['contribution']:+.5f}")
+                else:
+                    lines.append(f"    {r['series']:>22}  n={int(r['n_new_obs']):<3} "
+                                 f"news = {r['news_mean']:+.3f}  "
+                                 f"contribution = {r['contribution']:+.5f}")
         if not self.deltas.empty:
             lines.append("  deltas:")
             for _, r in self.deltas.iterrows():
@@ -64,19 +76,30 @@ def update_forecasts(
     store: ForecastStore | None = None,
     export_path: Path | None = None,
     vintage: date | None = None,
+    registry: ModelRegistry | None = None,
+    vintage_store: VintageStore | None = None,
     **fetch_kw: object,
 ) -> UpdateSummary:
-    """Run live models, append forecasts, summarize deltas, export to TCRED."""
-    register_defaults()
+    """Run live models, append forecasts, summarize deltas, export to TCRED.
+
+    Models exposing `vintage_frame()` + `news()` additionally get an automatic
+    news decomposition of their nowcast revision against the previous stored
+    data vintage; the input panel of every run is persisted via `VintageStore`.
+    """
+    if registry is None:
+        register_defaults()
+        registry = REGISTRY
     store = store or ForecastStore()
     vintage = vintage or date.today()
-    models = REGISTRY.all()
+    vstore = vintage_store or VintageStore()
+    models = registry.all()
     if model_ids:
         models = {k: v for k, v in models.items() if k in model_ids}
 
     ran: list[str] = []
     skipped: dict[str, str] = {}
     delta_rows: list[dict] = []
+    news_reports: dict[str, pd.DataFrame] = {}
 
     for model_id, cls in models.items():
         if not hasattr(cls, "from_fred"):
@@ -84,7 +107,7 @@ def update_forecasts(
             continue
         prev = _prev_points(store, model_id)
         try:
-            model: MacroModel = cls.from_fred(**fetch_kw)  # type: ignore[attr-defined]
+            model: MacroModel = cls.from_fred(**fetch_kw)
             forecast = model.forecast(horizon)
         except Exception as e:  # keep the run going if one model fails
             skipped[model_id] = f"error: {type(e).__name__}: {e}"
@@ -92,6 +115,20 @@ def update_forecasts(
         forecast.vintage = vintage
         store.append(forecast)
         ran.append(model_id)
+
+        # --- news decomposition vs the previously stored data vintage
+        if hasattr(model, "vintage_frame") and hasattr(model, "news"):
+            try:
+                frame = model.vintage_frame()
+                previous = vstore.latest(model_id)
+                if previous is not None:
+                    prev_stamp, prev_frame = previous
+                    news_reports[model_id] = model.news(
+                        Panel(frame=prev_frame, source=f"vintage:{prev_stamp}"),
+                    )
+                vstore.save(model_id, frame, run_ts=datetime.now())
+            except Exception as e:  # news is best-effort; never fail the run
+                skipped[f"{model_id}:news"] = f"error: {type(e).__name__}: {e}"
         for _, r in forecast.frame.iterrows():
             key = (r["variable"], int(r["horizon"]))
             prev_pt = prev.get(key)
@@ -116,5 +153,5 @@ def update_forecasts(
 
     return UpdateSummary(
         run_vintage=str(vintage), ran=ran, skipped=skipped,
-        deltas=deltas, export_path=exported,
+        deltas=deltas, export_path=exported, news=news_reports,
     )

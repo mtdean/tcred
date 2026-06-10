@@ -53,10 +53,12 @@ def load_nyfed_acm(source: str | Path) -> pd.Series:
 
 def fit_macrobot_tp10(start: date | None) -> pd.Series:
     """Fit the macrobot ACM model from FRED and return the 10y (120m) term premium (%)."""
-    from macrobot.models.term_structure.acm import ACMModel
+    from macrobot.models.term_structure.acm import ACMConfig, ACMModel
 
     fetch_kw = {"start": start} if start else {}
-    model = ACMModel.from_fred(**fetch_kw)
+    # OLS VAR (bias_correct_var=False): the NY Fed's published series is
+    # OLS-based, so the like-for-like reproduction comparison must be too.
+    model = ACMModel.from_fred(ACMConfig(bias_correct_var=False), **fetch_kw)
     tp = model.decomposition()["term_premium"]
     if 120 not in tp.columns:
         raise RuntimeError(f"120m term premium missing; columns: {list(tp.columns)}")

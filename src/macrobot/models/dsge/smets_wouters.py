@@ -20,12 +20,13 @@ machine before being treated as `reproduced`.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from datetime import date
 
 import numpy as np
 import pandas as pd
 
-from macrobot.estimation import kalman_loglik
+from macrobot.estimation import kalman_loglik, kalman_smoother
 from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
 from macrobot.solvers import impulse_response, solve_linear_re
 
@@ -345,6 +346,52 @@ def cc_cr(p: SmetsWoutersParams) -> float:
     return (1 + p.constepinf / 100) / cc["cbetabar"]
 
 
+def assemble_observables(start: date | None = None, end: date | None = None) -> pd.DataFrame:
+    """Build the 7 SW observables from FRED, quarterly (SW2007 data appendix).
+
+    - real GDP / consumption: 100·Δlog of the per-capita series
+    - real fixed investment: 100·Δlog(FPI / GDPDEF) per capita (SW2007 uses real
+      *fixed* private investment, not GPDIC1 with its inventory swings)
+    - real wage growth: 100·Δlog(COMPNFB / GDPDEF) (SW2007 §II.B)
+    - inflation: 100·Δlog(GDPDEF) (quarterly %)
+    - federal funds rate: quarterly % (annualized FFR / 4)
+    - hours: 100·log(HOANBS / pop), demeaned (stationary in SW2007)
+    """
+    from macrobot.data.fred import FredSource
+
+    ids = ["GDPC1", "PCECC96", "FPI", "COMPNFB", "GDPDEF", "FEDFUNDS",
+           "HOANBS", "CNP16OV"]
+    fetch: dict[str, date] = {}
+    if start is not None:
+        fetch["start"] = start
+    if end is not None:
+        fetch["end"] = end
+    raw_m = FredSource().get_panel(ids, **fetch).frame
+    raw = raw_m.resample("QE").last()
+    # Timing honesty: FRED dates quarterly series at the quarter *start*, so a
+    # sample truncated mid-quarter would otherwise leak that quarter's GDP into
+    # a row built from partial monthly data (same guard as DFM/BVAR from_fred).
+    raw = raw.loc[raw.index <= raw_m.index.max()]
+    pop = raw["CNP16OV"]
+    real_fixed_inv = raw["FPI"] / raw["GDPDEF"]
+    real_wage = raw["COMPNFB"] / raw["GDPDEF"]
+
+    def pc_growth(x: pd.Series) -> pd.Series:  # 100 * Δlog per-capita
+        return 100 * np.log(x / pop).diff()
+
+    df = pd.DataFrame({
+        "dy": pc_growth(raw["GDPC1"]),
+        "dc": pc_growth(raw["PCECC96"]),
+        "dinve": pc_growth(real_fixed_inv),
+        "dw": 100 * np.log(real_wage).diff(),
+        "pinfobs": 100 * np.log(raw["GDPDEF"]).diff(),
+        "robs": raw["FEDFUNDS"] / 4.0,
+        "labobs": 100 * np.log(raw["HOANBS"] / pop),
+    }).dropna()
+    df["labobs"] = df["labobs"] - df["labobs"].mean()  # demean hours
+    return df
+
+
 class SmetsWoutersModel(MacroModel):
     model_id = "smets_wouters_2007"
     paper = PAPER
@@ -352,6 +399,8 @@ class SmetsWoutersModel(MacroModel):
     def __init__(self, config: SmetsWoutersParams | None = None) -> None:
         self.config = config or SmetsWoutersParams()
         self._state = None
+        # (filtered terminal augmented state, its covariance, observables frame)
+        self._cond: tuple[np.ndarray, np.ndarray, pd.DataFrame] | None = None
 
     def required_series(self) -> list[str]:
         # 7 observables built from FRED in from_fred(); see scripts/estimate_sw.py.
@@ -362,7 +411,7 @@ class SmetsWoutersModel(MacroModel):
         self._state = solve_linear_re(*build_canonical(self.config))
         return self._state
 
-    def fit(self, data) -> "SmetsWoutersModel":
+    def fit(self, data) -> SmetsWoutersModel:
         # "Fitting" here = solving at the calibrated posterior means. Bayesian estimation
         # (RWMH over SW_PRIORS using loglik) runs via scripts/estimate_sw.py.
         self.solve()
@@ -376,13 +425,12 @@ class SmetsWoutersModel(MacroModel):
         resp = impulse_response(self._state, SHOCKS.index(shock), horizon, scale=scale)
         return pd.DataFrame(resp, columns=VARS)
 
-    def loglik(self, observations: pd.DataFrame) -> float:
-        """Gaussian log-likelihood of the 7 observables given the current parameters."""
+    def _state_space(self) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[str]]:
+        """Augmented state space s_t=[y_t, y_{t-1}]: returns (T, RQR', Z, d, obs)."""
         if self._state is None:
             self.solve()
         n = len(VARS)
         P, Q = self._state.P, self._state.Q
-        # augmented state s_t = [y_t, y_{t-1}]
         T = np.zeros((2 * n, 2 * n))
         T[:n, :n] = P
         T[n:, :n] = np.eye(n)
@@ -390,23 +438,79 @@ class SmetsWoutersModel(MacroModel):
         R[:n, :] = Q
         Qcov = np.diag([getattr(self.config, f"sig_{s}") ** 2 for s in SHOCKS])
         Z, d, obs = measurement(self.config)
+        return T, R @ Qcov @ R.T, Z, d, obs
+
+    def loglik(self, observations: pd.DataFrame) -> float:
+        """Gaussian log-likelihood of the 7 observables given the current parameters."""
+        T, RQR, Z, d, obs = self._state_space()
         y = observations[obs].to_numpy() - d  # subtract measurement constants
         H = np.zeros((len(obs), len(obs)))
-        return kalman_loglik(y, Z, H, T, R, Qcov)
+        return kalman_loglik(y, Z, H, T, np.eye(T.shape[0]), RQR)
+
+    def fit_observables(self, observations: pd.DataFrame) -> SmetsWoutersModel:
+        """Condition the solved model on observed data: Kalman-filter the 7
+        observables (at the calibrated posterior-mean parameters — no
+        re-estimation) and keep the terminal filtered state + covariance, so
+        `forecast()` can emit a data-conditional path instead of IRF diagnostics."""
+        T, RQR, Z, d, obs = self._state_space()
+        y = observations[obs].to_numpy() - d
+        ks = kalman_smoother(y, Z, np.zeros((len(obs), len(obs))), T, RQR)
+        # Smoother output at the final date equals the filtered state at T.
+        self._cond = (ks.a_smooth[-1], ks.V_smooth[-1], observations)
+        return self
+
+    @classmethod
+    def from_fred(
+        cls,
+        config: SmetsWoutersParams | None = None,
+        *,
+        start: date | None = None,
+        end: date | None = None,
+    ) -> SmetsWoutersModel:
+        """Solve at the calibrated posterior means and condition on the FRED
+        observables (default sample 1966+ per SW2007). Parameters are NOT
+        re-estimated live — the forecast is the structural model's view given
+        current data at dated (1966-2004 posterior-mean) parameters."""
+        model = cls(config)
+        model.solve()
+        return model.fit_observables(assemble_observables(start or date(1966, 1, 1), end))
 
     def forecast(self, horizon: int) -> Forecast:
-        """Report determinacy and key IRF peak responses to a monetary shock as a summary."""
+        """Data-conditional observable path when `fit_observables`/`from_fred` has
+        run (one row per observable per quarter h=1..horizon, with bands from the
+        forecast-error covariance), plus determinacy / IRF-peak diagnostics.
+        Without conditioning data, only the diagnostics are emitted."""
         if self._state is None:
             self.solve()
+        rows: list[dict] = []
+
+        if self._cond is not None:
+            s, Pcov, _ = self._cond
+            T, RQR, Z, d, obs = self._state_space()
+            s_h = s.copy()
+            P_h = Pcov.copy()
+            for h in range(1, horizon + 1):
+                s_h = T @ s_h
+                P_h = T @ P_h @ T.T + RQR
+                points = Z @ s_h + d
+                sds = np.sqrt(np.maximum(np.diag(Z @ P_h @ Z.T), 0.0))
+                for name, pt, sd in zip(obs, points, sds, strict=True):
+                    rows.append({
+                        "variable": name, "horizon": h,
+                        "point": float(pt),
+                        "lower": float(pt - 1.96 * sd),
+                        "upper": float(pt + 1.96 * sd),
+                    })
+
         m = self.irf("em", horizon=max(horizon, 12))
-        rows = [
+        rows.extend([
             {"variable": "determinate", "horizon": 0,
              "point": float(self._state.determinate), "lower": np.nan, "upper": np.nan},
             {"variable": "irf_y_to_monetary_peak", "horizon": horizon,
              "point": float(m["y"].min()), "lower": np.nan, "upper": np.nan},
             {"variable": "irf_pinf_to_monetary_peak", "horizon": horizon,
              "point": float(m["pinf"].min()), "lower": np.nan, "upper": np.nan},
-        ]
+        ])
         return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
 
     # --- scenario simulation & observable inversion --------------------------------

@@ -96,6 +96,49 @@ class RecessionEnsembleModel(MacroModel):
 
     # --- data ----------------------------------------------------------------------
 
+    @classmethod
+    def from_fred(
+        cls,
+        config: RecessionEnsembleConfig | None = None,
+        **fetch_kw: object,
+    ) -> RecessionEnsembleModel:
+        """Build every enabled component live via its own `from_fred`, then fit.
+
+        A component whose data pull or fit fails is dropped (the per-component
+        rows in `forecast()` show exactly which signals made it in); the fit
+        raises only when *no* component is available. This keeps the live
+        `update_forecasts` run going when e.g. one FRED series is down.
+        """
+        from macrobot.models.credit.ebp import ExcessBondPremiumModel
+        from macrobot.models.credit.nfci import NationalFinancialConditionsIndexModel
+        from macrobot.models.credit.sahm import SahmRuleModel
+        from macrobot.models.credit.yield_curve_probit import YieldCurveProbitModel
+
+        cfg = config or RecessionEnsembleConfig()
+        components: dict[str, MacroModel | None] = {
+            "sahm": None, "yc": None, "ebp": None, "nfci": None,
+        }
+        builders: dict[str, tuple[bool, type[MacroModel]]] = {
+            "sahm": (cfg.include_sahm, SahmRuleModel),
+            "yc":   (cfg.include_yc,   YieldCurveProbitModel),
+            "ebp":  (cfg.include_ebp,  ExcessBondPremiumModel),
+            "nfci": (cfg.include_nfci, NationalFinancialConditionsIndexModel),
+        }
+        for name, (enabled, comp_cls) in builders.items():
+            if not enabled:
+                continue
+            try:
+                components[name] = comp_cls.from_fred(**fetch_kw)  # type: ignore[attr-defined]
+            except Exception:
+                components[name] = None
+        return cls(
+            cfg,
+            sahm=components["sahm"],  # type: ignore[arg-type]
+            yc=components["yc"],      # type: ignore[arg-type]
+            ebp=components["ebp"],    # type: ignore[arg-type]
+            nfci=components["nfci"],  # type: ignore[arg-type]
+        ).fit()
+
     def required_series(self) -> list[str]:
         """Component models are expected to be already fitted; the ensemble has
         no direct data needs."""

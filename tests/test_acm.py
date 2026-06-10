@@ -3,7 +3,7 @@ FRED-fetch parse path. No network in tests."""
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
+import pytest
 
 from macrobot.data.base import Panel
 from macrobot.models.term_structure.acm import ACMConfig, ACMModel
@@ -35,10 +35,11 @@ def test_acm_forecast_shape(synthetic_curve):
     fc = model.forecast(horizon=12)
     vars_ = set(fc.frame["variable"])
     assert {"y_60m", "tp_60m", "erate_60m"} <= vars_
-    assert (fc.frame["horizon"] == 12).all()
-    # yield = expected rate + term premium, per maturity
-    row = fc.frame.set_index("variable")["point"]
-    assert abs(row["y_60m"] - (row["erate_60m"] + row["tp_60m"])) < 1e-9
+    # Full path: every horizon 0..12 present (h=0 = current fitted curve).
+    assert set(fc.frame["horizon"]) == set(range(13))
+    # yield = expected rate + term premium, per (maturity, horizon)
+    wide = fc.frame.pivot(index="horizon", columns="variable", values="point")
+    assert (wide["y_60m"] - (wide["erate_60m"] + wide["tp_60m"])).abs().max() < 1e-9
 
 
 def test_acm_term_premium_is_in_sensible_magnitudes(synthetic_curve):
@@ -81,3 +82,26 @@ def test_fred_parse_path_is_mockable(monkeypatch, tmp_path):
     assert list(s.values.values) == [1.50, 1.75]
     # second call hits the cache (network mock would still work, but file should exist)
     assert any(tmp_path.iterdir())
+
+
+def test_terminal_rate_anchoring(synthetic_curve):
+    """Anchoring must (a) leave the fitted curve EXACTLY unchanged (lambda0
+    absorbs the mu shift), (b) set the VAR's long-run short rate to the target,
+    (c) move only the expectations/term-premium split."""
+    cfg = ACMConfig(max_maturity=60, report_maturities=(12, 60))
+    base = ACMModel(cfg).fit(Panel(frame=synthetic_curve, source="synthetic"))
+    anchored = ACMModel(cfg).fit(Panel(frame=synthetic_curve, source="synthetic"),
+                                 terminal_rate=5.0)
+    fb, fa = base._require_fit(), anchored._require_fit()
+
+    # (a) fitted curve identical to machine precision.
+    assert np.allclose(fb.fitted.to_numpy(), fa.fitted.to_numpy(), atol=1e-10)
+    # (b) long-run short rate == 5.0% annualized.
+    K = len(fa.mu)
+    xbar = np.linalg.solve(np.eye(K) - fa.Phi, fa.mu)
+    r_bar = (fa.delta0 + fa.delta1 @ xbar) * 1200.0
+    assert r_bar == pytest.approx(5.0, abs=1e-8)
+    # (c) decomposition moved: expectations differ, identity still holds.
+    assert not np.allclose(fb.expected.to_numpy(), fa.expected.to_numpy(), atol=1e-6)
+    resid = fa.fitted - (fa.expected + fa.term_premium)
+    assert float(resid.abs().max().max()) < 1e-9

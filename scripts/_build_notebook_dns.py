@@ -168,8 +168,9 @@ for h in horizons:
     )
     for m in mats:
         if f"y_{m}m" in fc.columns:
+            # forecast() emits the full path h=0..H; pick the terminal step.
             rows.append({"h_months": h, "maturity_m": m,
-                         "yield_pct": float(fc[f"y_{m}m"].iloc[0])})
+                         "yield_pct": float(fc[f"y_{m}m"].loc[h])})
 fan = pd.DataFrame(rows).pivot(index="h_months", columns="maturity_m",
                                values="yield_pct").round(3)
 print("DNS yield forecast fan (annualized %):")

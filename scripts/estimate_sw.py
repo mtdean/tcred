@@ -39,54 +39,6 @@ ESTIMATED = [
 ]
 
 
-def assemble_observables(start: date | None, end: date | None = None) -> pd.DataFrame:
-    """Build the 7 SW observables from FRED, quarterly. Follows SW2007 data appendix:
-
-    - real GDP / consumption: 100·Δlog of the per-capita series
-    - real fixed investment: 100·Δlog(FPI / GDPDEF) per capita — SW2007 uses **real
-      fixed** private investment, not the broader real gross domestic investment
-      (`GPDIC1`) which includes inventory swings and is roughly 2× as volatile on this
-      sample. Using GPDIC1 inflates the investment-specific (`sig_eqs`) and risk-premium
-      (`sig_eb`) shock SDs in the posterior because the model has to absorb the extra
-      inventory-driven movement.
-    - real wage growth: 100·Δlog(COMPNFB / GDPDEF) — nominal compensation per hour in
-      the nonfarm business sector deflated by the GDP deflator (SW2007 §II.B)
-    - inflation: 100·Δlog(GDPDEF) (quarterly %)
-    - federal funds rate: quarterly % (annualized FFR / 4)
-    - hours: 100·log(HOANBS / pop), demeaned (treated as a stationary variable in SW2007;
-      the model's `constelab` constant absorbs any small residual mean)
-    """
-    from macrobot.data.fred import FredSource
-
-    ids = ["GDPC1", "PCECC96", "FPI", "COMPNFB", "GDPDEF", "FEDFUNDS",
-           "HOANBS", "CNP16OV"]
-    fred = FredSource()
-    fetch: dict[str, object] = {}
-    if start is not None:
-        fetch["start"] = start
-    if end is not None:
-        fetch["end"] = end
-    raw = fred.get_panel(ids, **fetch).frame.resample("QE").last()
-    pop = raw["CNP16OV"]
-    real_fixed_inv = raw["FPI"] / raw["GDPDEF"]
-    real_wage = raw["COMPNFB"] / raw["GDPDEF"]
-
-    def pc_growth(x: pd.Series) -> pd.Series:  # 100 * Δlog per-capita
-        return 100 * np.log(x / pop).diff()
-
-    df = pd.DataFrame({
-        "dy": pc_growth(raw["GDPC1"]),
-        "dc": pc_growth(raw["PCECC96"]),
-        "dinve": pc_growth(real_fixed_inv),
-        "dw": 100 * np.log(real_wage).diff(),
-        "pinfobs": 100 * np.log(raw["GDPDEF"]).diff(),
-        "robs": raw["FEDFUNDS"] / 4.0,
-        "labobs": 100 * np.log(raw["HOANBS"] / pop),
-    }).dropna()
-    df["labobs"] = df["labobs"] - df["labobs"].mean()  # demean hours
-    return df
-
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     # Default sample = SW2007's published estimation window. Override with --start / --end
@@ -102,7 +54,10 @@ def main(argv: list[str] | None = None) -> int:
 
     from macrobot.estimation import log_prior, rwmh
     from macrobot.models.dsge.smets_wouters import (
-        SW_PRIORS, SmetsWoutersModel, SmetsWoutersParams,
+        SW_PRIORS,
+        SmetsWoutersModel,
+        SmetsWoutersParams,
+        assemble_observables,
     )
 
     data = assemble_observables(args.start, args.end)

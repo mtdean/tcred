@@ -26,10 +26,47 @@ REGISTRY = ModelRegistry()
 
 
 def register_defaults() -> None:
-    """Register the built-in models. Called lazily to avoid import cycles."""
-    from macrobot.models.credit.ebp import ExcessBondPremiumModel
-    from macrobot.models.dsge.smets_wouters import SmetsWoutersModel
-    from macrobot.models.term_structure.acm import ACMModel
+    """Register the built-in models. Called lazily to avoid import cycles.
 
-    for cls in (ACMModel, ExcessBondPremiumModel, SmetsWoutersModel):
+    Every model with a live-data builder (`from_fred`) is registered so
+    `update_forecasts` runs the full suite; Smets-Wouters is registered for the
+    scenario engine even though it has no `from_fred` (it is skipped by the live
+    update with an explicit reason). Excluded: `naive_distance_to_default`
+    (needs a user-supplied firm panel) and `nk_small` (pedagogical reference).
+    """
+    from macrobot.models.credit.ebp import ExcessBondPremiumModel
+    from macrobot.models.credit.gdp_at_risk import GDPatRiskModel
+    from macrobot.models.credit.nfci import NationalFinancialConditionsIndexModel
+    from macrobot.models.credit.recession_ensemble import RecessionEnsembleModel
+    from macrobot.models.credit.sahm import SahmRuleModel
+    from macrobot.models.credit.yield_curve_probit import YieldCurveProbitModel
+    from macrobot.models.dsge.smets_wouters import SmetsWoutersModel
+    from macrobot.models.macro.bvar import BVARMinnesotaModel
+    from macrobot.models.nowcasting.dfm import DynamicFactorModel
+    from macrobot.models.nowcasting.mf_dfm import MixedFrequencyDFM
+    from macrobot.models.term_structure.acm import ACMModel
+    from macrobot.models.term_structure.ang_piazzesi import AngPiazzesiMacroFinanceModel
+    from macrobot.models.term_structure.breakeven import TIPSBreakevenModel
+    from macrobot.models.term_structure.dns import DynamicNelsonSiegelModel
+    from macrobot.models.term_structure.market_forwards import MarketForwardsModel
+    from macrobot.models.term_structure.shadow_rate import WuXiaShadowRateModel
+
+    for cls in (
+        ACMModel,
+        DynamicNelsonSiegelModel,
+        AngPiazzesiMacroFinanceModel,
+        MarketForwardsModel,
+        TIPSBreakevenModel,
+        WuXiaShadowRateModel,
+        ExcessBondPremiumModel,
+        SahmRuleModel,
+        YieldCurveProbitModel,
+        NationalFinancialConditionsIndexModel,
+        GDPatRiskModel,
+        RecessionEnsembleModel,
+        DynamicFactorModel,
+        MixedFrequencyDFM,
+        BVARMinnesotaModel,
+        SmetsWoutersModel,
+    ):
         REGISTRY.register(cls)

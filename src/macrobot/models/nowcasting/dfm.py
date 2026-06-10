@@ -120,9 +120,11 @@ class DynamicFactorModel(MacroModel):
         *,
         start: date | None = None,
         end: date | None = None,
+        vintage: date | None = None,
     ) -> DynamicFactorModel:
         """Pull every series in `config.panel` from FRED, aggregate to quarterly,
-        apply each series's FRED-MD tcode, then fit."""
+        apply each series's FRED-MD tcode, then fit. `vintage` requests the
+        ALFRED as-of-date snapshot (true real-time data, pre-revision)."""
         from macrobot.data.fred import FredSource
 
         cfg = config or DFMConfig()
@@ -132,9 +134,16 @@ class DynamicFactorModel(MacroModel):
             fetch_kw["start"] = start
         if end is not None:
             fetch_kw["end"] = end
+        if vintage is not None:
+            fetch_kw["vintage"] = vintage
         raw = fred.get_panel(list(cfg.panel.keys()), **fetch_kw).frame
         # Aggregate to quarterly (last observation in the quarter — matches FRED-QD)
         q = raw.resample("QE").last()
+        # Timing honesty: FRED dates quarterly series at the quarter *start*, so a
+        # sample truncated mid-quarter would otherwise leak that quarter's GDP into
+        # a row built from only 1-2 months of indicators. Keep only quarters the
+        # raw data fully covers.
+        q = q.loc[q.index <= raw.index.max()]
         # Apply stationarity tcodes
         transformed = pd.DataFrame(index=q.index)
         for col, tcode in cfg.panel.items():

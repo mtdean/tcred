@@ -131,8 +131,10 @@ class BVARMinnesotaModel(MacroModel):
         *,
         start: date | None = None,
         end: date | None = None,
+        vintage: date | None = None,
     ) -> BVARMinnesotaModel:
-        """Pull `panel` from FRED, aggregate to quarterly, tcode, then fit."""
+        """Pull `panel` from FRED, aggregate to quarterly, tcode, then fit.
+        `vintage` requests the ALFRED as-of-date snapshot (pre-revision data)."""
         from macrobot.data.fred import FredSource
 
         cfg = config or BVARConfig()
@@ -141,8 +143,15 @@ class BVARMinnesotaModel(MacroModel):
             fetch_kw["start"] = start
         if end is not None:
             fetch_kw["end"] = end
+        if vintage is not None:
+            fetch_kw["vintage"] = vintage
         raw = FredSource().get_panel(list(cfg.panel.keys()), **fetch_kw).frame
         q = raw.resample("QE").last()
+        # Timing honesty: FRED dates quarterly series at the quarter *start*, so a
+        # sample truncated mid-quarter would otherwise leak that quarter's GDP into
+        # a row built from only 1-2 months of monthly data. Keep only quarters the
+        # raw data fully covers.
+        q = q.loc[q.index <= raw.index.max()]
         transformed = pd.DataFrame(index=q.index)
         for col, tcode in cfg.panel.items():
             if col in q.columns:

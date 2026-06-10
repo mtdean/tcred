@@ -54,8 +54,8 @@ def probit_fit(
     beta = np.zeros(k)
     eps = 1e-12
     converged = False
-    it = 0
-    for it in range(1, max_iter + 1):
+    _it = 0
+    for _it in range(1, max_iter + 1):
         eta = X @ beta
         Phi = np.clip(norm_cdf(eta), eps, 1 - eps)
         phi = norm_pdf(eta)
@@ -71,7 +71,7 @@ def probit_fit(
     eta = X @ beta
     Phi = np.clip(norm_cdf(eta), eps, 1 - eps)
     loglik = float(np.sum(y * np.log(Phi) + (1 - y) * np.log(1 - Phi)))
-    return ProbitResult(beta=beta, n_iter=it, converged=converged, loglik=loglik)
+    return ProbitResult(beta=beta, n_iter=_it, converged=converged, loglik=loglik)
 
 
 def probit_prob(X: np.ndarray, beta: np.ndarray) -> np.ndarray:
@@ -100,8 +100,11 @@ def kalman_loglik(
     fixed-point), falling back to a large diagonal if that does not converge.
     """
     y = np.asarray(y, float)
-    Z = np.asarray(Z, float); H = np.asarray(H, float)
-    T = np.asarray(T, float); R = np.asarray(R, float); Q = np.asarray(Q, float)
+    Z = np.asarray(Z, float)
+    H = np.asarray(H, float)
+    T = np.asarray(T, float)
+    R = np.asarray(R, float)
+    Q = np.asarray(Q, float)
     n_obs, n_y = y.shape
     m = T.shape[0]
 
@@ -126,7 +129,8 @@ def kalman_loglik(
         yt = y[t]
         obs = ~np.isnan(yt)
         if obs.any():
-            Zt = Z[obs]; Ht = H[np.ix_(obs, obs)]
+            Zt = Z[obs]
+            Ht = H[np.ix_(obs, obs)]
             v = yt[obs] - Zt @ a
             F = Zt @ P @ Zt.T + Ht
             F = 0.5 * (F + F.T)
@@ -139,6 +143,193 @@ def kalman_loglik(
         a = T @ a
         P = T @ P @ T.T + R @ Q @ R.T
     return float(ll)
+
+
+@dataclass
+class KalmanSmootherResult:
+    """Output of `kalman_smoother`: smoothed states + the moments EM needs."""
+
+    loglik: float
+    a_smooth: np.ndarray   # (n_obs, m)      E[α_t | Y_{1:T}]
+    V_smooth: np.ndarray   # (n_obs, m, m)   Var(α_t | Y_{1:T})
+    V_lag: np.ndarray      # (n_obs, m, m)   Cov(α_t, α_{t-1} | Y_{1:T}); index 0 is zeros
+
+
+def kalman_smoother(
+    y: np.ndarray,
+    Z: np.ndarray,
+    H: np.ndarray,
+    T: np.ndarray,
+    Q: np.ndarray,
+    *,
+    a0: np.ndarray | None = None,
+    P0: np.ndarray | None = None,
+) -> KalmanSmootherResult:
+    """Kalman filter + RTS smoother with per-element missing data (NaN in `y`).
+
+    State:        α_{t+1} = T α_t + η_t,   η_t ~ N(0, Q)
+    Measurement:  y_t     = Z α_t + ε_t,   ε_t ~ N(0, H)
+
+    Missing entries of `y_t` are simply dropped from the measurement equation at
+    that date (the Bańbura-Modugno 2014 treatment — "only the available data are
+    used in the calculations"). Returns smoothed means, covariances, and the
+    lag-one cross-covariances `Cov(α_t, α_{t-1}|Y)` needed for EM factor-model
+    estimation (via the RTS identity `P_{t,t-1|T} = P_{t|T} J_{t-1}'`).
+    """
+    y = np.asarray(y, float)
+    Z = np.asarray(Z, float)
+    H = np.asarray(H, float)
+    T = np.asarray(T, float)
+    Q = np.asarray(Q, float)
+    n_obs = y.shape[0]
+    m = T.shape[0]
+
+    a = np.zeros(m) if a0 is None else np.asarray(a0, float)
+    if P0 is None:
+        P = np.eye(m)
+        for _ in range(2000):
+            P_new = T @ P @ T.T + Q
+            if np.max(np.abs(P_new - P)) < 1e-10:
+                P = P_new
+                break
+            P = P_new
+        if not np.all(np.isfinite(P)):
+            P = 1e6 * np.eye(m)
+    else:
+        P = np.asarray(P0, float)
+
+    a_pred = np.zeros((n_obs, m))
+    P_pred = np.zeros((n_obs, m, m))
+    a_filt = np.zeros((n_obs, m))
+    P_filt = np.zeros((n_obs, m, m))
+    ll = 0.0
+    log2pi = np.log(2.0 * np.pi)
+    for t in range(n_obs):
+        a_pred[t] = a
+        P_pred[t] = P
+        yt = y[t]
+        obs = ~np.isnan(yt)
+        if obs.any():
+            Zt = Z[obs]
+            Ht = H[np.ix_(obs, obs)]
+            v = yt[obs] - Zt @ a
+            F = Zt @ P @ Zt.T + Ht
+            F = 0.5 * (F + F.T)
+            Finv = np.linalg.inv(F)
+            # errstate: Apple Accelerate's LAPACK sets spurious FP-error flags
+            # inside slogdet even when the result is finite and correct.
+            with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+                _, logdet = np.linalg.slogdet(F)
+            ll += -0.5 * (obs.sum() * log2pi + logdet + v @ Finv @ v)
+            K = P @ Zt.T @ Finv
+            a = a + K @ v
+            P = P - K @ Zt @ P
+            P = 0.5 * (P + P.T)
+        a_filt[t] = a
+        P_filt[t] = P
+        a = T @ a
+        P = T @ P @ T.T + Q
+
+    # RTS backward pass.
+    a_sm = np.zeros((n_obs, m))
+    V_sm = np.zeros((n_obs, m, m))
+    V_lag = np.zeros((n_obs, m, m))
+    a_sm[-1] = a_filt[-1]
+    V_sm[-1] = P_filt[-1]
+    J = np.zeros((n_obs, m, m))
+    for t in range(n_obs - 2, -1, -1):
+        Jt = P_filt[t] @ T.T @ np.linalg.pinv(P_pred[t + 1])
+        J[t] = Jt
+        a_sm[t] = a_filt[t] + Jt @ (a_sm[t + 1] - a_pred[t + 1])
+        V_sm[t] = P_filt[t] + Jt @ (V_sm[t + 1] - P_pred[t + 1]) @ Jt.T
+    for t in range(1, n_obs):
+        V_lag[t] = V_sm[t] @ J[t - 1].T
+
+    return KalmanSmootherResult(float(ll), a_sm, V_sm, V_lag)
+
+
+def var1_bias_correct(
+    X: np.ndarray,
+    *,
+    n_boot: int = 500,
+    seed: int = 0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Bootstrap bias correction of a VAR(1), Kilian (1998) / as applied to
+    term-structure factor dynamics by Bauer-Rudebusch-Wu (2012).
+
+    OLS systematically *understates* the persistence of near-unit-root factors,
+    which makes affine-model rate forecasts mean-revert too fast and term
+    premia too volatile. Procedure: estimate (μ̂, Φ̂) by OLS; bootstrap-resample
+    residuals to simulate panels from (μ̂, Φ̂); the average OLS estimate across
+    bootstrap panels reveals the small-sample bias, which is subtracted.
+    Kilian's stationarity guard shrinks the correction toward OLS until the
+    spectral radius is < 1, so the corrected VAR never turns explosive.
+
+    `X` is (T × K) factor data. Returns `(mu_bc, Phi_bc)`.
+    """
+    X = np.asarray(X, float)
+    T, K = X.shape
+    rng = np.random.default_rng(seed)
+
+    def ols(x: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        Z = np.column_stack([np.ones(len(x) - 1), x[:-1]])
+        coef, *_ = np.linalg.lstsq(Z, x[1:], rcond=None)
+        resid = x[1:] - Z @ coef
+        return coef[0], coef[1:].T, resid
+
+    mu_hat, Phi_hat, resid = ols(X)
+
+    Phi_boot = np.zeros((K, K))
+    for _ in range(n_boot):
+        eps = resid[rng.integers(0, len(resid), size=T - 1)]
+        sim = np.empty((T, K))
+        sim[0] = X[0]
+        for t in range(1, T):
+            sim[t] = mu_hat + Phi_hat @ sim[t - 1] + eps[t - 1]
+        _, Phi_b, _ = ols(sim)
+        Phi_boot += Phi_b
+    bias = Phi_boot / n_boot - Phi_hat
+
+    # Kilian stationarity correction: back the adjustment off until stable.
+    delta = 1.0
+    Phi_bc = Phi_hat - bias
+    while delta > 0.0 and np.max(np.abs(np.linalg.eigvals(Phi_bc))) >= 1.0:
+        delta -= 0.02
+        Phi_bc = Phi_hat - delta * bias
+    # Re-fit the intercept so the corrected VAR preserves the factor means.
+    xbar = X.mean(axis=0)
+    mu_bc = xbar - Phi_bc @ xbar
+    return mu_bc, Phi_bc
+
+
+def quantile_regression(
+    X: np.ndarray,
+    y: np.ndarray,
+    tau: float,
+    *,
+    max_iter: int = 300,
+    tol: float = 1e-9,
+    eps: float = 1e-6,
+) -> np.ndarray:
+    """Koenker-Bassett (1978) linear quantile regression via IRLS on the pinball loss.
+
+    Minimizes Σ ρ_τ(y − Xβ) with ρ_τ(u) = u·(τ − 1(u<0)) by iteratively reweighted
+    least squares: weight_i = (τ if r_i ≥ 0 else 1−τ) / max(|r_i|, eps). Converges to
+    the LP solution to well within estimation noise for the panel sizes used here.
+    Caller includes the constant column in `X`.
+    """
+    X = np.asarray(X, float)
+    y = np.asarray(y, float)
+    beta, *_ = np.linalg.lstsq(X, y, rcond=None)
+    for _ in range(max_iter):
+        r = y - X @ beta
+        w = np.where(r >= 0, tau, 1.0 - tau) / np.maximum(np.abs(r), eps)
+        WX = X * w[:, None]
+        beta_new = np.linalg.solve(X.T @ WX, WX.T @ y)
+        if np.max(np.abs(beta_new - beta)) < tol * (1.0 + np.max(np.abs(beta))):
+            return beta_new
+        beta = beta_new
+    return beta
 
 
 def log_prior(value: float, dist: str, mean: float, std: float) -> float:

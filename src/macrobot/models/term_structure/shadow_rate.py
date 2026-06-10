@@ -130,11 +130,22 @@ class WuXiaShadowRateModel(MacroModel):
             fetch_kw["start"] = start
         if end is not None:
             fetch_kw["end"] = end
-        raw = FredSource().get_panel(
-            [cfg.fred_shadow, cfg.fred_ffr], **fetch_kw
-        ).frame.resample("ME").last()
-        df = raw.rename(columns={cfg.fred_shadow: "shadow", cfg.fred_ffr: "ffr"})
-        return cls(cfg).fit(Panel(frame=df, source="fred"))
+        fred = FredSource()
+        ffr = fred.get_series(cfg.fred_ffr, **fetch_kw).values
+        # The published Wu-Xia series was removed from FRED and the Atlanta Fed
+        # file sits behind an HTML wall, so fall back to the SRTSM identity:
+        # above the lower bound the shadow rate *equals* the policy rate
+        # (Wu-Xia 2016). Exact in above-ELB regimes like the current one; during
+        # ELB episodes the fallback understates easing — `Panel.source` records
+        # which series you actually got.
+        try:
+            shadow = fred.get_series(cfg.fred_shadow, **fetch_kw).values
+            source = "fred"
+        except Exception:
+            shadow = ffr.copy()
+            source = "ffr_above_elb_fallback"
+        df = pd.DataFrame({"shadow": shadow, "ffr": ffr}).resample("ME").last()
+        return cls(cfg).fit(Panel(frame=df, source=source))
 
     # --- estimation (= compute regime + diagnostics) -------------------------------
 

@@ -51,6 +51,7 @@ import pandas as pd
 
 from macrobot.data.base import Panel
 from macrobot.data.transforms import apply_tcode
+from macrobot.estimation import var1_bias_correct
 from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
 
 PAPER = PaperRef(
@@ -94,6 +95,12 @@ class AngPiazzesiConfig(ModelConfig):
         default_factory=lambda: dict(DEFAULT_MACRO_PANEL)
     )
     yield_series: tuple[str, ...] = DEFAULT_YIELD_SERIES
+    # Bauer-Rudebusch-Wu bootstrap bias correction of the joint factor VAR
+    # (same rationale and default as ACMConfig.bias_correct_var).
+    bias_correct_var: bool = True
+    # Terminal-rate anchoring (same construction as ACMConfig; see the measured
+    # negative result documented there — DEFAULT OFF).
+    terminal_rate_series: str | None = None
     # Reproduction targets
     fit_rmse_target_bp: float = 25.0
     fit_rmse_tolerance_bp: float = 25.0
@@ -181,14 +188,24 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
         yc_aligned = yc_monthly.loc[macro_aligned.index].dropna(how="any")
         macro_aligned = macro_aligned.loc[yc_aligned.index]
 
+        terminal = None
+        if cfg.terminal_rate_series:
+            try:
+                s = fred.get_series(cfg.terminal_rate_series, **fetch_kw).values.dropna()
+                terminal = float(s.iloc[-1]) if len(s) else None
+            except Exception:
+                terminal = None
+
         return cls(cfg).fit(Panel(
             frame=pd.concat({"macro": macro_aligned, "yields": yc_aligned}, axis=1),
             source="fred",
-        ))
+        ), terminal_rate=terminal)
 
     # --- estimation ----------------------------------------------------------------
 
-    def fit(self, data: Panel) -> AngPiazzesiMacroFinanceModel:
+    def fit(
+        self, data: Panel, *, terminal_rate: float | None = None,
+    ) -> AngPiazzesiMacroFinanceModel:
         cfg = self.config
         # Input panel is expected to be a wide frame with two top-level groups,
         # `macro` and `yields`, produced by `from_fred`. For direct `.fit()`
@@ -251,7 +268,10 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
         coef, *_ = np.linalg.lstsq(Z, X1, rcond=None)
         mu_ = coef[0]
         Phi_ = coef[1:].T
-        V = X1 - Z @ coef
+        if cfg.bias_correct_var:
+            # Bauer-Rudebusch-Wu: correct the OLS persistence bias (see ACM).
+            mu_, Phi_ = var1_bias_correct(X, seed=cfg.seed)
+        V = X1 - (mu_ + X0 @ Phi_.T)
         Sigma_ = (V.T @ V) / V.shape[0]
 
         # --- Step 3: Excess returns regression for prices of risk (ACM 3-step)
@@ -277,6 +297,19 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
         scoef, *_ = np.linalg.lstsq(Zs, r, rcond=None)
         delta0_ = float(scoef[0])
         delta1_ = scoef[1:]
+
+        # Terminal-rate anchoring (see ACM.fit): shift the VAR attractor so the
+        # long-run short rate hits `terminal_rate`; λ0 shifts equally → Q-drift
+        # and fitted curve exactly unchanged; the TP absorbs the level.
+        if terminal_rate is not None:
+            eye = np.eye(K)
+            xbar = np.linalg.solve(eye - Phi_, mu_)
+            r_bar = delta0_ + delta1_ @ xbar
+            target = terminal_rate / 1200.0
+            shift_x = delta1_ * (target - r_bar) / float(delta1_ @ delta1_)
+            mu_new = (eye - Phi_) @ (xbar + shift_x)
+            lambda0_ = lambda0_ + (mu_new - mu_)
+            mu_ = mu_new
 
         # --- Affine recursions (actual + risk-neutral)
         n_max = int(min(cfg.max_maturity, maturities.max()))
@@ -365,13 +398,11 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
         }
 
     def forecast(self, horizon: int = 12) -> Forecast:
-        """Project the factor VAR `horizon` months ahead and report the fitted
-        curve + decomposition at the configured `report_maturities`."""
+        """Curve path along the joint macro+yield factor VAR: fitted curve +
+        decomposition at every step h = 0..horizon (h=0 = current fitted curve,
+        the implied-forward input) at the configured `report_maturities`."""
         f = self._require_fit()
         cfg = self.config
-        x = f.factors.to_numpy()[-1].copy()
-        for _ in range(horizon):
-            x = f.mu + f.Phi @ x
         mats = [m for m in cfg.report_maturities if m <= int(f.maturities.max())]
         K = f.factors.shape[1]
         A, B = self._recurse(f.mu, f.Phi, f.Sigma, f.sigma2, f.delta0, f.delta1,
@@ -379,17 +410,21 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
         A_rn, B_rn = self._recurse(f.mu, f.Phi, f.Sigma, f.sigma2, f.delta0, f.delta1,
                                     np.zeros(K), np.zeros((K, K)), max(mats))
         rows: list[dict] = []
-        for n in mats:
-            y = float(-(A[n] + x @ B[n]) / n * 1200.0)
-            yrn = float(-(A_rn[n] + x @ B_rn[n]) / n * 1200.0)
-            rows.extend([
-                {"variable": f"y_{n}m", "horizon": horizon,
-                 "point": y, "lower": np.nan, "upper": np.nan},
-                {"variable": f"erate_{n}m", "horizon": horizon,
-                 "point": yrn, "lower": np.nan, "upper": np.nan},
-                {"variable": f"tp_{n}m", "horizon": horizon,
-                 "point": y - yrn, "lower": np.nan, "upper": np.nan},
-            ])
+        x = f.factors.to_numpy()[-1].copy()
+        for h in range(horizon + 1):
+            if h > 0:
+                x = f.mu + f.Phi @ x
+            for n in mats:
+                y = float(-(A[n] + x @ B[n]) / n * 1200.0)
+                yrn = float(-(A_rn[n] + x @ B_rn[n]) / n * 1200.0)
+                rows.extend([
+                    {"variable": f"y_{n}m", "horizon": h,
+                     "point": y, "lower": np.nan, "upper": np.nan},
+                    {"variable": f"erate_{n}m", "horizon": h,
+                     "point": yrn, "lower": np.nan, "upper": np.nan},
+                    {"variable": f"tp_{n}m", "horizon": h,
+                     "point": y - yrn, "lower": np.nan, "upper": np.nan},
+                ])
         rows.extend([
             {"variable": "fit_rmse_bp", "horizon": 0,
              "point": f.fit_rmse_bp, "lower": np.nan, "upper": np.nan},

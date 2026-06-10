@@ -65,6 +65,25 @@ _SHADOW_STANCE_LABELS = (
 )
 
 
+def latest_runs(df: pd.DataFrame, scenario: str | None) -> pd.DataFrame:
+    """Latest run per model for one scenario (None = untagged baseline).
+
+    The shared selection step for every single-scenario view (coherence,
+    regime, forecast ensemble, forward curve): filter to the scenario, parse
+    `run_ts`, keep each model's max-timestamp rows.
+    """
+    if scenario is None:
+        df = df[df["scenario"].isna()]
+    else:
+        df = df[df["scenario"] == scenario]
+    if df.empty:
+        return df
+    df = df.copy()
+    df["run_ts"] = pd.to_datetime(df["run_ts"], format="ISO8601", errors="coerce")
+    grp = df.groupby("model_id", dropna=False)["run_ts"].transform("max")
+    return df[df["run_ts"] == grp]
+
+
 BASELINE_KEY = "baseline"
 """Sentinel used in `scenario_panel` for forecast rows with no `scenario` tag.
 
@@ -198,17 +217,9 @@ def cross_model_coherence(
     df = store.load()
     if df.empty:
         return pd.DataFrame()
-
-    if scenario is None:
-        df = df[df["scenario"].isna()]
-    else:
-        df = df[df["scenario"] == scenario]
+    df = latest_runs(df, scenario)
     if df.empty:
         return pd.DataFrame()
-
-    df["run_ts"] = pd.to_datetime(df["run_ts"], format="ISO8601", errors="coerce")
-    grp = df.groupby("model_id", dropna=False)["run_ts"].transform("max")
-    df = df[df["run_ts"] == grp]
 
     def _terminal(model_id: str, var: str) -> float | None:
         sub = df[(df["model_id"] == model_id) & (df["variable"] == var)]
@@ -394,17 +405,9 @@ def regime_view(
     df = store.load()
     if df.empty:
         return RegimeView("unknown", "unknown", "unknown", False, {})
-
-    if scenario is None:
-        df = df[df["scenario"].isna()]
-    else:
-        df = df[df["scenario"] == scenario]
+    df = latest_runs(df, scenario)
     if df.empty:
         return RegimeView("unknown", "unknown", "unknown", False, {})
-
-    df["run_ts"] = pd.to_datetime(df["run_ts"], format="ISO8601", errors="coerce")
-    grp = df.groupby("model_id", dropna=False)["run_ts"].transform("max")
-    df = df[df["run_ts"] == grp]
 
     # Take terminal-step values per (model, variable) for the regime call.
     def _terminal(model_id: str, var: str) -> float:
@@ -470,6 +473,21 @@ def regime_view(
     nfci_z = _terminal("nfci", "nfci")
     if not np.isnan(nfci_z):
         evidence["nfci_z"] = nfci_z
+
+    # GDP-at-Risk (ABG 2019): the conditional 5th percentile of 4q-ahead growth
+    # — the *severity* companion to the recession-probability *likelihood*.
+    gar_q05 = _terminal("gdp_at_risk", "gar_h4_q05")
+    gar_q50 = _terminal("gdp_at_risk", "gar_h4_q50")
+    gar_es05 = _terminal("gdp_at_risk", "gar_h4_es05")
+    gar_ent_d = _terminal("gdp_at_risk", "gar_h4_entropy_down")
+    if not np.isnan(gar_q05):
+        evidence["gdp_at_risk_4q_q05_pct"] = gar_q05
+    if not np.isnan(gar_q50):
+        evidence["gdp_at_risk_4q_q50_pct"] = gar_q50
+    if not np.isnan(gar_es05):
+        evidence["gdp_at_risk_4q_es05_pct"] = gar_es05
+    if not np.isnan(gar_ent_d):
+        evidence["gdp_at_risk_4q_entropy_down"] = gar_ent_d
 
     # Wu-Xia shadow rate — the policy-stance signal that's informative even at
     # the ELB. Surface the level + the implicit-easing gap; map `stance_ord`

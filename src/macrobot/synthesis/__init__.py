@@ -4,6 +4,16 @@ This is the explicit "our view" layer per CLAUDE.md §3: it reads stored facts
 without mutating them and produces side-by-side scenario panels, pairwise
 coherence checks across SW / ACM / EBP, and qualitative regime labels.
 """
+from macrobot.synthesis.ensemble import (
+    CONCEPTS,
+    CURVE_MODELS,
+    ENSEMBLE_ID,
+    FORWARD_SEGMENTS,
+    ConceptMember,
+    ConceptSpec,
+    forecast_ensemble,
+    forward_curve,
+)
 from macrobot.synthesis.views import (
     BASELINE_KEY,
     HEADLINE_VARIABLES,
@@ -17,11 +27,19 @@ from macrobot.synthesis.views import (
 
 __all__ = [
     "BASELINE_KEY",
+    "CONCEPTS",
+    "CURVE_MODELS",
+    "ENSEMBLE_ID",
+    "FORWARD_SEGMENTS",
     "CoherenceCheck",
+    "ConceptMember",
+    "ConceptSpec",
     "HEADLINE_VARIABLES",
     "RegimeConfig",
     "RegimeView",
     "cross_model_coherence",
+    "forecast_ensemble",
+    "forward_curve",
     "regime_view",
     "scenario_panel",
 ]

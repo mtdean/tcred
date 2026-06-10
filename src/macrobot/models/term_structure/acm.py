@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from macrobot.data.base import Panel
+from macrobot.estimation import var1_bias_correct
 from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
 
 
@@ -35,7 +36,23 @@ class ACMConfig(ModelConfig):
 
     n_factors: int = 5            # principal components of the curve used as pricing factors
     max_maturity: int = 120       # estimation grid runs 1..max_maturity (months)
-    report_maturities: tuple[int, ...] = (12, 24, 60, 120)  # months reported in forecasts
+    # Bauer-Rudebusch-Wu (2012) bootstrap bias correction of the factor VAR.
+    # ON by default: it is the documented fix for OLS understating factor
+    # persistence (12m-ahead point forecasts mean-revert too fast). The NY Fed
+    # published series is OLS-based, so `scripts/validate_acm_termpremium.py`
+    # pins this to False for the like-for-like reproduction comparison.
+    bias_correct_var: bool = True
+    # Anchor the VAR's long-run short rate to a published terminal-rate series
+    # (e.g. "FEDTARMDLR", the FOMC SEP longer-run median dot). The anchoring
+    # shifts μ and λ0 together so the *fitted curve is exactly unchanged*; only
+    # the expectations/TP split and forecasts move. DEFAULT OFF: measured on
+    # 2026-06-10, anchoring degraded the 12m 10y backtest from 65→252bp RMSE —
+    # with the bias-corrected near-unit-root Φ, the attractor (I−Φ)⁻¹μ is
+    # ill-conditioned and the anchor injects a large uncontrolled level shift.
+    # Safe to enable only with stationary (non-bias-corrected) dynamics, where
+    # it is a decomposition tool rather than a forecast improvement.
+    terminal_rate_series: str | None = None
+    report_maturities: tuple[int, ...] = (3, 12, 24, 60, 120)  # months reported in forecasts
     # FRED constant-maturity series used to build the yield grid when running on real data.
     fred_series: tuple[str, ...] = (
         "DGS1MO", "DGS3MO", "DGS6MO", "DGS1", "DGS2", "DGS3", "DGS5", "DGS7", "DGS10",
@@ -82,19 +99,28 @@ class ACMModel(MacroModel):
         return list(self.config.fred_series)
 
     @classmethod
-    def from_fred(cls, config: ACMConfig | None = None, **fetch_kw) -> "ACMModel":
-        """Build, fetch the FRED CMT curve, interpolate to a monthly grid, and fit."""
+    def from_fred(cls, config: ACMConfig | None = None, **fetch_kw) -> ACMModel:
+        """Build, fetch the FRED CMT curve, interpolate to a monthly grid, and fit.
+        The terminal-rate anchor is fetched as-of the same window (honors `end=`)."""
         from macrobot.data.curves import cmt_panel_to_grid
         from macrobot.data.fred import FredSource
 
         cfg = config or ACMConfig()
         model = cls(cfg)
-        panel = FredSource().get_panel(cfg.fred_series, **fetch_kw)
+        fred = FredSource()
+        panel = fred.get_panel(cfg.fred_series, **fetch_kw)
         grid = cmt_panel_to_grid(panel.frame, max_maturity=cfg.max_maturity)
-        return model.fit(Panel(frame=grid, source="fred"))
+        terminal = None
+        if cfg.terminal_rate_series:
+            try:
+                s = fred.get_series(cfg.terminal_rate_series, **fetch_kw).values.dropna()
+                terminal = float(s.iloc[-1]) if len(s) else None
+            except Exception:
+                terminal = None
+        return model.fit(Panel(frame=grid, source="fred"), terminal_rate=terminal)
 
     # --- estimation ----------------------------------------------------------------
-    def fit(self, data: Panel) -> "ACMModel":
+    def fit(self, data: Panel, *, terminal_rate: float | None = None) -> ACMModel:
         cfg = self.config
         Y = data.frame.dropna(how="any").sort_index()
         if Y.shape[1] < cfg.n_factors:
@@ -122,7 +148,11 @@ class ACMModel(MacroModel):
         coef, *_ = np.linalg.lstsq(Z, X1, rcond=None)   # (1+K) x K
         mu = coef[0]
         Phi = coef[1:].T                                 # K x K
-        V = X1 - Z @ coef                                # innovations, (Tn-1) x K
+        if cfg.bias_correct_var:
+            # Bauer-Rudebusch-Wu: OLS understates near-unit-root persistence,
+            # making forecasts revert too fast and term premia too volatile.
+            mu, Phi = var1_bias_correct(X, seed=cfg.seed)
+        V = X1 - (mu + X0 @ Phi.T)                       # innovations, (Tn-1) x K
         Sigma = (V.T @ V) / V.shape[0]
 
         # 3) Excess one-period holding returns on the consecutive grid.
@@ -151,6 +181,20 @@ class ACMModel(MacroModel):
         scoef, *_ = np.linalg.lstsq(Zs, r, rcond=None)
         delta0 = float(scoef[0])
         delta1 = scoef[1:]
+
+        # Terminal-rate anchoring: move the VAR attractor x̄ (minimal-norm shift
+        # along δ1) so the long-run short rate equals `terminal_rate`, shifting
+        # λ0 by the same Δμ so the Q-drift (μ − λ0) — and hence the fitted
+        # curve — is exactly unchanged. The term premium absorbs the shift.
+        if terminal_rate is not None:
+            eye = np.eye(K)
+            xbar = np.linalg.solve(eye - Phi, mu)
+            r_bar = delta0 + delta1 @ xbar               # per-month decimal
+            target = terminal_rate / 1200.0
+            shift_x = delta1 * (target - r_bar) / float(delta1 @ delta1)
+            mu_new = (eye - Phi) @ (xbar + shift_x)
+            lambda0 = lambda0 + (mu_new - mu)
+            mu = mu_new
 
         # 4) Affine pricing recursions, actual + risk-neutral.
         A, B = self._recurse(mu, Phi, Sigma, sigma2, delta0, delta1, lambda0, lambda1, n_max)
@@ -205,11 +249,12 @@ class ACMModel(MacroModel):
         return self._fit
 
     def forecast(self, horizon: int) -> Forecast:
-        """Forecast factors h months ahead (VAR mean path) and report the decomposition."""
+        """Curve path: the decomposition (`y_{n}m` / `erate_{n}m` / `tp_{n}m`) at
+        every step h = 0..horizon along the factor VAR mean path. h=0 is the
+        *current fitted curve* (the input to implied-forward calculations);
+        h≥1 are months ahead. The pricing recursion is horizon-independent, so
+        the path costs one recursion plus a dot product per (h, maturity)."""
         f = self._require_fit()
-        x = f.factors.to_numpy()[-1]
-        for _ in range(horizon):
-            x = f.mu + f.Phi @ x
         mats = [m for m in self.config.report_maturities if m <= int(f.maturities.max())]
         n_max = max(mats)
         K = len(f.mu)
@@ -218,15 +263,19 @@ class ACMModel(MacroModel):
         A_rn, B_rn = self._recurse(f.mu, f.Phi, f.Sigma, f.sigma2, f.delta0, f.delta1,
                                   np.zeros(K), np.zeros((K, K)), n_max)
         rows = []
-        for n in mats:
-            y = float(-(A[n] + x @ B[n]) / n * 1200.0)
-            yrn = float(-(A_rn[n] + x @ B_rn[n]) / n * 1200.0)
-            rows.append({"variable": f"y_{n}m", "horizon": horizon,
-                         "point": y, "lower": np.nan, "upper": np.nan})
-            rows.append({"variable": f"erate_{n}m", "horizon": horizon,
-                         "point": yrn, "lower": np.nan, "upper": np.nan})
-            rows.append({"variable": f"tp_{n}m", "horizon": horizon,
-                         "point": y - yrn, "lower": np.nan, "upper": np.nan})
+        x = f.factors.to_numpy()[-1]
+        for h in range(horizon + 1):
+            if h > 0:
+                x = f.mu + f.Phi @ x
+            for n in mats:
+                y = float(-(A[n] + x @ B[n]) / n * 1200.0)
+                yrn = float(-(A_rn[n] + x @ B_rn[n]) / n * 1200.0)
+                rows.append({"variable": f"y_{n}m", "horizon": h,
+                             "point": y, "lower": np.nan, "upper": np.nan})
+                rows.append({"variable": f"erate_{n}m", "horizon": h,
+                             "point": yrn, "lower": np.nan, "upper": np.nan})
+                rows.append({"variable": f"tp_{n}m", "horizon": h,
+                             "point": y - yrn, "lower": np.nan, "upper": np.nan})
         return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
 
     def decomposition(self) -> dict[str, pd.DataFrame]:

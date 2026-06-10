@@ -186,26 +186,25 @@ class DynamicNelsonSiegelModel(MacroModel):
         return self._fit
 
     def forecast(self, horizon: int = 12) -> Forecast:
-        """Iterate each factor's AR(1) `horizon` periods ahead, then rebuild the
-        forecast curve via the Nelson-Siegel formula at `report_maturities`.
-
-        Emits `y_{n}m` rows for each maturity at the forecast horizon, plus
-        `level_h{H}`, `slope_h{H}`, `curvature_h{H}` rows so the caller can see
-        the factor path, plus a diagnostic `fit_rmse_bp` row.
+        """Curve path via the factor AR(1): `y_{n}m` rows at every step
+        h = 0..horizon (h=0 = current fitted curve, the implied-forward input),
+        plus terminal `level_h{H}` / `slope_h{H}` / `curvature_h{H}` factor rows
+        and a diagnostic `fit_rmse_bp` row.
         """
         f = self._require_fit()
         cfg = self.config
-        b = f.factors.to_numpy()[-1].copy()                      # current state
-        for _ in range(horizon):
-            b = f.ar_intercept + f.ar_phi * b
         mats = np.array([m for m in cfg.report_maturities
                          if m <= int(f.maturities.max())], dtype=float)
         L = ns_loadings(mats, f.lambda_)                         # N × 3
-        y = L @ b                                                # forecast yields
         rows: list[dict] = []
-        for n, yi in zip(mats.astype(int), y, strict=True):
-            rows.append({"variable": f"y_{n}m", "horizon": horizon,
-                         "point": float(yi), "lower": np.nan, "upper": np.nan})
+        b = f.factors.to_numpy()[-1].copy()                      # current state
+        for h in range(horizon + 1):
+            if h > 0:
+                b = f.ar_intercept + f.ar_phi * b
+            y = L @ b
+            for n, yi in zip(mats.astype(int), y, strict=True):
+                rows.append({"variable": f"y_{n}m", "horizon": h,
+                             "point": float(yi), "lower": np.nan, "upper": np.nan})
         for name, val in zip(("level", "slope", "curvature"), b, strict=True):
             rows.append({"variable": f"{name}_h{horizon}", "horizon": horizon,
                          "point": float(val), "lower": np.nan, "upper": np.nan})
