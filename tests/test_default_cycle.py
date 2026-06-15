@@ -8,27 +8,18 @@ from macrobot.data.base import Panel
 from macrobot.models.credit.default_cycle import (
     DefaultCycleConfig,
     DefaultCycleModel,
-    _expit,
+    _synthetic_loss_panel,
 )
 
 
-def _synthetic_panel(T: int = 400, rho: float = 0.80, seed: int = 11) -> pd.DataFrame:
-    """Loss rate from a known logit-hazard DGP with stress drivers (hy>0, slope<0)."""
+def _synthetic_panel(T: int = 420, rho: float = 0.80, lag: int = 3,
+                     seed: int = 11) -> pd.DataFrame:
+    """Loss rate from a known logit-hazard DGP with persistent stress drivers."""
     rng = np.random.default_rng(seed)
-    idx = pd.date_range("1990-03-31", periods=T, freq="QE")
-    hy = np.abs(rng.normal(5.0, 2.0, T))
-    slope = rng.normal(1.0, 0.8, T)
-    unrate = np.abs(rng.normal(6.0, 1.5, T))
-    x = np.column_stack([hy, slope, unrate])
     beta = np.array([0.20, -0.15, 0.18])
-    z = np.empty(T)
-    z[0] = -3.5
-    for t in range(1, T):
-        z[t] = -2.6 + rho * z[t - 1] + beta @ x[t - 1] + rng.normal(0, 0.10)
-    rate = _expit(z) * 100.0
-    return pd.DataFrame(
-        {"loss": rate, "hy": hy, "slope": slope, "unrate": unrate}, index=idx
-    )
+    df = _synthetic_loss_panel(rng, n=T, lag=lag, rho=rho, beta=beta)
+    df.index = pd.date_range("1990-03-31", periods=T, freq="QE")
+    return df
 
 
 def _fit(

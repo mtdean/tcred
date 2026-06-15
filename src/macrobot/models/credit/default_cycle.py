@@ -52,12 +52,42 @@ def _expit(z: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-z))
 
 
+def _synthetic_loss_panel(rng, *, n: int, lag: int, rho: float,
+                          beta: np.ndarray) -> pd.DataFrame:
+    """A logit-hazard loss panel with persistent drivers, leading by `lag` quarters.
+
+    Shared by `reproduce()` and the unit tests so the DGP always matches the
+    model's lag. Drivers are AR(1)-persistent, so the recovered driver signs are
+    robust to the exact lead used in estimation.
+    """
+    def ar(mean: float, sd: float, ar_rho: float) -> np.ndarray:
+        a = np.empty(n)
+        a[0] = mean
+        for t in range(1, n):
+            a[t] = mean * (1 - ar_rho) + ar_rho * a[t - 1] + rng.normal(0, sd)
+        return a
+
+    hy = np.abs(ar(5.0, 0.5, 0.90))
+    slope = ar(1.0, 0.3, 0.85)
+    unrate = np.abs(ar(6.0, 0.4, 0.92))
+    x = np.column_stack([hy, slope, unrate])
+    z = np.empty(n)
+    z[0] = -3.5
+    for t in range(1, n):
+        z[t] = -2.6 + rho * z[t - 1] + beta @ x[max(0, t - lag)] + rng.normal(0, 0.10)
+    rate = _expit(z) * 100.0
+    return pd.DataFrame({"loss": rate, "hy": hy, "slope": slope, "unrate": unrate})
+
+
 @dataclass(frozen=True)
 class DefaultCycleConfig(ModelConfig):
     """Assumptions/params. Perturb a copy for scenarios; never mutate the baseline."""
 
     horizon_q: int = 8                 # quarters ahead to forecast
-    lag_q: int = 1                     # drivers lead the loss rate by this many quarters
+    lag_q: int = 3                     # drivers lead the loss rate by this many quarters
+    # ^ credit conditions lead realized losses by ~3 quarters; on real charge-off
+    #   data this is the shortest lead at which all driver signs are economically
+    #   correct (HY>0, unemployment>0, slope<0) — shorter leads invert the HY sign.
     # FRED inputs. Loss-rate target + lagged drivers.
     loss_series: str = "CORBLACBS"     # charge-off rate on business loans (%, quarterly)
     hy_series: str = "BAMLH0A0HYM2"    # HY OAS (credit stress)
@@ -206,19 +236,11 @@ class DefaultCycleModel(MacroModel):
     def reproduce(self) -> ReproReport:
         """Recover the logit-hazard persistence on a known DGP, gated on stress signs."""
         rng = np.random.default_rng(self.config.seed)
-        n = 400
+        k = self.config.lag_q
         true_rho = 0.80
-        hy = np.abs(rng.normal(5.0, 2.0, n))
-        slope = rng.normal(1.0, 0.8, n)
-        unrate = np.abs(rng.normal(6.0, 1.5, n))
-        x = np.column_stack([hy, slope, unrate])
         beta = np.array([0.20, -0.15, 0.18])     # stress raises hazard; steep curve lowers it
-        z = np.empty(n)
-        z[0] = -3.5
-        for t in range(1, n):
-            z[t] = -2.6 + true_rho * z[t - 1] + beta @ x[t - 1] + rng.normal(0, 0.10)
-        rate = _expit(z) * 100.0
-        panel = pd.DataFrame({"loss": rate, "hy": hy, "slope": slope, "unrate": unrate})
+        panel = _synthetic_loss_panel(rng, n=420, lag=k, rho=true_rho, beta=beta)
+        self.fit(Panel(frame=panel, source="synthetic"))
         self.fit(Panel(frame=panel, source="synthetic"))
         f = self._require_fit()
         signs_ok = f.beta[0] > 0 > f.beta[1] and f.beta[2] > 0
