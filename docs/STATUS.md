@@ -4,7 +4,29 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 28). **Volatility forecasts (rates MOVE-
+_Last updated: 2026-06-15 (iteration 29). **Funding/liquidity-stress forecast —
+gap #4 completes the credit-forecast roadmap (+ credit dashboard views).**
+
+- New `models/credit/funding_stress.py` (`funding_stress`, Brunnermeier-Pedersen
+  2009): CP-bill (`DCPF3M`−`DTB3`) and SOFR-IORB (`SOFR`−`IORB`) money-market
+  spreads (bp), each a mean-reverting AR(1) with a forecast path, plus a
+  composite **stress z-score** → calm/normal/elevated/stressed regime. Live:
+  CP-bill 13bp, z≈0, regime calm. Registered (**21 models**), `funding_spread`
+  ensemble concept, and cp_bill/sofr_iorb/z in `regime_view.evidence`. 9 tests.
+- **TCRED credit views shipped** (situation-monitor): new `CreditForecastsPanel`
+  on the Forecasts page — valuation tiles (HY/IG OAS cheap/rich vs macro fair
+  value, default rate + direction, rates/HY vol, funding stress), HY/IG OAS fan
+  charts with fair-value reference lines, default-cycle / vol / funding-spread
+  paths, and credit view-history. Verified live against the running backend.
+- **tcred.py fix**: single-model concepts now keep their own forecast band in
+  `tcred_views.json` so the credit fans render an uncertainty band.
+- **Credit-forecast roadmap COMPLETE** (4/4): spreads ✅, default cycle ✅,
+  volatility ✅, funding stress ✅. Remaining credit gap needs proprietary data:
+  rating-migration / fallen-angel matrices (user plug-in) and recovery/LGD.
+- Suite: **231 pass**; ruff clean. macro commits 64b3a24/8e04df1/dda427c/752b4fd;
+  tcred commits 19b564c/a85e11b.
+
+Iteration 28. **Volatility forecasts (rates MOVE-
 proxy + spread vol) — gap #3 of the credit-forecast roadmap.**
 
 - New `models/credit/volatility.py` (`volatility`, Bollerslev 1986 GARCH(1,1)
