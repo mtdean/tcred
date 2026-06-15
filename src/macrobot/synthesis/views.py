@@ -622,7 +622,13 @@ def credit_view(
     *deteriorating*, rates vol *elevated* vs its long-run, funding *elevated/
     stressed*. The mirror conditions vote risk-on (−1). `stance` = risk_off if
     net ≥ +2, risk_on if ≤ −2, else neutral."""
-    ev = regime_view(store, scenario, config=config).evidence
+    return _credit_view_from_evidence(
+        regime_view(store, scenario, config=config).evidence)
+
+
+def _credit_view_from_evidence(ev: dict[str, float]) -> CreditView:
+    """Vote the four credit signals in an evidence dict into a stance. Shared by
+    `credit_view` (baseline) and `credit_view_scenario` (shocked evidence)."""
     votes: list[int] = []
     carried: dict[str, float] = {}
 
@@ -710,14 +716,74 @@ def credit_view(
     )
 
 
+@dataclass(frozen=True)
+class CreditShock:
+    """A what-if shock to the credit signals, in desk units. Applied to the
+    baseline evidence; the same vote logic then re-derives the stance.
+
+    `gap_shift_pp`  shifts the OAS-vs-fair-value gap (+ = spreads blow out *beyond*
+                    fundamentals ⇒ cheaper; − = richen). A blowout reads cheap —
+                    the contrarian buy tension a stress path should surface.
+    `loss_shift_pp` adds to the 4q loss-rate change (the loss-cycle vote).
+    `vol_mult`      multiplies current rates vol (vs its unchanged long-run).
+    `funding_z_shift` adds to the composite funding-stress z."""
+
+    name: str = "shock"
+    gap_shift_pp: float = 0.0
+    loss_shift_pp: float = 0.0
+    vol_mult: float = 1.0
+    funding_z_shift: float = 0.0
+
+
+# Preset stress paths — coherent adverse credit shocks for the desk's what-if.
+CREDIT_STRESS_PRESETS: tuple[CreditShock, ...] = (
+    CreditShock("adverse", gap_shift_pp=1.0, loss_shift_pp=0.3,
+                vol_mult=1.5, funding_z_shift=1.5),
+    CreditShock("severe", gap_shift_pp=3.0, loss_shift_pp=1.0,
+                vol_mult=2.5, funding_z_shift=3.0),
+)
+
+
+def credit_view_scenario(
+    store: ForecastStore, shock: CreditShock, scenario: str | None = None,
+    *, config: RegimeConfig | None = None,
+) -> CreditView:
+    """The integrated credit stance under a defined shock. Reads baseline
+    evidence, applies `shock` in place on a copy, and re-runs the vote logic —
+    a CCAR-style what-if on the credit signals, never mutating stored facts.
+
+    Note the deliberate tension: a spread *blowout* (`gap_shift_pp > 0`) reads
+    *cheaper* (risk-on) even as losses/vol/funding turn risk-off — the net stance
+    is what a desk weighs."""
+    ev = dict(regime_view(store, scenario, config=config).evidence)
+
+    def _bump(key: str, delta: float) -> None:
+        if key in ev and ev[key] is not None and np.isfinite(ev[key]):
+            ev[key] = float(ev[key]) + delta
+
+    def _scale(key: str, mult: float) -> None:
+        if key in ev and ev[key] is not None and np.isfinite(ev[key]):
+            ev[key] = float(ev[key]) * mult
+
+    _bump("hy_oas_fairvalue_gap_pct", shock.gap_shift_pp)
+    _bump("ig_oas_fairvalue_gap_pct", shock.gap_shift_pp)
+    _bump("default_rate_4q_change_pct", shock.loss_shift_pp)
+    _scale("rates_vol_bp", shock.vol_mult)
+    _bump("funding_stress_z", shock.funding_z_shift)
+    return _credit_view_from_evidence(ev)
+
+
 __all__ = [
     "BASELINE_KEY",
+    "CREDIT_STRESS_PRESETS",
     "CoherenceCheck",
+    "CreditShock",
     "CreditView",
     "HEADLINE_VARIABLES",
     "RegimeConfig",
     "RegimeView",
     "credit_view",
+    "credit_view_scenario",
     "cross_model_coherence",
     "regime_view",
     "scenario_panel",

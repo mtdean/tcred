@@ -139,8 +139,10 @@ def tcred_views_payload(
 ) -> dict:
     """Structured visualization payload (see module docstring, v0.3.0)."""
     from macrobot.synthesis import (
+        CREDIT_STRESS_PRESETS,
         ENSEMBLE_ID,
         credit_view,
+        credit_view_scenario,
         forecast_ensemble,
         forward_curve,
         regime_view,
@@ -227,7 +229,8 @@ def tcred_views_payload(
         "evidence": {k: _clean(v) for k, v in rv.evidence.items()},
     }
 
-    # Desk-level integrated credit read (spreads + losses + vol + funding).
+    # Desk-level integrated credit read (spreads + losses + vol + funding),
+    # plus the stance under each preset stress shock (CCAR-style what-if).
     cv = credit_view(store)
     payload["credit_view"] = {
         "stance": cv.stance,
@@ -241,6 +244,19 @@ def tcred_views_payload(
             "funding": cv.funding,
         },
         "evidence": {k: _clean(v) for k, v in cv.evidence.items()},
+        "scenarios": [
+            {
+                "name": shock.name,
+                "stance": (sv := credit_view_scenario(store, shock)).stance,
+                "score": _clean(sv.score),
+                "rationale": sv.rationale,
+                "components": {
+                    "valuation": sv.valuation, "loss_cycle": sv.loss_cycle,
+                    "volatility": sv.volatility, "funding": sv.funding,
+                },
+            }
+            for shock in CREDIT_STRESS_PRESETS
+        ],
     }
     return payload
 

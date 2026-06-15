@@ -5,7 +5,12 @@ import pandas as pd
 
 from macrobot.forecasts.store import ForecastStore
 from macrobot.models.base import Forecast
-from macrobot.synthesis import credit_view
+from macrobot.synthesis import (
+    CREDIT_STRESS_PRESETS,
+    CreditShock,
+    credit_view,
+    credit_view_scenario,
+)
 
 
 def _fc(model_id: str, rows: list[tuple[str, int, float]]) -> Forecast:
@@ -98,3 +103,33 @@ def test_rationale_is_human_readable(tmp_path):
     cv = credit_view(_store(tmp_path, hy_gap=-0.5, loss_chg=0.2, vol_ratio=1.3, funding_z=2.5))
     assert "risk-off" in cv.rationale
     assert "valuation rich" in cv.rationale
+
+
+def test_severe_shock_drives_risk_off(tmp_path):
+    """From a calm baseline, the severe preset should push the stance risk-off."""
+    base_store = _store(tmp_path, hy_gap=0.0, loss_chg=0.0, vol_ratio=1.0, funding_z=-0.5)
+    base = credit_view(base_store)
+    severe = next(s for s in CREDIT_STRESS_PRESETS if s.name == "severe")
+    shocked = credit_view_scenario(base_store, severe)
+    assert shocked.stance == "risk_off"
+    assert shocked.score > base.score
+    # Spread blowout reads cheap even as the other legs turn risk-off (the tension).
+    assert shocked.valuation == "cheap"
+    assert shocked.loss_cycle == "deteriorating"
+    assert shocked.funding in {"elevated", "stressed"}
+
+
+def test_zero_shock_matches_baseline(tmp_path):
+    s = _store(tmp_path, hy_gap=-0.5, loss_chg=0.2, vol_ratio=1.3, funding_z=2.5)
+    base = credit_view(s)
+    noop = credit_view_scenario(s, CreditShock("noop"))
+    assert noop.stance == base.stance
+    assert noop.score == base.score
+
+
+def test_scenario_does_not_mutate_store_view(tmp_path):
+    """Running a scenario must not change the baseline view (facts untouched)."""
+    s = _store(tmp_path, hy_gap=0.0, loss_chg=0.0, vol_ratio=1.0, funding_z=-0.5)
+    before = credit_view(s).score
+    credit_view_scenario(s, CreditShock("x", gap_shift_pp=3.0, funding_z_shift=3.0))
+    assert credit_view(s).score == before
