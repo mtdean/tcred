@@ -61,6 +61,11 @@ def main(argv: list[str] | None = None) -> int:
     print(y10.round(4).to_string(index=False))
 
     # Credit models: does each beat the naive bar (random walk / persistence)?
+    # NOTE: these refit through each origin, so they need history *before* the
+    # origin. Daily FRED series can be capped (some environments return only the
+    # most recent ~3y), which starves the truncated fits — results with too few
+    # common origins are underpowered and excluded from the persisted metrics.
+    MIN_CREDIT_N = 6
     print(f"\nCredit-spread 12m-ahead backtest over {args.months} monthly origins …")
     cspr = backtest_credit_spread(args.months)
     print(cspr.round(4).to_string(index=False))
@@ -72,6 +77,15 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nFunding-stress 12m-ahead backtest over {args.months} monthly origins …")
     fund = backtest_funding_stress(args.months)
     print(fund.round(4).to_string(index=False))
+
+    credit = pd.concat([cspr, dcyc, fund], ignore_index=True)
+    underpowered = credit[credit["n"] < MIN_CREDIT_N]
+    if not underpowered.empty:
+        bad = sorted(set(underpowered["concept"]))
+        print(f"\n⚠ underpowered (n < {MIN_CREDIT_N}, excluded from {args.out}): {bad}")
+        print("  likely capped daily-series history in this environment; re-run "
+              "where FRED returns full history.")
+    credit = credit[credit["n"] >= MIN_CREDIT_N]
 
     # Weights must compare like-for-like: replace member rows with common-origin
     # metrics (a model that failed the wild quarters must not be scored only on
@@ -87,8 +101,8 @@ def main(argv: list[str] | None = None) -> int:
         lambda r: (r["concept"], r["model_id"]) in
         set(zip(common["concept"], common["model_id"], strict=True)), axis=1)]
     # Credit-model metrics are single-member concepts (no ensemble weighting);
-    # keep their full-sample rows alongside for reference / future use.
-    metrics = pd.concat([keep_raw, common, cspr, dcyc, fund], ignore_index=True)
+    # keep the adequately-powered rows alongside for reference / future use.
+    metrics = pd.concat([keep_raw, common, credit], ignore_index=True)
     print("\nCommon-origin member metrics (used for ensemble weights):")
     print(common.round(4).to_string(index=False))
     out = Path(args.out)

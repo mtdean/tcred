@@ -389,6 +389,28 @@ def backtest_y10(
     return (metrics, details) if return_details else metrics
 
 
+def _paired_metrics(
+    concept: str, model_id: str, model_fc: Callable[[date], float],
+    bench_id: str, bench_fc: Callable[[date], float],
+    realized: Callable[[date], float], origins: list[date], *, horizon_m: int,
+) -> tuple[list[dict], dict[str, pd.DataFrame]]:
+    """Score a model and its benchmark on the **common origins** where both
+    produced a forecast (apples-to-apples). A model whose refit fails on most
+    origins (e.g. starved of history) must not be flattered by comparing its few
+    surviving origins against the benchmark's full set — so both rows carry the
+    same common `n`. Underpowered results (small `n`) are the caller's to filter."""
+    m_per = evaluate(model_fc, realized, origins)
+    b_per = evaluate(bench_fc, realized, origins)
+    common = sorted(set(m_per["eval_date"]) & set(b_per["eval_date"]))
+    m_c = m_per[m_per["eval_date"].isin(common)]
+    b_c = b_per[b_per["eval_date"].isin(common)]
+    rows = [
+        summarize(m_c, concept=concept, model_id=model_id, horizon_m=horizon_m, design="vintage"),
+        summarize(b_c, concept=concept, model_id=bench_id, horizon_m=horizon_m, design="vintage"),
+    ]
+    return rows, {f"{concept}:{model_id}": m_c, f"{concept}:{bench_id}": b_c}
+
+
 def backtest_credit_spread(
     n_months: int = 18, *, return_details: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
@@ -428,12 +450,12 @@ def backtest_credit_spread(
         return lambda t: float(s.loc[pd.Timestamp(t) + pd.offsets.MonthEnd(0)])
 
     rows, details = [], {}
+    dts = [o.date() for o in origins]
     for tag in ("ig_oas", "hy_oas"):
-        for name, fc in (("credit_spread", model_fc(tag)), ("random_walk", rw(tag))):
-            per = evaluate(fc, realized(tag), [o.date() for o in origins])
-            details[f"{tag}:{name}"] = per
-            rows.append(summarize(per, concept=tag, model_id=name,
-                                  horizon_m=12, design="vintage"))
+        r, d = _paired_metrics(tag, "credit_spread", model_fc(tag),
+                               "random_walk", rw(tag), realized(tag), dts, horizon_m=12)
+        rows += r
+        details.update(d)
     metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
     return (metrics, details) if return_details else metrics
 
@@ -466,12 +488,10 @@ def backtest_default_cycle(
     def persistence(t: date) -> float:
         return float(loss.loc[pd.Timestamp(t) + pd.offsets.QuarterEnd(0)])
 
-    rows, details = [], {}
-    for name, fc in (("default_cycle", model_fc), ("persistence_benchmark", persistence)):
-        per = evaluate(fc, realized, [o.date() for o in origins])
-        details[name] = per
-        rows.append(summarize(per, concept="default_rate", model_id=name,
-                              horizon_m=12, design="vintage"))
+    rows, details = _paired_metrics(
+        "default_rate", "default_cycle", model_fc,
+        "persistence_benchmark", persistence, realized,
+        [o.date() for o in origins], horizon_m=12)
     metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
     return (metrics, details) if return_details else metrics
 
@@ -505,12 +525,9 @@ def backtest_funding_stress(
     def rw(t: date) -> float:
         return float(cp.loc[pd.Timestamp(t) + pd.offsets.MonthEnd(0)])
 
-    rows, details = [], {}
-    for name, fc in (("funding_stress", model_fc), ("random_walk", rw)):
-        per = evaluate(fc, realized, [o.date() for o in origins])
-        details[name] = per
-        rows.append(summarize(per, concept="funding_spread", model_id=name,
-                              horizon_m=12, design="vintage"))
+    rows, details = _paired_metrics(
+        "funding_spread", "funding_stress", model_fc,
+        "random_walk", rw, realized, [o.date() for o in origins], horizon_m=12)
     metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
     return (metrics, details) if return_details else metrics
 
