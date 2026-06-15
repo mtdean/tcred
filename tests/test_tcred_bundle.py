@@ -86,3 +86,21 @@ def test_views_payload(store: ForecastStore, tmp_path) -> None:
         "risk_on", "neutral", "stressed", "unknown")
     # NaN must never leak into JSON (None instead).
     assert "NaN" not in paths["views"].read_text()
+
+
+def test_single_member_concept_keeps_its_own_band(tmp_path) -> None:
+    """A one-model concept (e.g. credit spreads) carries the member's band into
+    the path so the dashboard can still draw an uncertainty fan."""
+    s = ForecastStore(tmp_path / "f.parquet")
+    frame = pd.DataFrame([
+        {"variable": "hy_oas_h0", "horizon": 0, "point": 3.20, "lower": 3.20, "upper": 3.20},
+        {"variable": "hy_oas_h12", "horizon": 12, "point": 3.60, "lower": 3.10, "upper": 4.10},
+    ])
+    s.append(Forecast(model_id="credit_spread", frame=frame))
+    paths = export_tcred_bundle(s, tmp_path / "b", asof=date(2026, 6, 10))
+    views = json.loads(paths["views"].read_text())
+    hy = {c["key"]: c for c in views["concepts"]}["hy_oas"]
+    h12 = next(p for p in hy["path"] if p["h_m"] == 12)
+    assert h12["lo"] == pytest.approx(3.10)
+    assert h12["hi"] == pytest.approx(4.10)
+    assert h12["ensemble"] == pytest.approx(3.60)

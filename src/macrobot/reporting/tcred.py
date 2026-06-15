@@ -167,12 +167,22 @@ def tcred_views_payload(
                 votes = members.groupby("model_id")["point"].mean()
                 weights = (members.dropna(subset=["weight"])
                            .groupby("model_id")["weight"].first())
+                # Band: from the ensemble row when >=2 models overlap; otherwise
+                # fall back to the single member's own band so single-model
+                # concepts (e.g. credit spreads, default rate) still chart an
+                # uncertainty fan instead of a bare line.
+                if not e.empty:
+                    lo, hi = _clean(e["lower"].iloc[0]), _clean(e["upper"].iloc[0])
+                elif len(members) == 1:
+                    lo, hi = _clean(members["lower"].iloc[0]), _clean(members["upper"].iloc[0])
+                else:
+                    lo, hi = None, None
                 path.append({
                     "h_m": int(h),
                     "ensemble": _clean(e["point"].iloc[0]) if not e.empty
                                 else _clean(votes.mean()),
-                    "lo": _clean(e["lower"].iloc[0]) if not e.empty else None,
-                    "hi": _clean(e["upper"].iloc[0]) if not e.empty else None,
+                    "lo": lo,
+                    "hi": hi,
                     "members": {m: _clean(v) for m, v in votes.items()},
                     "weights": {m: _clean(w) for m, w in weights.items()},
                 })
