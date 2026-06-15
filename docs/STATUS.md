@@ -4,7 +4,35 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 29). **Funding/liquidity-stress forecast —
+_Last updated: 2026-06-15 (iteration 30). **Backtested the new credit models for
+skill + notebooks; default_cycle moved to a long-history driver.**
+
+- **Backtests added** (`backtest_credit_spread`, `backtest_default_cycle`,
+  `backtest_funding_stress` in `backtest.py`; wired into `scripts/backtest.py`).
+  `_paired_metrics` scores model vs benchmark on **common origins** (a model's
+  surviving origins can't be compared to the benchmark's full set); the runner
+  drops underpowered concepts (n<6) from the persisted metrics.
+- **Environment caveat found**: this FRED endpoint caps **ICE BofA OAS** series
+  (`BAMLC0A0CM`/`BAMLH0A0HYM2`) to ~3y (~800 obs); pre-2023 daily windows return
+  0 rows. DGS10/VIX/DCPF3M/DTB3/BAA10Y are full. So `credit_spread`/`volatility`
+  (hy/ig) live fits use only ~3y here and **cannot be backtested over history in
+  this environment** (n=1–2, excluded). Re-run where FRED returns full ICE history.
+- **Skill verdicts (valid)**: `funding_stress` 12m CP–bill **loses to RW**
+  (16.9 vs 10.0bp RMSE, n=18) — mean-reversion too aggressive in calm regimes;
+  its value is the *current* stress regime, not the 12m point. `default_cycle`
+  4q **≈ persistence** (0.17 vs 0.13, n=16) — a bounded cycle tracker, not a
+  persistence-beater.
+- **default_cycle driver swap**: HY-OAS (capped 3y → ~12q fit) → **Moody's
+  Baa−10y** (`BAA10Y`, 1986+) → now fits **161 quarters**, ρ≈0.98. Honest finding:
+  once the near-unit-root loss-rate lag is in, the unemployment coefficient washes
+  to ≈0; credit/slope keep correct signs.
+- **Notebooks** for all four new models (`docs/notebooks/credit/07–10`),
+  executed with live data, scenario cells sanity-checked (notebook 08 scenario
+  reframed as a credit-spread blowout: 0.83%→1.51% at 8q).
+- Suite: **231 pass**; ruff clean. Commits: notebooks 45de239; backtest harness
+  b30822a/0f3f455; default_cycle swap b82562d.
+
+Iteration 29. **Funding/liquidity-stress forecast —
 gap #4 completes the credit-forecast roadmap (+ credit dashboard views).**
 
 - New `models/credit/funding_stress.py` (`funding_stress`, Brunnermeier-Pedersen
