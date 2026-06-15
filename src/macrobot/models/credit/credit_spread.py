@@ -90,7 +90,7 @@ class CreditSpreadModel(MacroModel):
     _MACRO = ("rate", "slope", "vix")
 
     def __init__(self, config: CreditSpreadConfig | None = None) -> None:
-        self.config = config or CreditSpreadConfig()
+        self.config: CreditSpreadConfig = config or CreditSpreadConfig()
         self._fits: dict[str, _SpreadFit] = {}
 
     # --- data -----------------------------------------------------------------------

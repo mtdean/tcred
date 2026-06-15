@@ -26,6 +26,7 @@ Units: annualized volatility in basis points per year.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -86,7 +87,7 @@ class VolatilityModel(MacroModel):
     )
 
     def __init__(self, config: VolatilityConfig | None = None) -> None:
-        self.config = config or VolatilityConfig()
+        self.config: VolatilityConfig = config or VolatilityConfig()
         self._fits: dict[str, _GarchFit] = {}
 
     # --- data -----------------------------------------------------------------------
@@ -158,7 +159,9 @@ class VolatilityModel(MacroModel):
                          uncond_var=S, last_var=last_var, next_var=next_var, n_obs=len(r))
 
     @staticmethod
-    def _optimize(neg_ll, cfg: VolatilityConfig) -> tuple[float, float]:
+    def _optimize(
+        neg_ll: Callable[[np.ndarray], float], cfg: VolatilityConfig,
+    ) -> tuple[float, float]:
         try:
             from scipy import optimize
 

@@ -52,7 +52,7 @@ def _expit(z: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-z))
 
 
-def _synthetic_loss_panel(rng, *, n: int, lag: int, rho: float,
+def _synthetic_loss_panel(rng: np.random.Generator, *, n: int, lag: int, rho: float,
                           beta: np.ndarray) -> pd.DataFrame:
     """A logit-hazard loss panel with persistent drivers, leading by `lag` quarters.
 
@@ -128,7 +128,7 @@ class DefaultCycleModel(MacroModel):
     )
 
     def __init__(self, config: DefaultCycleConfig | None = None) -> None:
-        self.config = config or DefaultCycleConfig()
+        self.config: DefaultCycleConfig = config or DefaultCycleConfig()
         self._fit: _CycleFit | None = None
 
     # --- data -----------------------------------------------------------------------
@@ -203,6 +203,7 @@ class DefaultCycleModel(MacroModel):
         H = horizon if horizon is not None else self.config.horizon_q
         z = f.last_z
         var = 0.0
+        points: dict[int, float] = {0: f.last_rate}
         rows = [{"variable": "default_rate_h0", "horizon": 0,
                  "point": f.last_rate, "lower": f.last_rate, "upper": f.last_rate}]
         for h in range(1, H + 1):
@@ -213,14 +214,15 @@ class DefaultCycleModel(MacroModel):
             var = f.sigma ** 2 + (f.rho ** 2) * var
             sd = float(np.sqrt(var))
             point = float(_expit(z) * 100.0)
+            points[h] = point
             lo = float(_expit(z - sd) * 100.0)
             hi = float(_expit(z + sd) * 100.0)
             rows.append({"variable": f"default_rate_h{h}", "horizon": h,
                          "point": point, "lower": lo, "upper": hi})
         # 4q-ahead direction signal (peak-vs-trough timing for the desk).
-        h4 = next(r for r in rows if r["variable"] == f"default_rate_h{min(4, H)}")
-        rows.append({"variable": "default_rate_4q_change", "horizon": min(4, H),
-                     "point": float(h4["point"] - f.last_rate),
+        h4 = min(4, H)
+        rows.append({"variable": "default_rate_4q_change", "horizon": h4,
+                     "point": points[h4] - f.last_rate,
                      "lower": np.nan, "upper": np.nan})
         return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
 

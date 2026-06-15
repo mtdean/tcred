@@ -84,7 +84,7 @@ class FundingStressModel(MacroModel):
     )
 
     def __init__(self, config: FundingStressConfig | None = None) -> None:
-        self.config = config or FundingStressConfig()
+        self.config: FundingStressConfig = config or FundingStressConfig()
         self._fits: dict[str, _SpreadFit] = {}
 
     # --- data -----------------------------------------------------------------------
