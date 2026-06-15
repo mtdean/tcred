@@ -140,6 +140,7 @@ def tcred_views_payload(
     """Structured visualization payload (see module docstring, v0.3.0)."""
     from macrobot.synthesis import (
         ENSEMBLE_ID,
+        credit_view,
         forecast_ensemble,
         forward_curve,
         regime_view,
@@ -224,6 +225,22 @@ def tcred_views_payload(
             "curve_inverted": bool(rv.curve_inverted),
         },
         "evidence": {k: _clean(v) for k, v in rv.evidence.items()},
+    }
+
+    # Desk-level integrated credit read (spreads + losses + vol + funding).
+    cv = credit_view(store)
+    payload["credit_view"] = {
+        "stance": cv.stance,
+        "score": _clean(cv.score),
+        "n_signals": cv.n_signals,
+        "rationale": cv.rationale,
+        "components": {
+            "valuation": cv.valuation,
+            "loss_cycle": cv.loss_cycle,
+            "volatility": cv.volatility,
+            "funding": cv.funding,
+        },
+        "evidence": {k: _clean(v) for k, v in cv.evidence.items()},
     }
     return payload
 

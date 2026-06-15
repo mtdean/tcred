@@ -545,11 +545,14 @@ def regime_view(
     # Volatility — credit is structurally short vol. Surface current rates vol
     # (MOVE proxy) + its persistence, and current HY/IG spread vol (bp p.a.).
     rates_vol = _terminal("volatility", "rates_vol_h0")
+    rates_vol_uncond = _terminal("volatility", "rates_vol_uncond")
     rates_vol_persist = _terminal("volatility", "rates_vol_persistence")
     hy_vol = _terminal("volatility", "hy_vol_h0")
     ig_vol = _terminal("volatility", "ig_vol_h0")
     if not np.isnan(rates_vol):
         evidence["rates_vol_bp"] = rates_vol
+    if not np.isnan(rates_vol_uncond):
+        evidence["rates_vol_uncond_bp"] = rates_vol_uncond
     if not np.isnan(rates_vol_persist):
         evidence["rates_vol_persistence"] = rates_vol_persist
     if not np.isnan(hy_vol):
@@ -588,12 +591,133 @@ def regime_view(
     )
 
 
+@dataclass
+class CreditView:
+    """Desk-level integration of the four credit forecasts into one read.
+
+    Each component casts a risk vote (−1 risk-on / 0 / +1 risk-off); `score` is
+    the net (positive = reduce credit risk). Missing components simply don't
+    vote, so the view degrades gracefully. This is the "our view" object a credit
+    PM trades off — explicitly separate from the per-model facts it reads."""
+
+    stance: str          # "risk_on" | "neutral" | "risk_off" | "unknown"
+    score: float         # net risk-off votes
+    n_signals: int       # how many components voted
+    valuation: str       # "cheap" | "fair" | "rich" | "unknown"
+    loss_cycle: str      # "improving" | "stable" | "deteriorating" | "unknown"
+    volatility: str      # "low" | "normal" | "elevated" | "unknown"
+    funding: str         # "calm" | "normal" | "elevated" | "stressed" | "unknown"
+    rationale: str       # one-line human-readable summary
+    evidence: dict[str, float] = field(default_factory=dict)
+
+
+def credit_view(
+    store: ForecastStore, scenario: str | None = None,
+    *, config: RegimeConfig | None = None,
+) -> CreditView:
+    """Integrate spread valuation, the loss cycle, vol, and funding into one
+    credit stance. Reads `regime_view`'s evidence (pure read of stored facts).
+
+    Votes (risk-off = +1): spreads *rich* vs macro fair value, loss cycle
+    *deteriorating*, rates vol *elevated* vs its long-run, funding *elevated/
+    stressed*. The mirror conditions vote risk-on (−1). `stance` = risk_off if
+    net ≥ +2, risk_on if ≤ −2, else neutral."""
+    ev = regime_view(store, scenario, config=config).evidence
+    votes: list[int] = []
+    carried: dict[str, float] = {}
+
+    def _carry(*keys: str) -> None:
+        for k in keys:
+            if k in ev and ev[k] is not None and np.isfinite(ev[k]):
+                carried[k] = float(ev[k])
+
+    # 1. Valuation — cheap/rich vs macro fair value (HY preferred, IG fallback).
+    gap = ev.get("hy_oas_fairvalue_gap_pct")
+    if gap is None or (isinstance(gap, float) and np.isnan(gap)):
+        gap = ev.get("ig_oas_fairvalue_gap_pct")
+    valuation = "unknown"
+    if gap is not None and np.isfinite(gap):
+        if gap > 0.10:
+            valuation, v = "cheap", -1       # wide vs fundamentals → add risk
+        elif gap < -0.10:
+            valuation, v = "rich", +1        # tight vs fundamentals → reduce
+        else:
+            valuation, v = "fair", 0
+        votes.append(v)
+        _carry("hy_oas_fairvalue_gap_pct", "ig_oas_fairvalue_gap_pct",
+               "hy_oas_pct", "ig_oas_pct")
+
+    # 2. Loss cycle — 4q change in the default/loss rate.
+    chg = ev.get("default_rate_4q_change_pct")
+    loss_cycle = "unknown"
+    if chg is not None and np.isfinite(chg):
+        if chg > 0.05:
+            loss_cycle, v = "deteriorating", +1
+        elif chg < -0.05:
+            loss_cycle, v = "improving", -1
+        else:
+            loss_cycle, v = "stable", 0
+        votes.append(v)
+        _carry("default_rate_pct", "default_rate_4q_change_pct")
+
+    # 3. Volatility — current rates vol vs its GARCH long-run.
+    cur, lr = ev.get("rates_vol_bp"), ev.get("rates_vol_uncond_bp")
+    volatility = "unknown"
+    if cur is not None and lr and np.isfinite(cur) and np.isfinite(lr) and lr > 0:
+        ratio = cur / lr
+        if ratio > 1.10:
+            volatility, v = "elevated", +1
+        elif ratio < 0.90:
+            volatility, v = "low", -1
+        else:
+            volatility, v = "normal", 0
+        votes.append(v)
+        _carry("rates_vol_bp", "rates_vol_uncond_bp")
+
+    # 4. Funding — composite money-market stress z.
+    z = ev.get("funding_stress_z")
+    funding = "unknown"
+    if z is not None and np.isfinite(z):
+        if z >= 2.0:
+            funding, v = "stressed", +1
+        elif z >= 1.0:
+            funding, v = "elevated", +1
+        elif z >= 0.0:
+            funding, v = "normal", 0
+        else:
+            funding, v = "calm", -1
+        votes.append(v)
+        _carry("funding_stress_z", "cp_bill_spread_bp")
+
+    score = float(sum(votes))
+    if not votes:
+        stance = "unknown"
+    elif score >= 2:
+        stance = "risk_off"
+    elif score <= -2:
+        stance = "risk_on"
+    else:
+        stance = "neutral"
+
+    parts = [f"valuation {valuation}", f"losses {loss_cycle}",
+             f"vol {volatility}", f"funding {funding}"]
+    rationale = f"{stance.replace('_', '-')} ({', '.join(parts)})"
+
+    return CreditView(
+        stance=stance, score=score, n_signals=len(votes),
+        valuation=valuation, loss_cycle=loss_cycle, volatility=volatility,
+        funding=funding, rationale=rationale, evidence=carried,
+    )
+
+
 __all__ = [
     "BASELINE_KEY",
     "CoherenceCheck",
+    "CreditView",
     "HEADLINE_VARIABLES",
     "RegimeConfig",
     "RegimeView",
+    "credit_view",
     "cross_model_coherence",
     "regime_view",
     "scenario_panel",
