@@ -34,11 +34,14 @@ def register_defaults() -> None:
     update with an explicit reason). Excluded: `naive_distance_to_default`
     (needs a user-supplied firm panel) and `nk_small` (pedagogical reference).
     """
+    from macrobot.models.credit.credit_spread import CreditSpreadModel
+    from macrobot.models.credit.default_cycle import DefaultCycleModel
     from macrobot.models.credit.ebp import ExcessBondPremiumModel
     from macrobot.models.credit.gdp_at_risk import GDPatRiskModel
     from macrobot.models.credit.nfci import NationalFinancialConditionsIndexModel
     from macrobot.models.credit.recession_ensemble import RecessionEnsembleModel
     from macrobot.models.credit.sahm import SahmRuleModel
+    from macrobot.models.credit.volatility import VolatilityModel
     from macrobot.models.credit.yield_curve_probit import YieldCurveProbitModel
     from macrobot.models.dsge.smets_wouters import SmetsWoutersModel
     from macrobot.models.macro.bvar import BVARMinnesotaModel
@@ -59,6 +62,9 @@ def register_defaults() -> None:
         TIPSBreakevenModel,
         WuXiaShadowRateModel,
         ExcessBondPremiumModel,
+        CreditSpreadModel,
+        DefaultCycleModel,
+        VolatilityModel,
         SahmRuleModel,
         YieldCurveProbitModel,
         NationalFinancialConditionsIndexModel,

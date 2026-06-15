@@ -515,6 +515,48 @@ def regime_view(
     if not np.isnan(ap_tp_120m):
         evidence["ap_tp_120m_pct"] = ap_tp_120m
 
+    # Corporate credit spreads — the desk's core P&L variable. Surface the
+    # current IG/HY OAS, the 12m forecast, and the macro fair-value *gap*
+    # (level − fair value; >0 ⇒ spreads wide vs fundamentals ⇒ credit cheap).
+    for tag in ("ig", "hy"):
+        oas = _terminal("credit_spread", f"{tag}_oas_h0")
+        oas_12m = _terminal("credit_spread", f"{tag}_oas_h12")
+        gap = _terminal("credit_spread", f"{tag}_oas_gap")
+        if not np.isnan(oas):
+            evidence[f"{tag}_oas_pct"] = oas
+        if not np.isnan(oas_12m):
+            evidence[f"{tag}_oas_12m_fcst_pct"] = oas_12m
+        if not np.isnan(gap):
+            evidence[f"{tag}_oas_fairvalue_gap_pct"] = gap
+
+    # Credit default / loss cycle — where we are in the default cycle. Current
+    # realized loss rate, the 4q-ahead forecast, and the direction (rising =
+    # cycle deteriorating; the desk's peak/trough timing signal).
+    dr_now = _terminal("default_cycle", "default_rate_h0")
+    dr_4q = _terminal("default_cycle", "default_rate_h4")
+    dr_chg = _terminal("default_cycle", "default_rate_4q_change")
+    if not np.isnan(dr_now):
+        evidence["default_rate_pct"] = dr_now
+    if not np.isnan(dr_4q):
+        evidence["default_rate_4q_fcst_pct"] = dr_4q
+    if not np.isnan(dr_chg):
+        evidence["default_rate_4q_change_pct"] = dr_chg
+
+    # Volatility — credit is structurally short vol. Surface current rates vol
+    # (MOVE proxy) + its persistence, and current HY/IG spread vol (bp p.a.).
+    rates_vol = _terminal("volatility", "rates_vol_h0")
+    rates_vol_persist = _terminal("volatility", "rates_vol_persistence")
+    hy_vol = _terminal("volatility", "hy_vol_h0")
+    ig_vol = _terminal("volatility", "ig_vol_h0")
+    if not np.isnan(rates_vol):
+        evidence["rates_vol_bp"] = rates_vol
+    if not np.isnan(rates_vol_persist):
+        evidence["rates_vol_persistence"] = rates_vol_persist
+    if not np.isnan(hy_vol):
+        evidence["hy_vol_bp"] = hy_vol
+    if not np.isnan(ig_vol):
+        evidence["ig_vol_bp"] = ig_vol
+
     return RegimeView(
         credit_regime=_classify(
             ebp, cfg.credit_ebp_riskon_below, cfg.credit_ebp_stressed_above,

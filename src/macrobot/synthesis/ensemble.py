@@ -137,6 +137,25 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
         ConceptMember("yield_curve_recession_probit", "recession_prob_12m"),
         ConceptMember("nfci", "recession_prob_12m"),
     )),
+    ConceptSpec("ig_oas", "Investment-grade OAS", "% (pct points)", (
+        ConceptMember("credit_spread", r"ig_oas_h\d+", pattern=True),
+    )),
+    ConceptSpec("hy_oas", "High-yield OAS", "% (pct points)", (
+        ConceptMember("credit_spread", r"hy_oas_h\d+", pattern=True),
+    )),
+    ConceptSpec("default_rate", "Credit loss / default rate", "%", (
+        ConceptMember("default_cycle", r"default_rate_h\d+", periods_per_year=4,
+                      pattern=True),
+    )),
+    ConceptSpec("rates_vol", "Rates volatility (MOVE-proxy)", "bp p.a.", (
+        ConceptMember("volatility", r"rates_vol_h\d+", pattern=True),
+    )),
+    ConceptSpec("hy_vol", "HY spread volatility", "bp p.a.", (
+        ConceptMember("volatility", r"hy_vol_h\d+", pattern=True),
+    )),
+    ConceptSpec("ig_vol", "IG spread volatility", "bp p.a.", (
+        ConceptMember("volatility", r"ig_vol_h\d+", pattern=True),
+    )),
 )
 
 

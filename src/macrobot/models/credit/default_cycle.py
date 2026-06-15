@@ -1,0 +1,229 @@
+"""Aggregate credit default / loss-cycle forecast (charge-off rate path).
+
+For a credit desk the second core question (after *where do spreads go* —
+see `credit_spread`) is *where are we in the default cycle*: defaults and losses
+lead the recovery in recoveries and lag the widening in spreads. This model
+forecasts the path of an aggregate realized-loss rate, conditioned on the credit
+and macro state.
+
+Framework: Duffie, Saita & Wang (2007, JFE), "Multi-period corporate default
+prediction with stochastic covariates" — a default *intensity* driven by
+covariates (a credit-quality state plus macro/financial conditions), forecast
+forward by propagating the covariates. We implement the aggregate analogue: a
+persistent logit-hazard for the loss rate,
+
+    z_t = logit(d_t) = c + ρ·z_{t-1} + β'·x_{t-k} + u_t,   d_t = expit(z_t),
+
+where d_t is the loss rate as a fraction, x are *lagged* drivers (HY OAS, term
+slope, unemployment — spreads/stress lead realized losses), ρ is the cycle's
+persistence, and the logit link keeps the forecast in (0, 1). The path holds the
+covariates at their last value and decays toward the conditional steady state;
+bands come from the innovation variance mapped through expit (asymmetric, as a
+bounded rate should be).
+
+Target series: by default the Fed's **charge-off rate on business loans**
+(`CORBLACBS`, quarterly, %) — a free, public realized-credit-loss proxy. A user
+with a proprietary Moody's/S&P speculative-grade *default* rate can swap
+`loss_series` for it without code changes; the dynamics are identical.
+
+Paper note: knowledge/papers/duffie-saita-wang-2007.md (to file).
+Reproduction target: persistence ρ recovery on a known logit-hazard DGP, gated
+on the stress signs (HY-OAS β > 0, slope β < 0, unemployment β > 0).
+
+Units: loss/default rate in percent (the FRED charge-off series is already in %).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+import numpy as np
+import pandas as pd
+
+from macrobot.data.base import Panel
+from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
+
+
+def _logit(p: np.ndarray) -> np.ndarray:
+    return np.log(p / (1.0 - p))
+
+
+def _expit(z: np.ndarray) -> np.ndarray:
+    return 1.0 / (1.0 + np.exp(-z))
+
+
+@dataclass(frozen=True)
+class DefaultCycleConfig(ModelConfig):
+    """Assumptions/params. Perturb a copy for scenarios; never mutate the baseline."""
+
+    horizon_q: int = 8                 # quarters ahead to forecast
+    lag_q: int = 1                     # drivers lead the loss rate by this many quarters
+    # FRED inputs. Loss-rate target + lagged drivers.
+    loss_series: str = "CORBLACBS"     # charge-off rate on business loans (%, quarterly)
+    hy_series: str = "BAMLH0A0HYM2"    # HY OAS (credit stress)
+    slope_series: str = "T10Y2Y"       # term slope
+    unrate_series: str = "UNRATE"      # unemployment rate
+    sample_start: date = date(1985, 1, 1)
+    rate_floor: float = 0.02           # % floor so logit is finite (avoids d=0)
+    rate_cap: float = 50.0             # % cap (avoids d=1); loss rates never approach this
+    ridge: float = 1e-8
+
+
+_DRIVERS = ("hy", "slope", "unrate")
+
+
+@dataclass
+class _CycleFit:
+    c: float
+    rho: float                  # persistence of the logit hazard
+    beta: np.ndarray            # driver coefficients [hy, slope, unrate]
+    sigma: float                # residual std in logit space
+    last_z: float               # most recent logit loss rate
+    last_rate: float            # most recent loss rate (%)
+    drivers: np.ndarray         # observed driver history [T x 3], for the lead structure
+    n_obs: int
+
+
+class DefaultCycleModel(MacroModel):
+    """Forecast the aggregate credit loss/default-rate path with a logit hazard."""
+
+    model_id = "default_cycle"
+    paper = PaperRef(
+        authors="Duffie, Saita, Wang",
+        year=2007,
+        title="Multi-period corporate default prediction with stochastic covariates",
+        link="https://doi.org/10.1016/j.jfineco.2005.10.011",
+    )
+
+    def __init__(self, config: DefaultCycleConfig | None = None) -> None:
+        self.config = config or DefaultCycleConfig()
+        self._fit: _CycleFit | None = None
+
+    # --- data -----------------------------------------------------------------------
+    def required_series(self) -> list[str]:
+        c = self.config
+        return [c.loss_series, c.hy_series, c.slope_series, c.unrate_series]
+
+    @classmethod
+    def from_fred(cls, config: DefaultCycleConfig | None = None, **fetch_kw) -> DefaultCycleModel:
+        from macrobot.data.fred import FredSource
+
+        cfg = config or DefaultCycleConfig()
+        fetch = {"start": cfg.sample_start, **fetch_kw}
+        model = cls(cfg)
+        fred = FredSource()
+        loss = fred.get_series(cfg.loss_series, **fetch).values.resample("QE").last()
+        hy = fred.get_series(cfg.hy_series, **fetch).values.resample("QE").mean()
+        slope = fred.get_series(cfg.slope_series, **fetch).values.resample("QE").mean()
+        unrate = fred.get_series(cfg.unrate_series, **fetch).values.resample("QE").mean()
+        panel = pd.DataFrame({
+            "loss": loss, "hy": hy, "slope": slope, "unrate": unrate,
+        }).dropna()
+        return model.fit(Panel(frame=panel, source="fred"))
+
+    # --- estimation -----------------------------------------------------------------
+    def fit(self, data: Panel) -> DefaultCycleModel:
+        cfg = self.config
+        df = data.frame.sort_index()
+        for col in ("loss", *_DRIVERS):
+            if col not in df.columns:
+                raise ValueError(f"default_cycle panel missing required column: {col!r}")
+        df = df.dropna()
+
+        rate = df["loss"].to_numpy(float).clip(cfg.rate_floor, cfg.rate_cap)
+        z = _logit(rate / 100.0)
+        x = df[list(_DRIVERS)].to_numpy(float)
+
+        k = cfg.lag_q
+        start = max(1, k)
+        if len(z) <= start + 4:
+            raise ValueError("default_cycle: not enough observations to fit.")
+        # z_t = c + rho*z_{t-1} + beta'*x_{t-k} + u_t  (drivers lead by k quarters).
+        n = len(z)
+        y = z[start:]
+        z_lag = z[start - 1:-1]
+        x_lag = x[start - k: n - k]
+        X = np.column_stack([np.ones(len(y)), z_lag, x_lag])
+        coef = self._ridge_lstsq(X, y, cfg.ridge)
+        resid = y - X @ coef
+        sigma = float(np.std(resid, ddof=X.shape[1]))
+
+        self._fit = _CycleFit(
+            c=float(coef[0]), rho=float(coef[1]), beta=coef[2:], sigma=sigma,
+            last_z=float(z[-1]), last_rate=float(rate[-1]), drivers=x, n_obs=len(df),
+        )
+        return self
+
+    @staticmethod
+    def _ridge_lstsq(X: np.ndarray, y: np.ndarray, ridge: float) -> np.ndarray:
+        k = X.shape[1]
+        return np.linalg.solve(X.T @ X + ridge * np.eye(k), X.T @ y)
+
+    # --- outputs --------------------------------------------------------------------
+    def _require_fit(self) -> _CycleFit:
+        if self._fit is None:
+            raise RuntimeError("Model is not fitted. Call fit() or from_fred() first.")
+        return self._fit
+
+    def forecast(self, horizon: int | None = None) -> Forecast:
+        """Loss/default-rate path (h=0..H quarters, %), plus the 4q change signal."""
+        f = self._require_fit()
+        H = horizon if horizon is not None else self.config.horizon_q
+        z = f.last_z
+        var = 0.0
+        rows = [{"variable": "default_rate_h0", "horizon": 0,
+                 "point": f.last_rate, "lower": f.last_rate, "upper": f.last_rate}]
+        for h in range(1, H + 1):
+            # Drivers lead by k quarters, so steps h<=k use *observed* drivers
+            # (x_{T+h-k}); beyond the lead they are held at the last value.
+            drift = f.c + f.beta @ self._driver_at(f, h)
+            z = drift + f.rho * z
+            var = f.sigma ** 2 + (f.rho ** 2) * var
+            sd = float(np.sqrt(var))
+            point = float(_expit(z) * 100.0)
+            lo = float(_expit(z - sd) * 100.0)
+            hi = float(_expit(z + sd) * 100.0)
+            rows.append({"variable": f"default_rate_h{h}", "horizon": h,
+                         "point": point, "lower": lo, "upper": hi})
+        # 4q-ahead direction signal (peak-vs-trough timing for the desk).
+        h4 = next(r for r in rows if r["variable"] == f"default_rate_h{min(4, H)}")
+        rows.append({"variable": "default_rate_4q_change", "horizon": min(4, H),
+                     "point": float(h4["point"] - f.last_rate),
+                     "lower": np.nan, "upper": np.nan})
+        return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
+
+    def _driver_at(self, f: _CycleFit, h: int) -> np.ndarray:
+        """Driver vector x_{T+h-k}: observed when h<=k, else held at the last value."""
+        idx = len(f.drivers) - 1 + h - self.config.lag_q
+        idx = min(idx, len(f.drivers) - 1)
+        return f.drivers[idx]
+
+    def driver_signs(self) -> dict[str, float]:
+        f = self._require_fit()
+        return dict(zip(_DRIVERS, f.beta.tolist(), strict=True))
+
+    # --- reproduction ---------------------------------------------------------------
+    def reproduce(self) -> ReproReport:
+        """Recover the logit-hazard persistence on a known DGP, gated on stress signs."""
+        rng = np.random.default_rng(self.config.seed)
+        n = 400
+        true_rho = 0.80
+        hy = np.abs(rng.normal(5.0, 2.0, n))
+        slope = rng.normal(1.0, 0.8, n)
+        unrate = np.abs(rng.normal(6.0, 1.5, n))
+        x = np.column_stack([hy, slope, unrate])
+        beta = np.array([0.20, -0.15, 0.18])     # stress raises hazard; steep curve lowers it
+        z = np.empty(n)
+        z[0] = -3.5
+        for t in range(1, n):
+            z[t] = -2.6 + true_rho * z[t - 1] + beta @ x[t - 1] + rng.normal(0, 0.10)
+        rate = _expit(z) * 100.0
+        panel = pd.DataFrame({"loss": rate, "hy": hy, "slope": slope, "unrate": unrate})
+        self.fit(Panel(frame=panel, source="synthetic"))
+        f = self._require_fit()
+        signs_ok = f.beta[0] > 0 > f.beta[1] and f.beta[2] > 0
+        achieved = f.rho if signs_ok else 0.0
+        return ReproReport(
+            target="default_cycle logit-hazard persistence (stress signs gate)",
+            achieved=float(achieved), expected=true_rho, tolerance=0.12,
+        )

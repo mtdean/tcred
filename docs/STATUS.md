@@ -4,7 +4,74 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-10 (iteration 25). **ABG downside/upside entropy —
+_Last updated: 2026-06-15 (iteration 28). **Volatility forecasts (rates MOVE-
+proxy + spread vol) — gap #3 of the credit-forecast roadmap.**
+
+- New `models/credit/volatility.py` (`volatility`, Bollerslev 1986 GARCH(1,1)
+  with variance targeting): conditional-volatility forecasts for **rates vol**
+  (DGS10 daily changes, a free MOVE-index proxy), **HY spread vol**, and **IG
+  spread vol** (OAS daily changes). Gaussian quasi-MLE over (α,β) via scipy
+  Nelder-Mead with a numpy grid fallback; multi-step forecast mean-reverts to
+  the unconditional variance at rate (α+β). Reports **annualized vol in basis
+  points** (σ_daily·√252·100). Emits `{tag}_h{0,1,3,12}` + `_uncond` +
+  `_persistence`.
+- Why: credit is structurally short vol; carry/convexity sizing needs the
+  second moment, which the suite previously never forecast.
+- Wired: registered (now **20 models**), three ensemble concepts (`rates_vol`,
+  `hy_vol`, `ig_vol`) → `tcred_views.json` chart paths, and current rates/HY/IG
+  vol + rates-vol persistence in `regime_view.evidence` (→ TCRED tiles).
+- Reproduction = GARCH persistence (α+β) recovery on a simulated GARCH process
+  (tol 0.05). 7 tests.
+- Suite: **221 pass**; ruff clean. Credit-forecast roadmap now 3/4 done
+  (spreads ✅, default cycle ✅, volatility ✅); remaining: rating-migration /
+  fallen-angel + funding-liquidity (SOFR-OIS / repo / XCCY basis).
+
+Iteration 27. **Default / loss-cycle forecast —
+the credit-cycle timing call (gap #2 of the credit-forecast roadmap).**
+
+- New `models/credit/default_cycle.py` (`default_cycle`, Duffie-Saita-Wang 2007
+  intensity-with-covariates, aggregate analogue): forecasts the path of an
+  aggregate realized loss/default rate via a **persistent logit hazard**
+  z_t = logit(d_t) = c + ρ·z_{t-1} + β'·x_{t-k}, drivers x = (HY OAS, 2s10s
+  slope, unemployment) leading by k=1 quarter. The logit link bounds the rate;
+  the lead structure means steps h≤k use *observed* drivers (free forecast),
+  beyond that they're held. Emits `default_rate_h0..h8` (%, with asymmetric
+  expit bands) + `default_rate_4q_change` (peak/trough direction signal).
+- Target = Fed business-loan charge-off rate (`CORBLACBS`, free public
+  loss-cycle proxy); `loss_series` is swappable for a proprietary Moody's/S&P
+  speculative-grade default rate with no code change.
+- Wired: registered (now **19 models**), `default_rate` ensemble concept →
+  `tcred_views.json` chart path, and current rate + 4q forecast + 4q change in
+  `regime_view.evidence` (→ flat TCRED metrics + dashboard tiles).
+- Reproduction = logit-hazard persistence recovery (ρ̂≈0.80) gated on stress
+  signs (HY β>0, slope β<0, unemployment β>0) on a synthetic DGP. 7 tests.
+- Suite: **214 pass**; ruff clean on touched files. Next roadmap gap: rates &
+  spread volatility (MOVE / realized).
+
+Iteration 26. **Credit-spread forecasts (IG & HY
+OAS) — the desk's core P&L variable, previously missing.**
+
+- New `models/credit/credit_spread.py` (`credit_spread`, Collin-Dufresne-
+  Goldstein-Martin 2001): forecasts IG (`BAMLC0A0CM`) and HY (`BAMLH0A0HYM2`)
+  OAS as **fair value + mean-reverting valuation gap**. Fair value FV = a +
+  γ'·x (contemporaneous determinants: 10y rate, 2s10s slope, VIX); the gap
+  e = s − FV is an AR(1); the path s_h = FV + φ^h·e_last decays toward FV with
+  Σφ^{2j}·σ² bands. Emits `{ig,hy}_oas_h0..h12`, `_fairvalue`, and `_gap`
+  (the cheap/rich signal: gap > 0 ⇒ spreads wide vs fundamentals ⇒ credit
+  cheap). Reproduction = AR persistence recovery (φ̂≈0.85) gated on CDGM
+  determinant signs (rate < 0 < vol) on a synthetic DGP. 8 tests.
+- Wired: registered (now 18 models), two new ensemble concepts (`ig_oas`,
+  `hy_oas`) flow to `tcred_views.json` chart paths, and the IG/HY current OAS +
+  12m forecast + fair-value gap surface in `regime_view.evidence` (→ flat
+  TCRED metrics + dashboard tiles).
+- **Why this build**: a credit hedge fund trades spread direction and
+  cheap/rich; the suite previously only used spreads as a recession-probit
+  input (EBP/GZ), never forecast the spreads themselves. Remaining top credit
+  gaps (next): aggregate HY default-rate / loss-cycle forecast, and rates/
+  spread volatility (MOVE).
+- Suite: **207 pass**; ruff clean on touched files.
+
+Iteration 25. **ABG downside/upside entropy —
 the GDP-at-Risk feature set is complete.**
 
 - `GDPatRiskModel.entropy(h)`: relative entropy of the unconditional GDP
