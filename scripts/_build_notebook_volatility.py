@@ -67,6 +67,12 @@ for tag, f in vol._fits.items():
 `current < long-run` ⇒ calm, vol likely to rise. Persistence near 1 ⇒ shocks
 decay slowly (vol clusters).
 
+**Backtested skill.** On DGS10 (full history), `backtest_rates_vol` shows the
+GARCH 1-month-ahead rates-vol forecast **beats a naive trailing-realized-vol
+benchmark — 20.2 vs 25.2bp RMSE (−20%, n=24)** — and edges it at 3m. This is the
+clustering/mean-reversion paying off; the HY/IG legs can't be backtested where
+ICE-OAS history is capped.
+
 ## 3. Vol-forecast term structure
 """),
         code(r"""

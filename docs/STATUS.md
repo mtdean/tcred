@@ -4,7 +4,18 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 30). **Backtested the new credit models for
+_Last updated: 2026-06-15 (iteration 31). **Rates-vol GARCH backtest — the first
+new credit model to BEAT its naive bar.**
+
+- `backtest_rates_vol` (DGS10, full history → powered): GARCH 1m-ahead rates vol
+  **20.2bp RMSE vs 25.2bp** for trailing-realized-vol (−20%, n=24); 3m **13.6 vs
+  14.4** (−6%). GARCH's clustering/mean-reversion genuinely adds value at short
+  horizons — unlike funding_stress (loses to RW) and default_cycle (ties
+  persistence). Wired into `scripts/backtest.py` (1m). Commit c53f12a.
+- Note: the HY/IG vol legs remain unbacktestable here (ICE-OAS cap); only the
+  DGS10-based rates leg is powered.
+
+Iteration 30. **Backtested the new credit models for
 skill + notebooks; default_cycle moved to a long-history driver.**
 
 - **Backtests added** (`backtest_credit_spread`, `backtest_default_cycle`,
