@@ -532,6 +532,56 @@ def backtest_funding_stress(
     return (metrics, details) if return_details else metrics
 
 
+def backtest_rates_vol(
+    n_months: int = 24, horizon_m: int = 1, *, return_details: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """`horizon_m`-month-ahead rates-vol accuracy for the GARCH model vs a naive
+    'last month's realized vol' benchmark. Forecast = `rates_vol_h{horizon_m}`
+    after refitting through the origin; realized = annualized vol (bp) of daily
+    10y-yield changes over the forward window; benchmark = the trailing-window
+    realized vol (vol is persistent, so this is a tough bar). Rates vol is built
+    on DGS10, which is *not* history-capped, so this backtest is powered.
+
+    Caveat: the model emits *spot* conditional vol at the horizon while the target
+    is *window-average* realized vol — a proxy comparison, not an exact one."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.credit.volatility import VolatilityModel
+
+    dchg = (FredSource().get_series("DGS10").values.astype(float)
+            .dropna().diff().dropna())
+    win = 21 * horizon_m
+    last = dchg.index.max()
+    origins = pd.date_range(end=last - pd.offsets.BDay(win + 5),
+                            periods=n_months, freq="ME")
+
+    def _ann_bp(x: pd.Series) -> float:
+        return float(x.std(ddof=0) * np.sqrt(252) * 100.0)
+
+    def realized(t: date) -> float:
+        fwd = dchg.loc[pd.Timestamp(t):].iloc[1:win + 1]
+        if len(fwd) < int(0.7 * win):
+            raise ValueError("insufficient forward window")
+        return _ann_bp(fwd)
+
+    def model_fc(t: date) -> float:
+        m = VolatilityModel.from_fred(end=t)
+        fc = m.forecast().frame
+        return float(fc[fc["variable"] == f"rates_vol_h{horizon_m}"]["point"].iloc[0])
+
+    def trailing_vol(t: date) -> float:
+        trail = dchg.loc[:pd.Timestamp(t)].iloc[-win:]
+        if len(trail) < int(0.7 * win):
+            raise ValueError("insufficient trailing window")
+        return _ann_bp(trail)
+
+    rows, details = _paired_metrics(
+        "rates_vol", "volatility", model_fc,
+        "realized_vol_benchmark", trailing_vol, realized,
+        [o.date() for o in origins], horizon_m=horizon_m)
+    metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
+    return (metrics, details) if return_details else metrics
+
+
 # --- density scoring / band calibration ------------------------------------------------
 
 CALIBRATION_COLUMNS = ["concept", "coverage_raw", "band_multiplier", "crps", "n", "design"]

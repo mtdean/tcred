@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         backtest_funding_stress,
         backtest_gdp_nowcast,
         backtest_inflation_nowcast,
+        backtest_rates_vol,
         backtest_unemployment,
         backtest_y10,
         common_sample_metrics,
@@ -78,7 +79,11 @@ def main(argv: list[str] | None = None) -> int:
     fund = backtest_funding_stress(args.months)
     print(fund.round(4).to_string(index=False))
 
-    credit = pd.concat([cspr, dcyc, fund], ignore_index=True)
+    print("\nRates-vol 1m-ahead backtest (GARCH vs trailing realized vol) …")
+    rvol = backtest_rates_vol(24, horizon_m=1)
+    print(rvol.round(4).to_string(index=False))
+
+    credit = pd.concat([cspr, dcyc, fund, rvol], ignore_index=True)
     underpowered = credit[credit["n"] < MIN_CREDIT_N]
     if not underpowered.empty:
         bad = sorted(set(underpowered["concept"]))
