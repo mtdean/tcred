@@ -4,7 +4,20 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 31). **Rates-vol GARCH backtest — the first
+_Last updated: 2026-06-15 (iteration 32). **credit_view — the four credit signals
+fused into one desk-level stance (Synthesize phase).**
+
+- `synthesis.credit_view(store)` integrates spread cheap/rich (vs macro fair
+  value), the loss-cycle direction, rates vol vs its long-run, and funding stress
+  into a single **risk_on / neutral / risk_off** stance: each casts a risk vote,
+  net ≥+2 → risk_off, ≤−2 → risk_on. Pure read of `regime_view` evidence (facts
+  stay separate from the view); degrades gracefully on missing signals. In the
+  TCRED bundle (`credit_view` block) + a **Credit Stance banner** atop the
+  dashboard credit section. Live: **NEUTRAL** (rich + deteriorating losses offset
+  by low vol + calm funding). 6 tests. Commits 5bd57d3 (macro) / 6b0ca19 (tcred).
+- Suite: **237 pass**; ruff clean.
+
+Iteration 31. **Rates-vol GARCH backtest — the first
 new credit model to BEAT its naive bar.**
 
 - `backtest_rates_vol` (DGS10, full history → powered): GARCH 1m-ahead rates vol
