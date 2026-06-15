@@ -4,7 +4,23 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 32). **credit_view — the four credit signals
+_Last updated: 2026-06-15 (iteration 33). **Consolidation / code-review pass —
+no correctness bugs; type-hygiene tightened.**
+
+- Fresh-eyes correctness review of the session's ~1,400-line credit diff
+  (08a0c19..HEAD): GARCH multi-step recursion, default_cycle lead/lag indexing,
+  credit_spread band accumulation, `_paired_metrics` common-origin intersection,
+  and credit_view vote logic all traced and **verified correct — no bugs found**.
+- Type hygiene on the four new models: annotated `self.config` to the concrete
+  subclass (clears the base-ModelConfig attr-defined cascade + `_optimize`
+  arg-type), annotated `_optimize`'s callable + the synthetic rng, and fixed an
+  object-typed-dict cast in default_cycle. Residual mypy = only the repo-wide
+  `from_fred(**fetch_kw)` pattern (shared with EBP et al.).
+- All session source files are ruff-clean; the remaining repo ruff errors live in
+  pre-existing untouched files (ebp/nfci/yield_curve_probit). Suite **237 pass**.
+  Commit 277bf80.
+
+Iteration 32. **credit_view — the four credit signals
 fused into one desk-level stance (Synthesize phase).**
 
 - `synthesis.credit_view(store)` integrates spread cheap/rich (vs macro fair
