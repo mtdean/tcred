@@ -156,6 +156,9 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
     ConceptSpec("ig_vol", "IG spread volatility", "bp p.a.", (
         ConceptMember("volatility", r"ig_vol_h\d+", pattern=True),
     )),
+    ConceptSpec("funding_spread", "Funding stress (CP–bill)", "bp", (
+        ConceptMember("funding_stress", r"cp_bill_spread_h\d+", pattern=True),
+    )),
 )
 
 

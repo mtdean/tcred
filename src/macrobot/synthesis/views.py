@@ -557,6 +557,17 @@ def regime_view(
     if not np.isnan(ig_vol):
         evidence["ig_vol_bp"] = ig_vol
 
+    # Funding / liquidity plumbing — money-market spreads + composite stress z.
+    cp_bill = _terminal("funding_stress", "cp_bill_spread_h0")
+    sofr_iorb = _terminal("funding_stress", "sofr_iorb_spread_h0")
+    funding_z = _terminal("funding_stress", "funding_stress_z")
+    if not np.isnan(cp_bill):
+        evidence["cp_bill_spread_bp"] = cp_bill
+    if not np.isnan(sofr_iorb):
+        evidence["sofr_iorb_spread_bp"] = sofr_iorb
+    if not np.isnan(funding_z):
+        evidence["funding_stress_z"] = funding_z
+
     return RegimeView(
         credit_regime=_classify(
             ebp, cfg.credit_ebp_riskon_below, cfg.credit_ebp_stressed_above,
