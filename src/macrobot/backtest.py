@@ -389,6 +389,132 @@ def backtest_y10(
     return (metrics, details) if return_details else metrics
 
 
+def backtest_credit_spread(
+    n_months: int = 18, *, return_details: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """12m-ahead IG & HY OAS accuracy for the credit_spread model vs the random
+    walk. Forecast = `{tag}_oas_h12` after refitting through the origin; realized
+    = observed OAS monthly average at origin+12m. OAS series are never revised,
+    so truncation is the true vintage. The RW is the bar a fair-value model must
+    clear to add value."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.credit.credit_spread import CreditSpreadModel
+
+    fred = FredSource()
+
+    def _monthly(sid: str) -> pd.Series:
+        return fred.get_series(sid).values.astype(float).resample("ME").mean().dropna()
+
+    obs = {"ig_oas": _monthly("BAMLC0A0CM"), "hy_oas": _monthly("BAMLH0A0HYM2")}
+    last_target = min(s.index.max() for s in obs.values())
+    origins = pd.date_range(end=last_target - pd.DateOffset(months=12),
+                            periods=n_months, freq="ME")
+
+    def realized(tag: str) -> Callable[[date], float]:
+        s = obs[tag]
+        return lambda t: float(s.loc[pd.Timestamp(t) + pd.DateOffset(months=12)
+                                     + pd.offsets.MonthEnd(0)])
+
+    def model_fc(tag: str) -> Callable[[date], float]:
+        var = f"{tag}_h12"  # credit_spread emits ig_oas_h12 / hy_oas_h12
+        def f(t: date) -> float:
+            m = CreditSpreadModel.from_fred(end=t)
+            fc = m.forecast(12).frame
+            return float(fc[fc["variable"] == var]["point"].iloc[0])
+        return f
+
+    def rw(tag: str) -> Callable[[date], float]:
+        s = obs[tag]
+        return lambda t: float(s.loc[pd.Timestamp(t) + pd.offsets.MonthEnd(0)])
+
+    rows, details = [], {}
+    for tag in ("ig_oas", "hy_oas"):
+        for name, fc in (("credit_spread", model_fc(tag)), ("random_walk", rw(tag))):
+            per = evaluate(fc, realized(tag), [o.date() for o in origins])
+            details[f"{tag}:{name}"] = per
+            rows.append(summarize(per, concept=tag, model_id=name,
+                                  horizon_m=12, design="vintage"))
+    metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
+    return (metrics, details) if return_details else metrics
+
+
+def backtest_default_cycle(
+    n_quarters: int = 16, *, return_details: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """4q-ahead loss-rate accuracy for default_cycle vs persistence. Forecast =
+    `default_rate_h4` after refitting through the origin; realized = the
+    charge-off rate 4 quarters later; benchmark = the loss rate at the origin
+    (a highly persistent series, so persistence is a tough bar)."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.credit.default_cycle import DefaultCycleModel
+
+    loss = (FredSource().get_series("CORBLACBS").values.astype(float)
+            .resample("QE").last().dropna())
+    last_target = loss.index.max()
+    origins = pd.date_range(end=last_target - pd.DateOffset(months=12),
+                            periods=n_quarters, freq="QE")
+
+    def realized(t: date) -> float:
+        return float(loss.loc[pd.Timestamp(t) + pd.DateOffset(months=12)
+                              + pd.offsets.QuarterEnd(0)])
+
+    def model_fc(t: date) -> float:
+        m = DefaultCycleModel.from_fred(end=t)
+        fc = m.forecast().frame
+        return float(fc[fc["variable"] == "default_rate_h4"]["point"].iloc[0])
+
+    def persistence(t: date) -> float:
+        return float(loss.loc[pd.Timestamp(t) + pd.offsets.QuarterEnd(0)])
+
+    rows, details = [], {}
+    for name, fc in (("default_cycle", model_fc), ("persistence_benchmark", persistence)):
+        per = evaluate(fc, realized, [o.date() for o in origins])
+        details[name] = per
+        rows.append(summarize(per, concept="default_rate", model_id=name,
+                              horizon_m=12, design="vintage"))
+    metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
+    return (metrics, details) if return_details else metrics
+
+
+def backtest_funding_stress(
+    n_months: int = 18, *, return_details: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """12m-ahead CP–bill funding-spread accuracy for funding_stress vs random
+    walk. Forecast = `cp_bill_spread_h12` after refitting through the origin;
+    realized = the CP–bill spread 12 months later (bp)."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.credit.funding_stress import FundingStressModel
+
+    fred = FredSource()
+    cp = ((fred.get_series("DCPF3M").values.astype(float)
+           - fred.get_series("DTB3").values.astype(float)) * 100.0)
+    cp = cp.resample("ME").last().dropna()
+    last_target = cp.index.max()
+    origins = pd.date_range(end=last_target - pd.DateOffset(months=12),
+                            periods=n_months, freq="ME")
+
+    def realized(t: date) -> float:
+        return float(cp.loc[pd.Timestamp(t) + pd.DateOffset(months=12)
+                            + pd.offsets.MonthEnd(0)])
+
+    def model_fc(t: date) -> float:
+        m = FundingStressModel.from_fred(end=t)
+        fc = m.forecast().frame
+        return float(fc[fc["variable"] == "cp_bill_spread_h12"]["point"].iloc[0])
+
+    def rw(t: date) -> float:
+        return float(cp.loc[pd.Timestamp(t) + pd.offsets.MonthEnd(0)])
+
+    rows, details = [], {}
+    for name, fc in (("funding_stress", model_fc), ("random_walk", rw)):
+        per = evaluate(fc, realized, [o.date() for o in origins])
+        details[name] = per
+        rows.append(summarize(per, concept="funding_spread", model_id=name,
+                              horizon_m=12, design="vintage"))
+    metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
+    return (metrics, details) if return_details else metrics
+
+
 # --- density scoring / band calibration ------------------------------------------------
 
 CALIBRATION_COLUMNS = ["concept", "coverage_raw", "band_multiplier", "crps", "n", "design"]

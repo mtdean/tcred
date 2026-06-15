@@ -31,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from macrobot.backtest import (
         CALIBRATION_COLUMNS,
+        backtest_credit_spread,
+        backtest_default_cycle,
+        backtest_funding_stress,
         backtest_gdp_nowcast,
         backtest_inflation_nowcast,
         backtest_unemployment,
@@ -57,6 +60,19 @@ def main(argv: list[str] | None = None) -> int:
     y10, y10_d = backtest_y10(args.months, return_details=True)
     print(y10.round(4).to_string(index=False))
 
+    # Credit models: does each beat the naive bar (random walk / persistence)?
+    print(f"\nCredit-spread 12m-ahead backtest over {args.months} monthly origins …")
+    cspr = backtest_credit_spread(args.months)
+    print(cspr.round(4).to_string(index=False))
+
+    print(f"\nDefault-cycle 4q-ahead backtest over {args.quarters} quarterly origins …")
+    dcyc = backtest_default_cycle(args.quarters)
+    print(dcyc.round(4).to_string(index=False))
+
+    print(f"\nFunding-stress 12m-ahead backtest over {args.months} monthly origins …")
+    fund = backtest_funding_stress(args.months)
+    print(fund.round(4).to_string(index=False))
+
     # Weights must compare like-for-like: replace member rows with common-origin
     # metrics (a model that failed the wild quarters must not be scored only on
     # the calm ones). Benchmarks keep their full-sample rows for reference.
@@ -70,7 +86,9 @@ def main(argv: list[str] | None = None) -> int:
     keep_raw = raw[~raw.apply(
         lambda r: (r["concept"], r["model_id"]) in
         set(zip(common["concept"], common["model_id"], strict=True)), axis=1)]
-    metrics = pd.concat([keep_raw, common], ignore_index=True)
+    # Credit-model metrics are single-member concepts (no ensemble weighting);
+    # keep their full-sample rows alongside for reference / future use.
+    metrics = pd.concat([keep_raw, common, cspr, dcyc, fund], ignore_index=True)
     print("\nCommon-origin member metrics (used for ensemble weights):")
     print(common.round(4).to_string(index=False))
     out = Path(args.out)
