@@ -32,12 +32,15 @@ by ~3 quarters**.
 
 1. **Logit hazard** `logit(d_t) = c + ρ·logit(d_{t-1}) + β'·x_{t-k}` keeps the
    forecast a valid rate in (0,1); `ρ` is the slow cycle's persistence.
-2. **Drivers lead by k = 3 quarters** (`lag_q=3`). On real charge-off data this
-   is the shortest lead at which all signs are economically correct: HY β > 0,
-   unemployment β > 0, slope β < 0. Shorter leads invert the HY sign.
+2. **Drivers lead by k = 3 quarters** (`lag_q=3`) — the economic prior that
+   credit conditions lead realized losses by ~1 year. On the full 1986+ sample
+   the loss rate is near-unit-root (ρ≈0.98), so its own lag dominates: the credit
+   spread keeps the right sign (β>0) and slope is negative, while unemployment's
+   marginal effect washes out to ≈0 once persistence is controlled.
 3. **Target = business-loan charge-off rate** (`CORBLACBS`), a free public
-   loss-cycle proxy. Swap `loss_series` for a proprietary Moody's/S&P HY default
-   rate — the dynamics are identical.
+   loss-cycle proxy; the credit driver is **Moody's Baa−10y** (`BAA10Y`, history
+   to 1986) so the model fits on four decades. Swap `loss_series` for a
+   proprietary Moody's/S&P HY default rate — the dynamics are identical.
 """),
         md(r"""
 ## 2. Inputs & current read
@@ -68,9 +71,11 @@ print(f"4q-ahead forecast = {fc.loc['default_rate_h4','point']:.2f}%  "
       f"(Δ {fc.loc['default_rate_4q_change','point']*100:+.0f}bp)")
 """),
         md(r"""
-**Reading.** A rising 4q forecast = the loss cycle is turning up. Signs should be
-HY > 0 (wider spreads → more future losses), unemployment > 0, slope < 0 (a steep
-curve today → fewer losses ahead).
+**Reading.** A rising 4q forecast = the loss cycle is turning up. The credit
+coefficient is positive (wider Baa spreads → more future losses) and slope is
+negative; unemployment is ≈0 once the persistent loss-rate lag is included
+(ρ≈0.98). At 4q the model roughly *ties* a persistence benchmark — it's a bounded
+cycle tracker, not a persistence-beater (see `backtest_default_cycle`).
 
 ## 3. History + forecast path
 """),
@@ -96,17 +101,17 @@ axes[1].legend(fontsize=8)
 plt.show()
 """),
         md(r"""
-## 4. Scenario — a recession shock
+## 4. Scenario — a credit-spread blowout
 
-Hold the drivers at a **severe-recession** vector (HY +200bp, curve −50bp,
-unemployment +1.5pp — roughly a GFC-scale shock) and project the hazard forward.
-This is the "what if credit conditions deteriorate and stay there" path versus a
-baseline that holds today's conditions.
+The credit spread is the dominant correctly-signed driver, so we shock *it*: hold
+the Baa−10y spread **+300bp** wide (a severe credit event) and project the hazard
+forward, versus a baseline that holds today's conditions. (Unemployment is left
+flat — its marginal coefficient is ≈0 here, so leaning on it would not be honest.)
 """),
         code(r"""
 H = 8
-base_x = f.drivers[-1].copy()                       # [hy, slope, unrate], last observed
-shock_x = base_x + np.array([2.0, -0.5, 1.5])       # +200bp HY, -50bp slope, +1.5pp UNRATE
+base_x = f.drivers[-1].copy()                       # [credit, slope, unrate], last observed
+shock_x = base_x + np.array([3.0, 0.0, 0.0])        # +300bp Baa-10y credit spread
 
 def project(x):
     drift = f.c + f.beta @ x
@@ -120,17 +125,18 @@ base, rec = project(base_x), project(shock_x)
 hh = list(range(0, H + 1))
 plt.figure(figsize=(7, 4))
 plt.plot(hh, base, color="tab:blue", marker="o", label="baseline (today's conditions held)")
-plt.plot(hh, rec, color="tab:red", marker="o", label="recession shock held")
-plt.title("Loss-rate path: baseline vs recession scenario")
+plt.plot(hh, rec, color="tab:red", marker="o", label="credit blowout (+300bp) held")
+plt.title("Loss-rate path: baseline vs credit-spread blowout")
 plt.xlabel("quarters ahead"); plt.ylabel("% loss rate"); plt.legend(fontsize=8)
 plt.show()
-print(f"8q loss rate — baseline {base[-1]:.2f}%  vs  recession {rec[-1]:.2f}%  "
+print(f"8q loss rate — baseline {base[-1]:.2f}%  vs  credit blowout {rec[-1]:.2f}%  "
       f"(+{rec[-1]-base[-1]:.2f}pp)")
 """),
         md(r"""
-**Sanity check.** The recession path should sit **above** baseline and rise — a
-stressed credit/macro state raises the hazard. The gap is the model's read on how
-much extra loss a downturn drives over the next two years.
+**Sanity check.** The blowout path should sit **above** baseline and rise — a
+wider credit spread raises the hazard. The rise is gradual: the near-unit-root
+persistence means losses are sticky, so even a large spread shock feeds through
+slowly over two years.
 
 ## 5. Reproduction
 """),

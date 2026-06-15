@@ -35,7 +35,7 @@ def test_reproduce_recovers_persistence_and_signs():
 
 def test_driver_signs_match_stress_intuition():
     signs = _fit().driver_signs()
-    assert signs["hy"] > 0, signs       # wider HY spreads -> higher losses
+    assert signs["credit"] > 0, signs   # wider credit spreads -> higher losses
     assert signs["unrate"] > 0, signs   # higher unemployment -> higher losses
 
 

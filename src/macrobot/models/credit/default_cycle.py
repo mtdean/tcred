@@ -14,7 +14,7 @@ persistent logit-hazard for the loss rate,
 
     z_t = logit(d_t) = c + ρ·z_{t-1} + β'·x_{t-k} + u_t,   d_t = expit(z_t),
 
-where d_t is the loss rate as a fraction, x are *lagged* drivers (HY OAS, term
+where d_t is the loss rate as a fraction, x are *lagged* drivers (Baa−10y credit spread, term
 slope, unemployment — spreads/stress lead realized losses), ρ is the cycle's
 persistence, and the logit link keeps the forecast in (0, 1). The path holds the
 covariates at their last value and decays toward the conditional steady state;
@@ -67,16 +67,16 @@ def _synthetic_loss_panel(rng, *, n: int, lag: int, rho: float,
             a[t] = mean * (1 - ar_rho) + ar_rho * a[t - 1] + rng.normal(0, sd)
         return a
 
-    hy = np.abs(ar(5.0, 0.5, 0.90))
+    credit = np.abs(ar(2.0, 0.3, 0.90))
     slope = ar(1.0, 0.3, 0.85)
     unrate = np.abs(ar(6.0, 0.4, 0.92))
-    x = np.column_stack([hy, slope, unrate])
+    x = np.column_stack([credit, slope, unrate])
     z = np.empty(n)
     z[0] = -3.5
     for t in range(1, n):
         z[t] = -2.6 + rho * z[t - 1] + beta @ x[max(0, t - lag)] + rng.normal(0, 0.10)
     rate = _expit(z) * 100.0
-    return pd.DataFrame({"loss": rate, "hy": hy, "slope": slope, "unrate": unrate})
+    return pd.DataFrame({"loss": rate, "credit": credit, "slope": slope, "unrate": unrate})
 
 
 @dataclass(frozen=True)
@@ -85,12 +85,14 @@ class DefaultCycleConfig(ModelConfig):
 
     horizon_q: int = 8                 # quarters ahead to forecast
     lag_q: int = 3                     # drivers lead the loss rate by this many quarters
-    # ^ credit conditions lead realized losses by ~3 quarters; on real charge-off
-    #   data this is the shortest lead at which all driver signs are economically
-    #   correct (HY>0, unemployment>0, slope<0) — shorter leads invert the HY sign.
+    # ^ economic prior: credit conditions lead realized losses by ~1 year. On the
+    #   full 1986+ sample the loss rate is near-unit-root (ρ≈0.98), so its own lag
+    #   dominates and the macro drivers add modest marginal signal — the model is a
+    #   bounded cycle *tracker*, and at 4q it roughly ties a persistence benchmark
+    #   (see backtest_default_cycle). The lead still shapes the turn, not the level.
     # FRED inputs. Loss-rate target + lagged drivers.
     loss_series: str = "CORBLACBS"     # charge-off rate on business loans (%, quarterly)
-    hy_series: str = "BAMLH0A0HYM2"    # HY OAS (credit stress)
+    spread_series: str = "BAA10Y"      # Moody's Baa−10y credit spread (long history; stress)
     slope_series: str = "T10Y2Y"       # term slope
     unrate_series: str = "UNRATE"      # unemployment rate
     sample_start: date = date(1985, 1, 1)
@@ -99,14 +101,14 @@ class DefaultCycleConfig(ModelConfig):
     ridge: float = 1e-8
 
 
-_DRIVERS = ("hy", "slope", "unrate")
+_DRIVERS = ("credit", "slope", "unrate")
 
 
 @dataclass
 class _CycleFit:
     c: float
     rho: float                  # persistence of the logit hazard
-    beta: np.ndarray            # driver coefficients [hy, slope, unrate]
+    beta: np.ndarray            # driver coefficients [credit, slope, unrate]
     sigma: float                # residual std in logit space
     last_z: float               # most recent logit loss rate
     last_rate: float            # most recent loss rate (%)
@@ -132,7 +134,7 @@ class DefaultCycleModel(MacroModel):
     # --- data -----------------------------------------------------------------------
     def required_series(self) -> list[str]:
         c = self.config
-        return [c.loss_series, c.hy_series, c.slope_series, c.unrate_series]
+        return [c.loss_series, c.spread_series, c.slope_series, c.unrate_series]
 
     @classmethod
     def from_fred(cls, config: DefaultCycleConfig | None = None, **fetch_kw) -> DefaultCycleModel:
@@ -143,11 +145,11 @@ class DefaultCycleModel(MacroModel):
         model = cls(cfg)
         fred = FredSource()
         loss = fred.get_series(cfg.loss_series, **fetch).values.resample("QE").last()
-        hy = fred.get_series(cfg.hy_series, **fetch).values.resample("QE").mean()
+        credit = fred.get_series(cfg.spread_series, **fetch).values.resample("QE").mean()
         slope = fred.get_series(cfg.slope_series, **fetch).values.resample("QE").mean()
         unrate = fred.get_series(cfg.unrate_series, **fetch).values.resample("QE").mean()
         panel = pd.DataFrame({
-            "loss": loss, "hy": hy, "slope": slope, "unrate": unrate,
+            "loss": loss, "credit": credit, "slope": slope, "unrate": unrate,
         }).dropna()
         return model.fit(Panel(frame=panel, source="fred"))
 
