@@ -51,7 +51,11 @@ docs/
     │   ├── 03_sahm.ipynb    Sahm rule
     │   ├── 04_yield_curve_probit.ipynb     Estrella-Mishkin
     │   ├── 05_distance_to_default.ipynb    Bharath-Shumway
-    │   └── 06_recession_ensemble.ipynb
+    │   ├── 06_recession_ensemble.ipynb
+    │   ├── 07_credit_spread.ipynb   Collin-Dufresne-Goldstein-Martin (IG/HY OAS fair value + gap)
+    │   ├── 08_default_cycle.ipynb   Duffie-Saita-Wang (loss-cycle logit hazard)
+    │   ├── 09_volatility.ipynb      Bollerslev GARCH(1,1) (rates MOVE-proxy + spread vol)
+    │   └── 10_funding_stress.ipynb  Brunnermeier-Pedersen (money-market stress regime)
     ├── dsge/
     │   ├── 01_smets_wouters.ipynb
     │   └── 02_nk_small.ipynb

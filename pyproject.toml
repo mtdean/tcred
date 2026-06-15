@@ -28,6 +28,12 @@ dev = [
     "ruff>=0.4",
     "mypy>=1.8",
 ]
+notebooks = [                # to (re)build docs/notebooks via scripts/_build_notebook_*.py
+    "nbformat>=5.9",
+    "nbclient>=0.9",
+    "ipykernel>=6.29",
+    "matplotlib>=3.8",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/macrobot"]
