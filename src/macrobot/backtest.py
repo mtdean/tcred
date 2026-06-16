@@ -369,12 +369,21 @@ def backtest_y10(
 
     from macrobot.models.term_structure.market_forwards import MarketForwardsModel
 
+    _fwd = model_forecaster(MarketForwardsModel)
+
+    def fwd_rw_blend(t: date) -> float:
+        # The priced forward over-predicts (term-premium bias); shrinking it
+        # halfway to no-change tempers that bias — a robust fix for an
+        # over-confident forecast. (end=t is cached, so this reuses the fit.)
+        return 0.5 * _fwd(t) + 0.5 * random_walk(t)
+
     forecasters: list[tuple[str, Callable[[date], float]]] = [
         ("acm_term_structure", model_forecaster(ACMModel)),
         ("diebold_li_dns", model_forecaster(DynamicNelsonSiegelModel)),
         ("ang_piazzesi_macro_finance", model_forecaster(AngPiazzesiMacroFinanceModel)),
         # The priced-in path — the benchmark a model must beat to add value.
-        ("market_forwards", model_forecaster(MarketForwardsModel)),
+        ("market_forwards", _fwd),
+        ("forward_rw_blend", fwd_rw_blend),
         ("random_walk", random_walk),
     ]
     rows = []
