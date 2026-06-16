@@ -4,7 +4,21 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 40). **Breakeven spread widening (carry cushion).**
+_Last updated: 2026-06-15 (iteration 41). **Forward-curve accuracy: priced
+forward over-predicts; shrinking it toward no-change corrects the bias (but RW
+still wins at 12m).**
+
+- `backtest_y10` gains `forward_rw_blend` (½·market forward + ½·no-change). Over
+  24 monthly origins (12m-ahead 10y, full Treasury history → powered): **RW 0.34
+  < blend 0.36 ≈ DNS 0.37 < raw forwards 0.39 < AP 0.64 < ACM 0.72** (RMSE %).
+  Shrinking the priced forward halfway to no-change cuts its error ~8% —
+  confirming the term-premium over-prediction bias — but the **random walk is
+  unbeaten at 12m**. Actionable read for the desk: fade the priced forward; the
+  market-vs-model wedge in the forward-curve view is a real bias, not signal.
+  Blend left out of the live ensemble (not independent; RW-hard). Commit 69328b6.
+- Suite **251 pass**.
+
+Iteration 40. **Breakeven spread widening (carry cushion).**
 
 - `credit_total_return` now emits `breakeven_spread_bp` per index = total_return /
   duration × 100 — how far OAS can widen over the horizon before the 12m total
