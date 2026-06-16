@@ -224,6 +224,7 @@ def tcred_views_payload(
         credit_total_return,
         credit_view,
         forecast_ensemble,
+        forecast_skill,
         forward_curve,
         regime_view,
         scenario_grid,
@@ -352,6 +353,16 @@ def tcred_views_payload(
         }
         for si in scenario_grid(store)
     ]
+
+    # Forecast-skill scorecard: which forecasts have beaten their naive benchmark
+    # in backtests (trust calibration). Built from the backtest metrics frame.
+    if metrics is not None and not metrics.empty:
+        payload["forecast_skill"] = [
+            {**row, "best_rmse": _clean(row["best_rmse"]),
+             "benchmark_rmse": _clean(row["benchmark_rmse"]),
+             "skill_ratio": _clean(row["skill_ratio"])}
+            for row in forecast_skill(metrics)
+        ]
 
     # Methodology + sources so the dashboard can justify each credit read and
     # link out to the paper and the runnable notebook.

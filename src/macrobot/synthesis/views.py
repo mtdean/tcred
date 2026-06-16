@@ -954,6 +954,59 @@ def scenario_grid(
             for s in (scenarios or SCENARIO_LIBRARY)]
 
 
+# --- forecast skill scorecard (which forecasts to trust) ------------------------------
+
+_BENCHMARK_IDS = frozenset({
+    "random_walk", "persistence_benchmark", "mean_benchmark", "realized_vol_benchmark",
+})
+
+_SKILL_LABELS: dict[str, str] = {
+    "ust_10y": "10y yield (12m)",
+    "gdp_growth": "GDP nowcast",
+    "inflation": "Inflation nowcast",
+    "unemployment": "Unemployment",
+    "rates_vol": "Rates volatility",
+    "default_rate": "Default / loss rate",
+    "funding_spread": "Funding spread",
+    "hy_oas": "HY OAS (12m)",
+    "ig_oas": "IG OAS (12m)",
+}
+
+
+def forecast_skill(metrics: pd.DataFrame) -> list[dict]:
+    """Summarize the backtest metrics into a per-concept trust scorecard: the best
+    model vs its naive benchmark, with a beats/ties/loses verdict. Tells the desk
+    which forecasts have demonstrated skill and which to treat as no-better-than-naive."""
+    if metrics is None or metrics.empty:
+        return []
+    out: list[dict] = []
+    for concept, g in metrics.groupby("concept"):
+        bench = g[g["model_id"].isin(_BENCHMARK_IDS)]
+        models = g[~g["model_id"].isin(_BENCHMARK_IDS)]
+        if bench.empty or models.empty:
+            continue
+        bench_row = bench.loc[bench["rmse"].idxmin()]
+        best = models.loc[models["rmse"].idxmin()]
+        b_rmse, m_rmse = float(bench_row["rmse"]), float(best["rmse"])
+        if not (np.isfinite(b_rmse) and np.isfinite(m_rmse)) or b_rmse <= 0:
+            continue
+        ratio = m_rmse / b_rmse
+        verdict = "beats" if ratio < 0.97 else "loses" if ratio > 1.03 else "ties"
+        out.append({
+            "concept": str(concept),
+            "label": _SKILL_LABELS.get(str(concept), str(concept)),
+            "best_model": str(best["model_id"]),
+            "best_rmse": m_rmse,
+            "benchmark": str(bench_row["model_id"]),
+            "benchmark_rmse": b_rmse,
+            "skill_ratio": ratio,
+            "verdict": verdict,
+            "n": int(best["n"]) if np.isfinite(best["n"]) else 0,
+        })
+    out.sort(key=lambda r: r["skill_ratio"])
+    return out
+
+
 __all__ = [
     "BASELINE_KEY",
     "CREDIT_STRESS_PRESETS",
@@ -972,6 +1025,7 @@ __all__ = [
     "credit_view",
     "credit_view_scenario",
     "cross_model_coherence",
+    "forecast_skill",
     "regime_view",
     "scenario_grid",
     "scenario_impact",
