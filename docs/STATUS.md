@@ -4,7 +4,22 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 38). **Loop redirected to RATES/forward
+_Last updated: 2026-06-15 (iteration 39). **Scenario library — arbitrary stresses
+→ credit stance + total-return P&L (user ask: "the true power is scenario handling").**
+
+- `synthesis`: `MacroScenario` (rate_bp / spread_bp / loss_pp / vol_mult /
+  funding_z) + named `SCENARIO_LIBRARY` (baseline, rate shock, inflation spike,
+  loss-rate jump, risk-off blowout, soft landing) + `scenario_grid` → each stress
+  flows to BOTH the credit stance and `credit_total_return` (which gained
+  rate/spread/loss shock params). Replaced the stance-only adverse/severe block
+  with this richer top-level `scenarios` in the bundle.
+- TCRED: a **Scenario Analysis panel** — table of scenario → stance + HY/IG 12m
+  total return, color-coded. Live: risk_off HY −7.0% / IG −18.3%, inflation_spike
+  IG −17.8%, soft_landing +8.5%, rate_shock IG −7.3%.
+- Suite **250 pass**; both repos build + pushed. Commits 04d9bfd (macro) /
+  d8b6876 (tcred).
+
+Iteration 38. **Loop redirected to RATES/forward
 curve → credit total return (user pick). First deliverable: credit_total_return.**
 
 - `synthesis.credit_total_return(store)`: ties the forward-curve rate forecast
