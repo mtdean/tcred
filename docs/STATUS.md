@@ -4,7 +4,20 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 37). **Credit-stance & carry-to-risk history.**
+_Last updated: 2026-06-15 (iteration 38). **Loop redirected to RATES/forward
+curve → credit total return (user pick). First deliverable: credit_total_return.**
+
+- `synthesis.credit_total_return(store)`: ties the forward-curve rate forecast
+  (ust_10y ensemble Δ), the credit_spread OAS forecast (Δ), and the default_cycle
+  loss into a **12m expected total return** per index — carry (all-in yield) −
+  duration·Δrate − duration·ΔOAS − expected loss. Durations swappable config;
+  loss = charge-off proxy × multiplier. In the TCRED `credit_total_return` block
+  + a **Credit Total Return panel** on the dashboard (breakdown + Δrate/ΔOAS).
+  Live: **HY +5.55%**, **IG +3.21%** (IG more rate-sensitive, dur 7 vs 4). 4 tests.
+- Suite **247 pass**; both repos build + pushed. Commits 77a4b86 (macro) /
+  977aaef (tcred).
+
+Iteration 37. **Credit-stance & carry-to-risk history.**
 
 - `tcred_metric_rows` now emits `MACRO_CREDIT_STANCE_SCORE` (+ = risk-off) and
   `MACRO_CREDIT_CARRY_{HY,IG}` flat metrics, so the headline integrated credit
