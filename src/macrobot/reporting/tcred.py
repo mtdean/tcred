@@ -243,6 +243,7 @@ def tcred_views_payload(
             "volatility": cv.volatility,
             "funding": cv.funding,
         },
+        "carry_to_risk": {k: _clean(v) for k, v in cv.carry_to_risk.items()},
         "evidence": {k: _clean(v) for k, v in cv.evidence.items()},
         "scenarios": [
             {

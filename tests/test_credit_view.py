@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
 from macrobot.forecasts.store import ForecastStore
 from macrobot.models.base import Forecast
@@ -125,6 +126,22 @@ def test_zero_shock_matches_baseline(tmp_path):
     noop = credit_view_scenario(s, CreditShock("noop"))
     assert noop.stance == base.stance
     assert noop.score == base.score
+
+
+def test_carry_to_risk_is_oas_over_spread_vol(tmp_path):
+    """carry = OAS(bp) / spread-vol(bp). The _store helper sets HY OAS 3.0% and
+    needs an hy_vol_bp in evidence — add it via a volatility row."""
+    s = _store(tmp_path, hy_gap=-0.5, loss_chg=0.2, vol_ratio=1.3, funding_z=2.5)
+    s.append(_fc("volatility", [("hy_vol_h0", 0, 60.0), ("ig_vol_h0", 0, 12.0)]))
+    cv = credit_view(s)
+    # HY OAS 3.0% = 300bp; vol 60bp → carry 5.0
+    assert cv.carry_to_risk["hy"] == pytest.approx(300.0 / 60.0)
+
+
+def test_carry_absent_without_vol(tmp_path):
+    s = _store(tmp_path, hy_gap=-0.5, loss_chg=0.2, vol_ratio=1.3, funding_z=2.5)
+    cv = credit_view(s)
+    assert "hy" not in cv.carry_to_risk  # no hy_vol_bp in evidence
 
 
 def test_scenario_does_not_mutate_store_view(tmp_path):

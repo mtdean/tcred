@@ -608,6 +608,7 @@ class CreditView:
     volatility: str      # "low" | "normal" | "elevated" | "unknown"
     funding: str         # "calm" | "normal" | "elevated" | "stressed" | "unknown"
     rationale: str       # one-line human-readable summary
+    carry_to_risk: dict[str, float] = field(default_factory=dict)  # OAS / spread-vol per index
     evidence: dict[str, float] = field(default_factory=dict)
 
 
@@ -709,10 +710,20 @@ def _credit_view_from_evidence(ev: dict[str, float]) -> CreditView:
              f"vol {volatility}", f"funding {funding}"]
     rationale = f"{stance.replace('_', '-')} ({', '.join(parts)})"
 
+    # Carry-to-risk: gross OAS (bp) per unit of annualized spread vol (bp). A
+    # credit "Sharpe" — how much spread cushion you're paid per unit of how
+    # volatile spreads are. Higher = better compensated for the vol.
+    carry: dict[str, float] = {}
+    for tag in ("hy", "ig"):
+        oas_pct, vol_bp = ev.get(f"{tag}_oas_pct"), ev.get(f"{tag}_vol_bp")
+        if (oas_pct is not None and vol_bp and np.isfinite(oas_pct)
+                and np.isfinite(vol_bp) and vol_bp > 0):
+            carry[tag] = float(oas_pct * 100.0 / vol_bp)
+
     return CreditView(
         stance=stance, score=score, n_signals=len(votes),
         valuation=valuation, loss_cycle=loss_cycle, volatility=volatility,
-        funding=funding, rationale=rationale, evidence=carried,
+        funding=funding, rationale=rationale, carry_to_risk=carry, evidence=carried,
     )
 
 
