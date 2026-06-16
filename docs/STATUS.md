@@ -4,7 +4,20 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 41). **Forward-curve accuracy: priced
+_Last updated: 2026-06-15 (iteration 42). **Forecast-skill scorecard — which
+forecasts to trust, surfaced on the dashboard.**
+
+- `synthesis.forecast_skill(metrics)` → per-concept best model vs its naive
+  benchmark with a beats/ties/loses verdict; in the TCRED `forecast_skill` bundle
+  block (built from the metrics frame `run_synthesis` already passes) + a
+  **Forecast Skill panel** under the dashboard regime tiles. Honest live read:
+  **BEATS** — unemployment (Sahm), inflation & GDP (MF-DFM), rates vol (GARCH);
+  **NAIVE/LOSES** — 10y (RW-hard), default (≈persistence), funding (RW).
+- Refreshed `backtest_metrics.csv` with the credit/rates-vol/forward runs
+  (gitignored; regenerate via the backtests). 4 tests; **255 pass**. Both repos
+  build + pushed. Commits 57d95a6 (macro) / e58b062 (tcred).
+
+Iteration 41. **Forward-curve accuracy: priced
 forward over-predicts; shrinking it toward no-change corrects the bias (but RW
 still wins at 12m).**
 
