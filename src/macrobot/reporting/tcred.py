@@ -159,6 +159,7 @@ def tcred_metric_rows(
     """
     from macrobot.synthesis import (
         ENSEMBLE_ID,
+        credit_view,
         forecast_ensemble,
         forward_curve,
         regime_view,
@@ -193,6 +194,19 @@ def tcred_metric_rows(
     for key, val in rv.evidence.items():
         if val is not None and np.isfinite(val):
             rows.append(_metric(f"MACRO_REGIME_{key.upper()}", key.replace("_", " "),
+                                "macro_regime", val, asof_s))
+
+    # Integrated credit-stance score + carry-to-risk, so the headline credit call
+    # accumulates one point per run day (a "how has my stance evolved" history).
+    cv = credit_view(store)
+    if cv.n_signals > 0 and np.isfinite(cv.score):
+        rows.append(_metric("MACRO_CREDIT_STANCE_SCORE",
+                            "Credit stance score (+ = risk-off)", "macro_regime",
+                            cv.score, asof_s))
+    for tag, val in cv.carry_to_risk.items():
+        if np.isfinite(val):
+            rows.append(_metric(f"MACRO_CREDIT_CARRY_{tag.upper()}",
+                                f"{tag.upper()} carry-to-risk (OAS / spread-vol)",
                                 "macro_regime", val, asof_s))
     return rows
 

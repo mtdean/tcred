@@ -144,6 +144,15 @@ def test_carry_absent_without_vol(tmp_path):
     assert "hy" not in cv.carry_to_risk  # no hy_vol_bp in evidence
 
 
+def test_stance_score_in_flat_metrics(tmp_path):
+    """The integrated stance score accumulates as a flat metric row (history)."""
+    from macrobot.reporting.tcred import tcred_metric_rows
+
+    s = _store(tmp_path, hy_gap=-0.5, loss_chg=0.2, vol_ratio=1.3, funding_z=2.5)
+    sids = {r["series_id"] for r in tcred_metric_rows(s)}
+    assert "MACRO_CREDIT_STANCE_SCORE" in sids
+
+
 def test_scenario_does_not_mutate_store_view(tmp_path):
     """Running a scenario must not change the baseline view (facts untouched)."""
     s = _store(tmp_path, hy_gap=0.0, loss_chg=0.0, vol_ratio=1.0, funding_z=-0.5)
