@@ -4,7 +4,24 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 35). **Carry-to-risk metric (credit Sharpe).**
+_Last updated: 2026-06-15 (iteration 36). **Explainability — every credit read
+links to its methodology + source; chart order tidied. Both repos pushed.**
+
+- `tcred.py` `CREDIT_METHODOLOGY` → a `methodology` block in the views bundle:
+  per signal (credit stance, regime, valuation, loss cycle, volatility, funding)
+  a plain explanation, the paper citation+link, and the GitHub-rendered notebook
+  URL.
+- TCRED: a tiny muted `DocLink` (ⓘ) on each credit/regime tile (hover = how it's
+  computed + paper; click = the notebook), and a **"Why this stance?"** expander
+  on the Credit Stance banner spelling out each component's live evidence with
+  its doc link. Aesthetic preserved.
+- Chart order: fan charts grouped rates-then-macro; a "Rates & Macro" section
+  header delineates them from the credit section.
+- Pushed: macrobot + tcred to GitHub (so the notebook doc-links resolve).
+- Suite **242 pass**; both repos build. Commits dafb9d6 (macro methodology) /
+  c26e4ce (tcred explainability).
+
+Iteration 35. **Carry-to-risk metric (credit Sharpe).**
 
 - `credit_view.carry_to_risk`: gross OAS (bp) / annualized spread vol (bp) per
   index — how much spread cushion per unit of spread volatility, combining
