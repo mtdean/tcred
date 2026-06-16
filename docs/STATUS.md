@@ -4,7 +4,15 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 39). **Scenario library — arbitrary stresses
+_Last updated: 2026-06-15 (iteration 40). **Breakeven spread widening (carry cushion).**
+
+- `credit_total_return` now emits `breakeven_spread_bp` per index = total_return /
+  duration × 100 — how far OAS can widen over the horizon before the 12m total
+  return turns negative. Shown on the dashboard Total Return panel. Live: HY
+  +139bp, IG +46bp. 1 test. Commits 70b61f4 (macro) / 830702b (tcred).
+- Suite **251 pass**; both repos build + pushed.
+
+Iteration 39. **Scenario library — arbitrary stresses
 → credit stance + total-return P&L (user ask: "the true power is scenario handling").**
 
 - `synthesis`: `MacroScenario` (rate_bp / spread_bp / loss_pp / vol_mult /
