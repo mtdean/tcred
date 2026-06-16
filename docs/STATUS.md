@@ -4,7 +4,18 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 36). **Explainability — every credit read
+_Last updated: 2026-06-15 (iteration 37). **Credit-stance & carry-to-risk history.**
+
+- `tcred_metric_rows` now emits `MACRO_CREDIT_STANCE_SCORE` (+ = risk-off) and
+  `MACRO_CREDIT_CARRY_{HY,IG}` flat metrics, so the headline integrated credit
+  call + the carry compensation accumulate one point per run day.
+- TCRED: two new credit view-history panels (stance score; HY/IG carry-to-risk),
+  matching the existing 10y/recession history panels. Verified live via the
+  `/fred/history` endpoint after refresh.
+- Suite **243 pass**; both repos build + pushed. Commits 0530811 (macro) /
+  055cf6a (tcred).
+
+Iteration 36. **Explainability — every credit read
 links to its methodology + source; chart order tidied. Both repos pushed.**
 
 - `tcred.py` `CREDIT_METHODOLOGY` → a `methodology` block in the views bundle:
