@@ -222,6 +222,7 @@ def tcred_views_payload(
     from macrobot.synthesis import (
         CREDIT_STRESS_PRESETS,
         ENSEMBLE_ID,
+        credit_total_return,
         credit_view,
         credit_view_scenario,
         forecast_ensemble,
@@ -339,6 +340,15 @@ def tcred_views_payload(
             }
             for shock in CREDIT_STRESS_PRESETS
         ],
+    }
+
+    # Forward 12m total return per index (carry + rate P&L + spread P&L − loss):
+    # the rates forecast framed for what a credit PM actually earns.
+    tr = credit_total_return(store)
+    payload["credit_total_return"] = {
+        "horizon_m": tr.horizon_m,
+        "indices": {tag: {k: _clean(v) for k, v in d.items()}
+                    for tag, d in tr.indices.items()},
     }
 
     # Methodology + sources so the dashboard can justify each credit read and

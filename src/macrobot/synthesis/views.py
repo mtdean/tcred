@@ -784,15 +784,103 @@ def credit_view_scenario(
     return _credit_view_from_evidence(ev)
 
 
+# --- credit total return (rates + spread, framed for a credit PM) ---------------------
+
+@dataclass(frozen=True)
+class TotalReturnConfig:
+    """Effective durations (yrs) + a loss scaler for the 12m total-return estimate.
+
+    Durations are index-level approximations (swap for live index duration when
+    available); one duration serves both the rate and spread sensitivity. The
+    loss term is the charge-off-based loss rate (`default_cycle`) × `loss_multiplier`
+    — a conservative bank-loan proxy for HY bond losses."""
+
+    hy_duration: float = 4.0
+    ig_duration: float = 7.0
+    loss_multiplier: float = 1.0
+    horizon_m: int = 12
+
+
+@dataclass
+class CreditTotalReturn:
+    """Forward 12m total-return estimate per index with its breakdown.
+
+    total ≈ carry (all-in yield) − duration·Δrate − duration·Δspread − expected loss.
+    Ties the forward-curve rate forecast, the credit_spread forecast, and the
+    default_cycle loss into the number a credit PM actually earns. The "our view"
+    layer — reads stored facts, never mutates them."""
+
+    horizon_m: int
+    indices: dict[str, dict[str, float]] = field(default_factory=dict)
+
+
+def _ensemble_point(ens: pd.DataFrame, concept: str, horizon_m: int) -> float | None:
+    sub = ens[(ens["concept"] == concept) & (ens["kind"] == "ensemble")
+              & (ens["horizon_m"] == horizon_m)]
+    if sub.empty:
+        return None
+    val = float(sub["point"].iloc[0])
+    return val if np.isfinite(val) else None
+
+
+def credit_total_return(
+    store: ForecastStore, scenario: str | None = None,
+    *, config: TotalReturnConfig | None = None,
+) -> CreditTotalReturn:
+    """12m expected total return for IG & HY, decomposed into carry, rate P&L
+    (forward-curve Δrate × duration), spread P&L (credit_spread ΔOAS × duration),
+    and expected loss (default_cycle). Frames the rates forecast for credit."""
+    from macrobot.synthesis.ensemble import forecast_ensemble
+
+    cfg = config or TotalReturnConfig()
+    h = cfg.horizon_m
+    ev = regime_view(store, scenario, config=None).evidence
+    ens = forecast_ensemble(store, scenario)
+
+    rate_now = _ensemble_point(ens, "ust_10y", 0)
+    rate_fwd = _ensemble_point(ens, "ust_10y", h)
+    loss_rate = ev.get("default_rate_pct")
+    expected_loss = (float(loss_rate) * cfg.loss_multiplier
+                     if loss_rate is not None and np.isfinite(loss_rate) else 0.0)
+
+    out: dict[str, dict[str, float]] = {}
+    for tag, dur in (("hy", cfg.hy_duration), ("ig", cfg.ig_duration)):
+        oas_now = ev.get(f"{tag}_oas_pct")
+        oas_fwd = ev.get(f"{tag}_oas_12m_fcst_pct")
+        if (oas_now is None or rate_now is None
+                or not np.isfinite(oas_now) or not np.isfinite(rate_now)):
+            continue
+        carry = float(rate_now) + float(oas_now)        # ~1y all-in yield earned
+        d_rate = (float(rate_fwd) - float(rate_now)) if rate_fwd is not None else 0.0
+        d_spread = (float(oas_fwd) - float(oas_now)) if oas_fwd is not None else 0.0
+        rate_pnl = -dur * d_rate
+        spread_pnl = -dur * d_spread
+        total = carry + rate_pnl + spread_pnl - expected_loss
+        out[tag] = {
+            "total_return": total,
+            "carry": carry,
+            "rate_pnl": rate_pnl,
+            "spread_pnl": spread_pnl,
+            "expected_loss": expected_loss,
+            "duration": dur,
+            "d_rate_bp": d_rate * 100.0,
+            "d_spread_bp": d_spread * 100.0,
+        }
+    return CreditTotalReturn(horizon_m=h, indices=out)
+
+
 __all__ = [
     "BASELINE_KEY",
     "CREDIT_STRESS_PRESETS",
     "CoherenceCheck",
     "CreditShock",
+    "CreditTotalReturn",
     "CreditView",
     "HEADLINE_VARIABLES",
     "RegimeConfig",
     "RegimeView",
+    "TotalReturnConfig",
+    "credit_total_return",
     "credit_view",
     "credit_view_scenario",
     "cross_model_coherence",
