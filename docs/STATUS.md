@@ -4,7 +4,20 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 34). **Credit stress scenarios — the
+_Last updated: 2026-06-15 (iteration 35). **Carry-to-risk metric (credit Sharpe).**
+
+- `credit_view.carry_to_risk`: gross OAS (bp) / annualized spread vol (bp) per
+  index — how much spread cushion per unit of spread volatility, combining
+  credit_spread + volatility. Deliberately chosen over an expected-loss/risk-
+  premium decomposition, which would have **duplicated the existing EBP model**
+  (GZ excess bond premium = spread − expected default) and needs a proprietary
+  PD. Non-redundant with EBP and the cheap/rich-vs-macro gap. In the TCRED
+  `credit_view.carry_to_risk` block + a Carry/Risk dashboard tile. Live: HY 3.9,
+  IG 5.3 (IG better-compensated per unit vol). 2 tests.
+- Suite **242 pass**; ruff clean; both repos build. Commits 6ce84ef (macro) /
+  b55db1b (tcred).
+
+Iteration 34. **Credit stress scenarios — the
 integrated stance under a defined shock (Stress phase).**
 
 - `synthesis.credit_view_scenario(store, CreditShock)` + `adverse`/`severe`
