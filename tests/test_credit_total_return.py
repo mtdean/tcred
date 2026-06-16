@@ -6,7 +6,12 @@ import pytest
 
 from macrobot.forecasts.store import ForecastStore
 from macrobot.models.base import Forecast
-from macrobot.synthesis import TotalReturnConfig, credit_total_return
+from macrobot.synthesis import (
+    SCENARIO_LIBRARY,
+    TotalReturnConfig,
+    credit_total_return,
+    scenario_grid,
+)
 
 
 def _fc(model_id: str, rows: list[tuple[str, int, float]]) -> Forecast:
@@ -27,7 +32,9 @@ def _store(tmp_path, *, rate_now=4.0, rate_12m=4.5, hy_oas=3.0, hy_oas_12m=3.2,
         ("hy_oas_h0", 0, hy_oas), ("hy_oas_h12", 12, hy_oas_12m),
         ("hy_oas_fairvalue", 0, hy_oas), ("hy_oas_gap", 0, 0.0),
     ]))
-    s.append(_fc("default_cycle", [("default_rate_h0", 0, loss)]))
+    s.append(_fc("default_cycle", [
+        ("default_rate_h0", 0, loss), ("default_rate_4q_change", 4, 0.0),
+    ]))
     return s
 
 
@@ -62,3 +69,29 @@ def test_missing_spread_yields_no_index(tmp_path):
 def test_horizon_reported(tmp_path):
     tr = credit_total_return(_store(tmp_path))
     assert tr.horizon_m == 12
+
+
+def test_scenario_grid_covers_library(tmp_path):
+    grid = scenario_grid(_store(tmp_path))
+    assert len(grid) == len(SCENARIO_LIBRARY)
+    assert {g.name for g in grid} >= {"baseline", "rate_shock", "risk_off", "soft_landing"}
+
+
+def test_scenarios_move_total_return_sensibly(tmp_path):
+    grid = {g.name: g for g in scenario_grid(_store(tmp_path))}
+    base = grid["baseline"].total_return.indices["hy"]["total_return"]
+    risk_off = grid["risk_off"].total_return.indices["hy"]["total_return"]
+    rate_shock = grid["rate_shock"].total_return.indices["hy"]["total_return"]
+    soft = grid["soft_landing"].total_return.indices["hy"]["total_return"]
+    assert risk_off < base       # spread blowout + loss jump hurts total return
+    assert rate_shock < base     # +150bp rates is a drag (positive duration)
+    assert soft > base           # tighter spreads + lower rates helps
+
+
+def test_risk_off_scenario_stance_is_risk_off_when_signals_present(tmp_path):
+    # Add vol + funding so the stance has the full vote set under the shock.
+    s = _store(tmp_path)
+    s.append(_fc("volatility", [("rates_vol_h0", 0, 100.0), ("rates_vol_uncond", 0, 100.0)]))
+    s.append(_fc("funding_stress", [("funding_stress_z", 0, 0.0)]))
+    grid = {g.name: g for g in scenario_grid(s)}
+    assert grid["risk_off"].stance.stance == "risk_off"

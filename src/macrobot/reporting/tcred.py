@@ -220,14 +220,13 @@ def tcred_views_payload(
 ) -> dict:
     """Structured visualization payload (see module docstring, v0.3.0)."""
     from macrobot.synthesis import (
-        CREDIT_STRESS_PRESETS,
         ENSEMBLE_ID,
         credit_total_return,
         credit_view,
-        credit_view_scenario,
         forecast_ensemble,
         forward_curve,
         regime_view,
+        scenario_grid,
     )
 
     def _clean(x: float) -> float | None:
@@ -327,19 +326,6 @@ def tcred_views_payload(
         },
         "carry_to_risk": {k: _clean(v) for k, v in cv.carry_to_risk.items()},
         "evidence": {k: _clean(v) for k, v in cv.evidence.items()},
-        "scenarios": [
-            {
-                "name": shock.name,
-                "stance": (sv := credit_view_scenario(store, shock)).stance,
-                "score": _clean(sv.score),
-                "rationale": sv.rationale,
-                "components": {
-                    "valuation": sv.valuation, "loss_cycle": sv.loss_cycle,
-                    "volatility": sv.volatility, "funding": sv.funding,
-                },
-            }
-            for shock in CREDIT_STRESS_PRESETS
-        ],
     }
 
     # Forward 12m total return per index (carry + rate P&L + spread P&L − loss):
@@ -350,6 +336,22 @@ def tcred_views_payload(
         "indices": {tag: {k: _clean(v) for k, v in d.items()}
                     for tag, d in tr.indices.items()},
     }
+
+    # Scenario library — arbitrary stresses (rate/inflation spike, loss jump,
+    # risk-off, soft landing) flowed through to BOTH the credit stance and the
+    # total-return P&L. The desk's "what if" surface.
+    payload["scenarios"] = [
+        {
+            "name": si.name,
+            "label": si.label,
+            "stance": si.stance.stance,
+            "score": _clean(si.stance.score),
+            "rationale": si.stance.rationale,
+            "total_return": {tag: _clean(d.get("total_return"))
+                             for tag, d in si.total_return.indices.items()},
+        }
+        for si in scenario_grid(store)
+    ]
 
     # Methodology + sources so the dashboard can justify each credit read and
     # link out to the paper and the runnable notebook.

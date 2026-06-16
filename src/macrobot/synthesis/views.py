@@ -826,10 +826,15 @@ def _ensemble_point(ens: pd.DataFrame, concept: str, horizon_m: int) -> float | 
 def credit_total_return(
     store: ForecastStore, scenario: str | None = None,
     *, config: TotalReturnConfig | None = None,
+    rate_shock_pp: float = 0.0, spread_shock_pp: float = 0.0, loss_shock_pp: float = 0.0,
 ) -> CreditTotalReturn:
     """12m expected total return for IG & HY, decomposed into carry, rate P&L
     (forward-curve Δrate × duration), spread P&L (credit_spread ΔOAS × duration),
-    and expected loss (default_cycle). Frames the rates forecast for credit."""
+    and expected loss (default_cycle). Frames the rates forecast for credit.
+
+    The `*_shock_pp` args add a what-if on top of the model forecast: extra rate
+    move, extra OAS move, and an extra loss-rate jump (all in percentage points)
+    — used by `scenario_grid` to stress total return."""
     from macrobot.synthesis.ensemble import forecast_ensemble
 
     cfg = config or TotalReturnConfig()
@@ -840,8 +845,9 @@ def credit_total_return(
     rate_now = _ensemble_point(ens, "ust_10y", 0)
     rate_fwd = _ensemble_point(ens, "ust_10y", h)
     loss_rate = ev.get("default_rate_pct")
-    expected_loss = (float(loss_rate) * cfg.loss_multiplier
-                     if loss_rate is not None and np.isfinite(loss_rate) else 0.0)
+    base_loss = (float(loss_rate) * cfg.loss_multiplier
+                 if loss_rate is not None and np.isfinite(loss_rate) else 0.0)
+    expected_loss = base_loss + loss_shock_pp
 
     out: dict[str, dict[str, float]] = {}
     for tag, dur in (("hy", cfg.hy_duration), ("ig", cfg.ig_duration)):
@@ -851,8 +857,10 @@ def credit_total_return(
                 or not np.isfinite(oas_now) or not np.isfinite(rate_now)):
             continue
         carry = float(rate_now) + float(oas_now)        # ~1y all-in yield earned
-        d_rate = (float(rate_fwd) - float(rate_now)) if rate_fwd is not None else 0.0
-        d_spread = (float(oas_fwd) - float(oas_now)) if oas_fwd is not None else 0.0
+        fwd_d_rate = (float(rate_fwd) - float(rate_now)) if rate_fwd is not None else 0.0
+        fwd_d_spread = (float(oas_fwd) - float(oas_now)) if oas_fwd is not None else 0.0
+        d_rate = fwd_d_rate + rate_shock_pp
+        d_spread = fwd_d_spread + spread_shock_pp
         rate_pnl = -dur * d_rate
         spread_pnl = -dur * d_spread
         total = carry + rate_pnl + spread_pnl - expected_loss
@@ -869,21 +877,99 @@ def credit_total_return(
     return CreditTotalReturn(horizon_m=h, indices=out)
 
 
+# --- scenario library: arbitrary stresses through stance + total return ---------------
+
+@dataclass(frozen=True)
+class MacroScenario:
+    """A named stress, in desk units, applied to both the credit stance and the
+    total-return P&L. rate_bp/spread_bp = parallel 10y / OAS shifts; loss_pp = a
+    loss-rate jump; vol_mult scales rates vol; funding_z shifts the stress z."""
+
+    name: str
+    label: str
+    rate_bp: float = 0.0
+    spread_bp: float = 0.0
+    loss_pp: float = 0.0
+    vol_mult: float = 1.0
+    funding_z: float = 0.0
+
+
+# The shipped library. Baseline first; each other is a coherent, recognizable path.
+SCENARIO_LIBRARY: tuple[MacroScenario, ...] = (
+    MacroScenario("baseline", "Model baseline (no shock)"),
+    MacroScenario("rate_shock", "Rate shock: +150bp 10y", rate_bp=150.0),
+    MacroScenario("inflation_spike", "Inflation surprise: +200bp rates, +100bp OAS",
+                  rate_bp=200.0, spread_bp=100.0, vol_mult=1.4),
+    MacroScenario("loss_spike", "Loss-rate jump: +2pp losses, +150bp OAS",
+                  loss_pp=2.0, spread_bp=150.0, vol_mult=1.3),
+    MacroScenario("risk_off", "Risk-off blowout: +300bp OAS, vol ×1.8, funding +2",
+                  spread_bp=300.0, vol_mult=1.8, funding_z=2.0, loss_pp=0.5),
+    MacroScenario("soft_landing", "Soft landing: −50bp OAS, −25bp rates, vol ×0.8",
+                  spread_bp=-50.0, rate_bp=-25.0, vol_mult=0.8, funding_z=-0.5),
+)
+
+
+@dataclass
+class ScenarioImpact:
+    """One scenario's effect: the integrated credit stance + the total-return P&L."""
+
+    name: str
+    label: str
+    stance: CreditView
+    total_return: CreditTotalReturn
+
+
+def scenario_impact(
+    store: ForecastStore, scenario: MacroScenario,
+    *, tr_config: TotalReturnConfig | None = None,
+) -> ScenarioImpact:
+    """Run one `MacroScenario` through the credit stance and the total-return calc.
+    A spread blowout reads *cheaper* in the stance (gap up) yet hits total-return
+    P&L — the same tension the desk weighs, now over a full scenario library."""
+    shock = CreditShock(
+        name=scenario.name, gap_shift_pp=scenario.spread_bp / 100.0,
+        loss_shift_pp=scenario.loss_pp, vol_mult=scenario.vol_mult,
+        funding_z_shift=scenario.funding_z,
+    )
+    stance = credit_view_scenario(store, shock)
+    tr = credit_total_return(
+        store, config=tr_config,
+        rate_shock_pp=scenario.rate_bp / 100.0,
+        spread_shock_pp=scenario.spread_bp / 100.0,
+        loss_shock_pp=scenario.loss_pp,
+    )
+    return ScenarioImpact(scenario.name, scenario.label, stance, tr)
+
+
+def scenario_grid(
+    store: ForecastStore, *, scenarios: tuple[MacroScenario, ...] | None = None,
+    tr_config: TotalReturnConfig | None = None,
+) -> list[ScenarioImpact]:
+    """Run the whole scenario library → per-scenario stance + total return."""
+    return [scenario_impact(store, s, tr_config=tr_config)
+            for s in (scenarios or SCENARIO_LIBRARY)]
+
+
 __all__ = [
     "BASELINE_KEY",
     "CREDIT_STRESS_PRESETS",
+    "SCENARIO_LIBRARY",
     "CoherenceCheck",
     "CreditShock",
     "CreditTotalReturn",
     "CreditView",
     "HEADLINE_VARIABLES",
+    "MacroScenario",
     "RegimeConfig",
     "RegimeView",
+    "ScenarioImpact",
     "TotalReturnConfig",
     "credit_total_return",
     "credit_view",
     "credit_view_scenario",
     "cross_model_coherence",
     "regime_view",
+    "scenario_grid",
+    "scenario_impact",
     "scenario_panel",
 ]
