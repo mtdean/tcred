@@ -4,7 +4,21 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 33). **Consolidation / code-review pass —
+_Last updated: 2026-06-15 (iteration 34). **Credit stress scenarios — the
+integrated stance under a defined shock (Stress phase).**
+
+- `synthesis.credit_view_scenario(store, CreditShock)` + `adverse`/`severe`
+  presets: apply a coherent credit shock to the baseline evidence and re-run the
+  vote logic (never mutating facts). Refactored the vote logic into a shared
+  `_credit_view_from_evidence`. Captures the desk tension: a spread *blowout*
+  reads **cheap** (risk-on) even as losses/vol/funding turn risk-off; the net is
+  what's traded. Live: baseline **NEUTRAL** → adverse/severe **RISK-OFF** (score
+  +2). In the TCRED `credit_view.scenarios` block + stress-stance chips under the
+  dashboard Credit Stance banner. 5 tests.
+- Suite **240 pass**; ruff clean; both repos build. Commits f741863 (macro) /
+  29fa6a0 (tcred).
+
+Iteration 33. **Consolidation / code-review pass —
 no correctness bugs; type-hygiene tightened.**
 
 - Fresh-eyes correctness review of the session's ~1,400-line credit diff
