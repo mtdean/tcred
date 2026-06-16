@@ -864,6 +864,9 @@ def credit_total_return(
         rate_pnl = -dur * d_rate
         spread_pnl = -dur * d_spread
         total = carry + rate_pnl + spread_pnl - expected_loss
+        # Breakeven widening: extra OAS (bp) that zeroes the total return — every
+        # +1bp of further widening costs `dur` bp of return, so cushion = total/dur.
+        breakeven_bp = (total / dur) * 100.0 if dur > 0 else float("nan")
         out[tag] = {
             "total_return": total,
             "carry": carry,
@@ -873,6 +876,7 @@ def credit_total_return(
             "duration": dur,
             "d_rate_bp": d_rate * 100.0,
             "d_spread_bp": d_spread * 100.0,
+            "breakeven_spread_bp": breakeven_bp,
         }
     return CreditTotalReturn(horizon_m=h, indices=out)
 

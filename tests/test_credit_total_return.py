@@ -51,6 +51,14 @@ def test_total_return_decomposition_adds_up(tmp_path):
     assert hy["total_return"] == pytest.approx(7.0 - 2.0 - 0.8 - 0.6)
 
 
+def test_breakeven_spread_is_total_over_duration(tmp_path):
+    cfg = TotalReturnConfig(hy_duration=4.0)
+    hy = credit_total_return(_store(tmp_path), config=cfg).indices["hy"]
+    # breakeven widening (bp) = total_return / duration * 100
+    assert hy["breakeven_spread_bp"] == pytest.approx(hy["total_return"] / 4.0 * 100.0)
+    assert hy["breakeven_spread_bp"] > 0  # positive carry cushion at baseline
+
+
 def test_lower_duration_cuts_rate_sensitivity(tmp_path):
     s = _store(tmp_path, rate_12m=5.0)  # +100bp rate move
     hi = credit_total_return(s, config=TotalReturnConfig(hy_duration=8.0)).indices["hy"]
