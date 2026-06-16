@@ -41,6 +41,73 @@ _EXPORT_COLUMNS = [
     "point", "lower", "upper", "vintage", "run_ts",
 ]
 
+# GitHub-rendered notebook base (repo is public; notebooks render in-browser).
+_NB_BASE = "https://github.com/mtdean/macrobot/blob/main/docs/notebooks/credit/"
+
+# Per-signal methodology + sources, so the dashboard can justify each credit read
+# and link to the paper + the runnable notebook. Keyed by the signal the desk sees.
+CREDIT_METHODOLOGY: dict[str, dict] = {
+    "credit_stance": {
+        "label": "Credit Stance",
+        "explanation": (
+            "Net of four risk votes (valuation, loss cycle, volatility, funding). "
+            "Risk-off if net ≥ +2, risk-on if ≤ −2, else neutral."
+        ),
+        "paper": None,
+        "notebook": _NB_BASE,
+    },
+    "credit_regime": {
+        "label": "Credit Regime",
+        "explanation": (
+            "Driven by the Excess Bond Premium — the corporate-spread component "
+            "beyond compensation for expected default. Low EBP = risk-on."
+        ),
+        "paper": {"cite": "Gilchrist & Zakrajšek (2012)",
+                  "link": "https://www.nber.org/papers/w17021"},
+        "notebook": _NB_BASE + "01_ebp.ipynb",
+    },
+    "valuation": {
+        "label": "Valuation (cheap / rich)",
+        "explanation": (
+            "OAS vs a macro fair value regressed on the 10y rate, 2s10s slope and "
+            "VIX. Gap > 0 ⇒ spreads wide of fundamentals ⇒ cheap; < 0 ⇒ rich."
+        ),
+        "paper": {"cite": "Collin-Dufresne, Goldstein & Martin (2001)",
+                  "link": "https://doi.org/10.1111/0022-1082.00402"},
+        "notebook": _NB_BASE + "07_credit_spread.ipynb",
+    },
+    "loss_cycle": {
+        "label": "Loss Cycle",
+        "explanation": (
+            "Logit-hazard forecast of the loss/charge-off rate from lagged credit "
+            "and macro drivers; direction is the 4-quarter change."
+        ),
+        "paper": {"cite": "Duffie, Saita & Wang (2007)",
+                  "link": "https://doi.org/10.1016/j.jfineco.2005.10.011"},
+        "notebook": _NB_BASE + "08_default_cycle.ipynb",
+    },
+    "volatility": {
+        "label": "Volatility",
+        "explanation": (
+            "GARCH(1,1) conditional volatility of daily 10y-yield changes (a free "
+            "MOVE proxy); elevated/low compares current vol to its long-run level."
+        ),
+        "paper": {"cite": "Bollerslev (1986)",
+                  "link": "https://doi.org/10.1016/0304-4076(86)90063-1"},
+        "notebook": _NB_BASE + "09_volatility.ipynb",
+    },
+    "funding": {
+        "label": "Funding Stress",
+        "explanation": (
+            "Money-market spreads (CP–bill, SOFR–IORB) z-scored into a composite "
+            "stress regime — the plumbing that forces credit selling when tight."
+        ),
+        "paper": {"cite": "Brunnermeier & Pedersen (2009)",
+                  "link": "https://doi.org/10.1093/rfs/hhn098"},
+        "notebook": _NB_BASE + "10_funding_stress.ipynb",
+    },
+}
+
 
 def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:
     """Write the latest-per-(model, scenario, variable, horizon) cut as a tidy artifact."""
@@ -259,6 +326,10 @@ def tcred_views_payload(
             for shock in CREDIT_STRESS_PRESETS
         ],
     }
+
+    # Methodology + sources so the dashboard can justify each credit read and
+    # link out to the paper and the runnable notebook.
+    payload["methodology"] = CREDIT_METHODOLOGY
     return payload
 
 
