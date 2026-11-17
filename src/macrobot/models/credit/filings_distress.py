@@ -22,8 +22,13 @@ disclosures carry default information; Mayew, Sethuraman & Venkatachalam (2015,
 *The Accounting Review*) show MD&A going-concern language predicts bankruptcy
 beyond accounting ratios. This module is an aggregate, time-series analogue.
 
-Status: **experimental** — aggregate counts, validated in
-`scripts/validate_filings_distress.py` (lead on charge-offs, recession AUC).
+Status: **experimental**. Validation (`scripts/validate_filings_distress.py`,
+quarterly 2001-2026, corr with next-4q Δ C&I charge-offs / NBER AUC):
+going-concern Δ4q +0.50 (the one strong lead; feeds `default_cycle_filings`);
+forbearance level AUC 0.74; RSA −0.20 / 0.38 and Chapter-11 +0.15 / 0.38 —
+the "voluntary petition" phrase is largely boilerplate; composite AUC 0.53
+(no signal). Shares are seasonal (Q1 10-K season lowers the going-concern
+share), so use 4q changes, not levels.
 Reproduction target (offline): composite rises when every share rises.
 """
 from __future__ import annotations

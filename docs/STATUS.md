@@ -4,7 +4,28 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 48). **Scenarios now propagate through the
+_Last updated: 2026-11-17 (iteration 49). **SEC filings soft data validated —
+going-concern language leads defaults; third default variant
+`default_cycle_filings`.**
+
+- EDGAR history complete (3,202 cached queries, 2001Q1-2026Q3). 6 peak
+  10-K/Q deadline weeks hit the 10k cap → `_uncapped_count` now bisects capped
+  windows (rebuilt; test added).
+- **Validation** (quarterly 2001-26): going-concern Δ4q corr +0.50 with next-4q
+  Δ C&I charge-offs (strongest soft signal found); forbearance recession AUC
+  0.74; RSA / Chapter-11 shares and the composite: **no signal** (composite AUC
+  0.53; "voluntary petition" mostly boilerplate). Shares are seasonal → use Δ4q.
+- `DefaultCycleFilingsModel` (`default_cycle_filings`) = soft + going-concern
+  Δ4q (driver chosen post-validation; disclosed). 4q backtest, 24 origins:
+  **all 0.234** (hard 0.250, soft 0.488, persistence 0.184) — tames the 2020
+  Beige Book false alarm — but ex-COVID 0.176 vs soft 0.136, last-12 0.141 vs
+  0.087. All three default variants are ensemble members; inverse-MSE weights
+  arbitrate. Still no default model beats persistence on the full sample.
+- TCRED Forecasts → Soft Data: filings section now leads with the validated
+  going-concern Δ4q tile + forbearance, with a note that RSA/Ch.11/composite
+  are context only. **293 pass**.
+
+Iteration 48 (2026-11-17). **Scenarios now propagate through the
 models — macro shock → policy & curve → spreads & losses → stance + total
 return (gap #1 complete).**
 

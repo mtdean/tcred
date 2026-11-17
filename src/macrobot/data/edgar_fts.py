@@ -83,6 +83,16 @@ class EdgarFullTextSource(DataSource):
                                         "end": str(end), "n": n, "capped": capped}))
         return n, capped
 
+    def _uncapped_count(self, q: str, forms: str, start: date, end: date) -> int:
+        """Count over [start, end], bisecting any window that hits the 10k cap
+        (peak 10-K/10-Q deadline weeks do) until each piece is exact."""
+        n, capped = self.count(q, forms, start, end)
+        if not capped or start >= end:
+            return n
+        mid = start + timedelta(days=(end - start).days // 2)
+        return (self._uncapped_count(q, forms, start, mid)
+                + self._uncapped_count(q, forms, mid + timedelta(days=1), end))
+
     def quarterly_counts(self, q: str, forms: str, start: date = FTS_FIRST,
                          end: date | None = None, *, weekly: bool = False) -> pd.Series:
         """Quarter-end-indexed hit counts. `weekly=True` sums 7-day windows (for
@@ -100,7 +110,7 @@ class EdgarFullTextSource(DataSource):
             total, d = 0, q_start
             while d <= q_stop:
                 w_end = min(d + timedelta(days=6), q_stop)
-                total += self.count(q, forms, d, w_end)[0]
+                total += self._uncapped_count(q, forms, d, w_end)
                 d = w_end + timedelta(days=1)
             out[q_end] = total
         return pd.Series(out, dtype=float)

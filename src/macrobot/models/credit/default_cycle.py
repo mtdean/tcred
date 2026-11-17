@@ -166,7 +166,13 @@ class DefaultCycleModel(MacroModel):
         unrate = fred.get_series(cfg.unrate_series, **fetch).values.resample("QE").mean()
         cols = {"loss": loss, "credit": credit, "slope": slope, "unrate": unrate}
         for col, sid in cfg.extra_drivers:
-            if col == "bb_stress_d4q":
+            if col == "gc_d4q":
+                # 4q change in the EDGAR going-concern z (10-K/10-Q language);
+                # Δ4q also removes the filing-calendar seasonality.
+                from macrobot.models.credit.filings_distress import FilingsDistressModel
+                fd = FilingsDistressModel.from_fred(end=fetch_kw.get("end")).quarterly()
+                cols[col] = fd["going_concern_z"].diff(4)
+            elif col == "bb_stress_d4q":
                 from macrobot.models.credit.beige_book import BeigeBookCreditModel
                 bb = BeigeBookCreditModel.from_fred().quarterly()["credit_stress_z"]
                 cols[col] = bb.diff(4)
@@ -305,6 +311,33 @@ class DefaultCycleSoftModel(DefaultCycleModel):
 
     model_id = "default_cycle_soft"
     config_cls = DefaultCycleSoftConfig
+
+    def reproduce(self) -> ReproReport:
+        """Same hazard mechanics as default_cycle — reproduced on its core DGP."""
+        return DefaultCycleModel().reproduce()
+
+
+@dataclass(frozen=True)
+class DefaultCycleFilingsConfig(DefaultCycleSoftConfig):
+    """default_cycle_soft + the 4q change in the EDGAR going-concern z (2001+).
+
+    Chosen after `scripts/validate_filings_distress.py` (disclosed): of the four
+    filings phrases only going-concern Δ4q led charge-offs (corr +0.50); RSA and
+    Chapter-11 shares were noise. Backtest (24 origins 2019Q2-2025Q1): all 0.234
+    vs soft 0.488 / persistence 0.184 — it tames the 2020 Beige Book false alarm —
+    but ex-COVID 0.176 vs 0.136 and last-12 0.141 vs 0.087. Kept as a separate
+    ensemble member so inverse-MSE weights arbitrate."""
+
+    extra_drivers: tuple[tuple[str, str], ...] = (
+        ("sloos", "DRTSCILM"), ("bb_stress_d4q", "BEIGEBOOK"), ("gc_d4q", "EDGAR"),
+    )
+
+
+class DefaultCycleFilingsModel(DefaultCycleModel):
+    """Loss-cycle hazard with SLOOS + Beige Book + SEC going-concern drivers."""
+
+    model_id = "default_cycle_filings"
+    config_cls = DefaultCycleFilingsConfig
 
     def reproduce(self) -> ReproReport:
         """Same hazard mechanics as default_cycle — reproduced on its core DGP."""

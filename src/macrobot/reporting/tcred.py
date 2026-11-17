@@ -126,8 +126,9 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
             "Share of SEC filings using distress language: 'going concern' in "
             "10-K/10-Qs; 'forbearance agreement', 'restructuring support agreement' "
             "and Chapter 11 'voluntary petition' in 8-Ks. Log-shares z-scored since "
-            "2001; composite = mean z. Management's own words — the free proxy for "
-            "stressed earnings-call commentary."
+            "2001. Validation: going-concern 4q change leads charge-offs (corr +0.50) "
+            "and feeds default_cycle_filings; forbearance has recession AUC 0.74; "
+            "RSA / Chapter-11 shares and the composite showed no signal."
         ),
         "paper": {"cite": "Mayew, Sethuraman & Venkatachalam (2015, TAR)",
                   "link": "https://doi.org/10.2308/accr-51018"},

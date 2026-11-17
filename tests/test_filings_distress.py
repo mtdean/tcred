@@ -71,3 +71,14 @@ def test_tcred_filings_history_reads_artifact(tmp_path, monkeypatch):
     hist = _filings_history()
     assert hist is not None and len(hist) == 8
     assert {"date", "composite_z", "going_concern_share"} <= set(hist[-1])
+
+
+def test_capped_windows_are_bisected(tmp_path, monkeypatch):
+    src = EdgarFullTextSource(cache_dir=tmp_path, user_agent="t t@example.com")
+
+    def fake(q, f, s, e):           # 2,000 filings/day; the API caps at 10,000
+        n = ((e - s).days + 1) * 2000
+        return (min(n, 10_000), n > 10_000)
+    monkeypatch.setattr(src, "_fetch_total", fake)
+    q = src.quarterly_counts('"x"', "10-K", date(2020, 1, 1), date(2020, 1, 31), weekly=True)
+    assert q.iloc[0] == 31 * 2000

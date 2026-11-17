@@ -152,6 +152,8 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
                       pattern=True),
         ConceptMember("default_cycle_soft", r"default_rate_h\d+", periods_per_year=4,
                       pattern=True),
+        ConceptMember("default_cycle_filings", r"default_rate_h\d+", periods_per_year=4,
+                      pattern=True),
     )),
     ConceptSpec("consumer_loss_rate", "Credit-card charge-off rate", "%", (
         ConceptMember("consumer_credit_cycle", r"default_rate_h\d+", periods_per_year=4,

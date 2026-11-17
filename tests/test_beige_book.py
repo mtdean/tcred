@@ -100,3 +100,12 @@ def test_stress_sentences_returns_verbatim_quotes():
     q = stress_sentences(text)
     assert q == ["Several bankers reported that delinquencies rose and credit quality "
                  "deteriorated among small business borrowers."]
+
+
+def test_filings_variant_defaults():
+    from macrobot.models.credit.default_cycle import DefaultCycleFilingsModel
+
+    m = DefaultCycleFilingsModel()
+    assert m.model_id == "default_cycle_filings"
+    assert "gc_d4q" in m.drivers() and "bb_stress_d4q" in m.drivers()
+    assert m.reproduce().passed
