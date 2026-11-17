@@ -982,6 +982,9 @@ class MacroScenario:
     # Borrower EBITDA shock (%) for the floating-rate coverage view only — an
     # assumption, not model-derived (the recession value mirrors
     # FloatingRateConfig.stress_ebitda_pct).
+    # It is *extra*, on top of the EBITDA change the unemployment move implies
+    # (stress_satellites `ebitda` equation, aggregate nonfinancial corporates —
+    # levered middle-market borrowers are more cyclical than that).
     ebitda_pct: float = 0.0
 
 
@@ -995,10 +998,10 @@ SCENARIO_LIBRARY: tuple[MacroScenario, ...] = (
                   macro=MacroShock(core_pce_pp=2.0, vix=5.0), vol_mult=1.3),
     MacroScenario("recession", "Recession: unemployment +2.5pp, VIX +15, banks tighten, Fed cuts",
                   macro=MacroShock(unrate_pp=2.5, vix=15.0, sloos=40.0, policy_bp=-150.0),
-                  ebitda_pct=-15.0),
+                  ebitda_pct=-10.0),
     MacroScenario("risk_off", "Risk-off: VIX +20, banks tighten, funding squeeze",
                   macro=MacroShock(vix=20.0, sloos=25.0, unrate_pp=0.5), funding_z=1.0,
-                  ebitda_pct=-5.0),
+                  ebitda_pct=-4.0),
     MacroScenario("soft_landing", "Soft landing: core PCE −0.5pp, VIX −3",
                   macro=MacroShock(core_pce_pp=-0.5, vix=-3.0)),
 )

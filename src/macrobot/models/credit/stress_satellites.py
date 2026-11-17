@@ -15,6 +15,8 @@ a long history that contains several recessions (1990+):
     Δcard charge-off_4q = a + b_u·Δu_4q + b_sloos·SLOOS_card
     Δln(rates vol)_4q   = a + b_vix·ΔVIX_4q      (realized vol of daily Δ10y)
     Δfunding z_4q       = a + b_vix·ΔVIX_4q      (z-scored 3m CP − bill spread, 1997+)
+    %ΔEBITDA_4q         = a + b_u·Δu_4q          (nonfinancial corporate net operating
+                                                  surplus + depreciation, NIPA)
 
 The last two make rates volatility and funding stress respond to a risk shock;
 both then feed the spread equation, so a rates-vol or funding shock set on its
@@ -67,6 +69,7 @@ EQUATIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "consumer_loss": ("d_card", ("d_u", "sloos_card")),
     "rates_vol": ("d_log_rvol", ("d_vix",)),
     "funding": ("d_funding_z", ("d_vix",)),
+    "ebitda": ("d_ebitda_pct", ("d_u",)),
 }
 # equation → extra regressors, used when the panel carries them
 OPTIONAL_REGRESSORS: dict[str, tuple[str, ...]] = {
@@ -103,7 +106,8 @@ class StressSatelliteModel(MacroModel):
 
     def required_series(self) -> list[str]:
         return ["BAA10Y", "VIXCLS", "UNRATE", "T10Y2Y", "CORBLACBS", "CORCCACBS", "DRTSCLCC",
-                "DRTSCILM", "DGS10", "DCPF3M", "DTB3"]
+                "DRTSCILM", "DGS10", "DCPF3M", "DTB3",
+                "W326RC1Q027SBEA", "B456RC1Q027SBEA"]
 
     @classmethod
     def from_fred(cls, config: StressSatelliteConfig | None = None, *,
@@ -134,12 +138,15 @@ class StressSatelliteModel(MacroModel):
                    - fred.get_series("DTB3", **fetch).values.astype(float)
                    ).dropna().resample("QE").mean()
         funding_z = (cp_bill - cp_bill.mean()) / cp_bill.std()
+        # EBITDA proxy: nonfinancial corporate net operating surplus + depreciation.
+        ebitda = q("W326RC1Q027SBEA", "last") + q("B456RC1Q027SBEA", "last")
         frame = pd.DataFrame({
             "d_baa": lv["baa"].diff(4), "d_vix": lv["vix"].diff(4), "d_u": lv["u"].diff(4),
             "d_slope": lv["slope"].diff(4), "d_corp": lv["corp"].diff(4),
             "d_card": lv["card"].diff(4), "sloos_card": lv["sloos_card"],
             "sloos_ci": lv["sloos_ci"],
             "d_log_rvol": np.log(rvol).diff(4), "d_funding_z": funding_z.diff(4),
+            "d_ebitda_pct": np.log(ebitda).diff(4) * 100.0,
         })
         frame = frame[frame.index >= pd.Timestamp(cfg.sample_start)]
         return cls(cfg).fit(Panel(frame=frame, source="fred"))

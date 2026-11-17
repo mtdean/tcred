@@ -34,8 +34,13 @@ refit without the pandemic quarters.**
   inputs. TCRED Stress Lab draws scenario bands and a "moves …" caption under
   each slider. Live: unemployment +2pp → HY +153bp, card +1.26pp; rates vol ×2
   → HY +77bp; funding +2σ → HY +65bp; recession preset HY −17.1% (was −10.5%).
-- Not done: EBITDA still moves only the coverage chart, and unemployment does
-  not move EBITDA (no estimated link yet). **324 pass**.
+- EBITDA now responds to unemployment: `ebitda` satellite equation, 4q % change
+  in nonfinancial corporate EBITDA (NIPA net operating surplus + depreciation,
+  `W326RC1Q027SBEA` + `B456RC1Q027SBEA`) on Δu: −2.45% per pp (t −6.7, R² 0.25,
+  ex-pandemic). `Transmission.d_ebitda_pct`; the kit's EBITDA slider is now an
+  *extra* overlay (presets cut to −10 / −4 so totals stay ≈ −15 / −5).
+  Aggregate corporates understate levered mid-market cyclicality. **325 pass**.
+- Next (user ask): make this usable for ABF — regime → asset-class targeting.
 
 Iteration 55 (2026-11-17). **Interactive Stress Lab (user-set
 macro shocks → credit paths) + Forecasts tab split into sub-tabs.**

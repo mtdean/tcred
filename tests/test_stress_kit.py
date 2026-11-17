@@ -49,7 +49,7 @@ def _store(tmp_path) -> ForecastStore:
         ("sat_hy_per_baa", 0, 4.0), ("sat_ig_per_baa", 0, 1.0),
         ("sat_rates_vol_d_vix", 0, 0.02), ("sat_funding_d_vix", 0, 0.05),
         ("sat_spread_d_log_rvol", 0, 0.28), ("sat_spread_d_funding_z", 0, 0.08),
-        ("sat_corp_loss_sloos_ci", 0, 0.008)]))
+        ("sat_corp_loss_sloos_ci", 0, 0.008), ("sat_ebitda_d_u", 0, -2.5)]))
     s.append(_fc("policy_path", [(f"policy_rate_h{h}", h, 3.9 + 0.01 * h) for h in range(13)]))
     fl = [(v, h, x) for h in range(37) for v, x in (("base_rate", 4.0 + 0.01 * h),
                                                      ("coupon", 9.25 + 0.01 * h))]
@@ -150,3 +150,12 @@ def test_spread_fan_keeps_proportional_width(kit):
     for k in ("p16", "p84"):
         assert r["paths"]["hy"][k][-1] / r["paths"]["hy"]["median"][-1] == pytest.approx(
             base["paths"]["hy"][k][-1] / base["paths"]["hy"]["median"][-1])
+
+
+def test_unemployment_lowers_ebitda_and_coverage(kit):
+    base = stress_response(kit)
+    r = stress_response(kit, {"unrate_pp": 2.0})
+    assert r["deltas"]["d_ebitda_pct"] == pytest.approx(-5.0)
+    assert r["paths"]["share_icr_lt_1"][-1] > base["paths"]["share_icr_lt_1"][-1]
+    both = stress_response(kit, {"unrate_pp": 2.0, "ebitda_pct": -10.0})
+    assert both["deltas"]["d_ebitda_pct"] == pytest.approx(-15.0)

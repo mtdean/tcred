@@ -75,6 +75,7 @@ class Transmission:
     d_consumer_loss_pp: float | None  # card charge-off rate, 4q change
     vol_mult: float = 1.0             # rates-vol multiple: VIX-implied × overlay
     d_funding_z: float = 0.0          # funding-stress z shift: VIX-implied + overlay
+    d_ebitda_pct: float = 0.0         # corporate EBITDA change implied by Δunemployment
 
 
 def _satellites(store: ForecastStore) -> dict[str, float]:
@@ -120,4 +121,5 @@ def transmit(store: ForecastStore, shock: MacroShock,
         d_unrate_pp=d_u, d_baa_pp=d_baa, d_hy_oas_pp=d_hy, d_ig_oas_pp=d_ig,
         d_corp_loss_pp=corp, d_consumer_loss_pp=cons,
         vol_mult=float(vol_total), d_funding_z=d_funding,
+        d_ebitda_pct=c.get("ebitda_d_u", 0.0) * d_u,
     )

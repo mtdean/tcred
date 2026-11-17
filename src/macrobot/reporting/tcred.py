@@ -133,7 +133,9 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
             "HY / IG move 4× / 1× the Baa spread. Market variables phase in over the "
             "chosen months; losses move linearly to their 12-month change. Shaded "
             "ranges: spreads keep their baseline proportional 16-84% width; the "
-            "10-year shows ±1σ of rates volatility. These are average historical "
+            "10-year shows ±1σ of rates volatility. Borrower EBITDA falls about 2.5% "
+            "per point of unemployment (aggregate nonfinancial corporates; levered "
+            "mid-market borrowers are more cyclical — use the extra-EBITDA slider). These are average historical "
             "sensitivities, not a forecast of any one episode; the rates-vol and "
             "funding links to spreads are loose (t-stats 1.4-1.7)."
         ),

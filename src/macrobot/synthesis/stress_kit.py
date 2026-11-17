@@ -15,7 +15,9 @@ Inputs (all deltas over the next 12 months unless noted):
     vol_mult (rates vol ×), funding_z (shift)                       — extra overlays on
                                                                        top of what VIX implies;
                                                                        the totals feed spreads
-    ebitda_pct                                                       — borrower EBITDA shock
+    ebitda_pct                                                       — extra borrower EBITDA
+                                                                       shock on top of what
+                                                                       unemployment implies
                                                                        (coverage chart only)
 Path timing: market variables (rates, spreads, EBITDA) reach their full move
 after `phase_months` and hold; loss rates move linearly to their 4-quarter
@@ -56,7 +58,7 @@ INPUT_SPEC: list[dict[str, Any]] = [
      "min": 0.5, "max": 2.5, "step": 0.1, "default": 1.0},
     {"key": "funding_z", "label": "Extra funding stress", "unit": "σ",
      "min": -1.0, "max": 4.0, "step": 0.25, "default": 0.0},
-    {"key": "ebitda_pct", "label": "Borrower EBITDA", "unit": "%",
+    {"key": "ebitda_pct", "label": "Extra borrower EBITDA", "unit": "%",
      "min": -30.0, "max": 10.0, "step": 1.0, "default": 0.0},
 ]
 
@@ -98,6 +100,8 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
     d_corp = (sat["corp_loss_d_u"] * d_u + sat["corp_loss_d_baa"] * d_baa
               + sat.get("corp_loss_sloos_ci", 0.0) * x["sloos"])
     d_card = sat["consumer_loss_d_u"] * d_u + sat["consumer_loss_sloos_card"] * x["sloos"]
+
+    d_ebitda = x["ebitda_pct"] + sat.get("ebitda_d_u", 0.0) * d_u
 
     # 3) fair value moves too — only widening beyond it reads as cheap
     d_fv_log = (fv["coef_logvix"] * math.log(max(fv["vix_now"] + x["vix"], 1.0) / fv["vix_now"])
@@ -199,7 +203,7 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
         share = []
         for h, c in zip(P["h"], coupon, strict=True):
             ebitda = ((1.0 + fl["ebitda_growth_pct"] / 100.0) ** (h / 12.0)
-                      * (1.0 + x["ebitda_pct"] / 100.0 * market(h)))
+                      * max(1.0 + d_ebitda / 100.0 * market(h), 0.05))
             zc = (math.log(ebitda / (c / 100.0)) - math.log(fl["leverage_median"])) \
                 / fl["leverage_log_sd"]
             share.append(1.0 - _norm_cdf(zc))
@@ -210,7 +214,8 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
                    "d_slope_bp": d_slope, "d_unrate_pp": d_u, "d_baa_pp": d_baa,
                    "d_hy_oas_pp": d_hy, "d_ig_oas_pp": d_ig, "d_corp_loss_pp": d_corp,
                    "d_card_loss_pp": d_card, "d_hy_fair_value_pp": d_hy_fv,
-                   "vol_mult": vol_mult, "d_funding_z": d_funding},
+                   "vol_mult": vol_mult, "d_funding_z": d_funding,
+                   "d_ebitda_pct": d_ebitda},
         "stance": {"stance": stance, "score": score, **labels},
         "total_return": tr,
         "paths": paths,
@@ -305,7 +310,8 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
                        "funding_d_vix": sat.get("funding_d_vix", 0.0),
                        "spread_d_log_rvol": sat.get("spread_d_log_rvol", 0.0),
                        "spread_d_funding_z": sat.get("spread_d_funding_z", 0.0),
-                       "corp_loss_sloos_ci": sat.get("corp_loss_sloos_ci", 0.0)},
+                       "corp_loss_sloos_ci": sat.get("corp_loss_sloos_ci", 0.0),
+                       "ebitda_d_u": sat.get("ebitda_d_u", 0.0)},
         "fair_value": {"coef_logvix": float(r["fv_coef_logvix"]),
                        "coef_slope": float(r["fv_coef_slope"]),
                        "coef_rate": float(r["fv_coef_rate"]),
