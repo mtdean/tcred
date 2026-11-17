@@ -473,6 +473,9 @@ def tcred_views_payload(
             "rationale": si.stance.rationale,
             "total_return": {tag: _clean(d.get("total_return"))
                              for tag, d in si.total_return.indices.items()},
+            # The macro → credit chain behind the numbers (None = desk-only shock).
+            "transmission": (None if si.transmission is None else
+                             {k: _clean(v) for k, v in vars(si.transmission).items()}),
         }
         for si in scenario_grid(store)
     ]

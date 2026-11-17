@@ -46,6 +46,7 @@ def register_defaults() -> None:
     from macrobot.models.credit.nfci import NationalFinancialConditionsIndexModel
     from macrobot.models.credit.recession_ensemble import RecessionEnsembleModel
     from macrobot.models.credit.sahm import SahmRuleModel
+    from macrobot.models.credit.stress_satellites import StressSatelliteModel
     from macrobot.models.credit.volatility import VolatilityModel
     from macrobot.models.credit.yield_curve_probit import YieldCurveProbitModel
     from macrobot.models.dsge.smets_wouters import SmetsWoutersModel
@@ -72,6 +73,7 @@ def register_defaults() -> None:
         DefaultCycleModel,
         DefaultCycleSoftModel,
         ConsumerCreditModel,
+        StressSatelliteModel,
         BeigeBookCreditModel,
         FilingsDistressModel,
         VolatilityModel,

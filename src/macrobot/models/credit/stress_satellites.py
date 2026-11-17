@@ -1,0 +1,161 @@
+"""Stress-test satellite regressions: 4q macro changes → 4q credit changes.
+
+Forecasting models (credit_spread, default_cycle, consumer_credit_cycle) are
+tuned for *paths*: persistent hazards and level fair-value fits that need not
+carry structural shock responses (e.g. the ICE-OAS fair value is fit on ~3y in
+some environments; the corporate hazard is ρ≈0.98 with a weak unemployment
+loading). Stress transmission needs elasticities estimated *for that purpose*,
+the way supervisory stress tests do it: satellite regressions of 4-quarter
+changes in credit outcomes on 4-quarter changes in the scenario variables, over
+a long history that contains several recessions (1990+):
+
+    ΔBaa−10y_4q     = a + b_vix·ΔVIX_4q + b_u·Δu_4q + b_slope·Δslope_4q
+    ΔC&I charge-off_4q  = a + b_u·Δu_4q + b_baa·ΔBaa_4q
+    Δcard charge-off_4q = a + b_u·Δu_4q + b_sloos·SLOOS_card
+
+HY / IG OAS moves are mapped from the Baa−10y move by fixed multipliers
+(`hy_per_baa`, `ig_per_baa` — assumptions documented below), because ICE OAS
+history is too short here to estimate them.
+
+Reference: Hirtle, Kovner, Vickery & Bhanot (2016), "Assessing financial
+stability: The Capital and Loss Assessment under Stress Scenarios (CLASS)
+model," *Journal of Banking & Finance* 69: S35-S55 — loss and revenue
+"satellite" regressions on macro scenario variables.
+
+Reproduction target (offline): recover known elasticities on a synthetic
+change-regression DGP (max |b̂ − b| ≤ 0.05). Real-data sanity: positive
+unemployment elasticity for both loss rates and positive VIX elasticity for
+spreads (reported in `forecast()` rows `sat_*`).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+import numpy as np
+import pandas as pd
+
+from macrobot.data.base import Panel
+from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
+
+PAPER = PaperRef(
+    authors="Hirtle, Kovner, Vickery, Bhanot",
+    year=2016,
+    title="Assessing financial stability: The Capital and Loss Assessment under "
+          "Stress Scenarios (CLASS) model",
+    link="https://doi.org/10.1016/j.jbankfin.2015.09.021",
+)
+
+# equation → (target column, regressor columns)
+EQUATIONS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "spread": ("d_baa", ("d_vix", "d_u", "d_slope")),
+    "corp_loss": ("d_corp", ("d_u", "d_baa")),
+    "consumer_loss": ("d_card", ("d_u", "sloos_card")),
+}
+
+
+@dataclass(frozen=True)
+class StressSatelliteConfig(ModelConfig):
+    sample_start: date = date(1990, 1, 1)
+    # HY / IG OAS move per 1pp Baa−10y move — peak-to-trough ratios: 2008 HY
+    # ≈+1,500bp vs Baa ≈+350bp (4.3); 2020 ≈+600 vs ≈+150 (4.0); 2022 ≈+300 vs
+    # ≈+70 (4.3). IG OAS tracks Baa−10y roughly 1:1 (both BBB-heavy).
+    hy_per_baa: float = 4.0
+    ig_per_baa: float = 1.0
+
+
+class StressSatelliteModel(MacroModel):
+    """OLS satellite elasticities for scenario transmission."""
+
+    model_id = "stress_satellites"
+    paper = PAPER
+    config: StressSatelliteConfig
+
+    def __init__(self, config: StressSatelliteConfig | None = None) -> None:
+        self.config = config or StressSatelliteConfig()
+        self.coefs: dict[str, dict[str, float]] = {}
+        self.r2: dict[str, float] = {}
+
+    def required_series(self) -> list[str]:
+        return ["BAA10Y", "VIXCLS", "UNRATE", "T10Y2Y", "CORBLACBS", "CORCCACBS", "DRTSCLCC"]
+
+    @classmethod
+    def from_fred(cls, config: StressSatelliteConfig | None = None, *,
+                  start: date | None = None, end: date | None = None,
+                  ) -> StressSatelliteModel:
+        from macrobot.data.fred import FredSource
+
+        cfg = config or StressSatelliteConfig()
+        fred = FredSource()
+        fetch: dict[str, date] = {"start": date(cfg.sample_start.year - 1, 1, 1)}
+        if end is not None:
+            fetch["end"] = end
+
+        def q(sid: str, how: str = "mean") -> pd.Series:
+            s = fred.get_series(sid, **fetch).values.astype(float)
+            return getattr(s.resample("QE"), how)()
+
+        lv = pd.DataFrame({
+            "baa": q("BAA10Y"), "vix": q("VIXCLS"), "u": q("UNRATE"), "slope": q("T10Y2Y"),
+            "corp": q("CORBLACBS", "last"), "card": q("CORCCACBS", "last"),
+            "sloos_card": q("DRTSCLCC"),
+        })
+        frame = pd.DataFrame({
+            "d_baa": lv["baa"].diff(4), "d_vix": lv["vix"].diff(4), "d_u": lv["u"].diff(4),
+            "d_slope": lv["slope"].diff(4), "d_corp": lv["corp"].diff(4),
+            "d_card": lv["card"].diff(4), "sloos_card": lv["sloos_card"],
+        })
+        frame = frame[frame.index >= pd.Timestamp(cfg.sample_start)]
+        return cls(cfg).fit(Panel(frame=frame, source="fred"))
+
+    def fit(self, data: Panel) -> StressSatelliteModel:
+        df = data.frame
+        self.coefs, self.r2 = {}, {}
+        for eq, (y_col, x_cols) in EQUATIONS.items():
+            sub = df[[y_col, *x_cols]].dropna()
+            if len(sub) < 20:
+                continue
+            X = np.column_stack([np.ones(len(sub)), sub[list(x_cols)].to_numpy(float)])
+            y = sub[y_col].to_numpy(float)
+            b, *_ = np.linalg.lstsq(X, y, rcond=None)
+            resid = y - X @ b
+            self.coefs[eq] = {"const": float(b[0]),
+                              **{c: float(v) for c, v in zip(x_cols, b[1:], strict=True)}}
+            self.r2[eq] = float(1 - resid.var() / y.var())
+        return self
+
+    def forecast(self, horizon: int = 12) -> Forecast:
+        """Elasticities as rows `sat_<equation>_<regressor>` (+ R², HY/IG maps)."""
+        if not self.coefs:
+            raise RuntimeError("Model is not fitted. Call fit() or from_fred() first.")
+        rows = []
+        for eq, cs in self.coefs.items():
+            for name, v in cs.items():
+                rows.append({"variable": f"sat_{eq}_{name}", "horizon": 0, "point": v,
+                             "lower": np.nan, "upper": np.nan})
+            rows.append({"variable": f"sat_{eq}_r2", "horizon": 0, "point": self.r2[eq],
+                         "lower": np.nan, "upper": np.nan})
+        for name in ("hy_per_baa", "ig_per_baa"):
+            rows.append({"variable": f"sat_{name}", "horizon": 0,
+                         "point": float(getattr(self.config, name)),
+                         "lower": np.nan, "upper": np.nan})
+        return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
+
+    def reproduce(self) -> ReproReport:
+        """Recover known elasticities on a synthetic change-regression DGP."""
+        rng = np.random.default_rng(self.config.seed)
+        n = 2000
+        x = {c: rng.normal(0, 1, n) for c in ("d_vix", "d_u", "d_slope", "sloos_card")}
+        true = {"spread": {"d_vix": 0.05, "d_u": 0.3, "d_slope": -0.1}}
+        d_baa = 0.05 * x["d_vix"] + 0.3 * x["d_u"] - 0.1 * x["d_slope"] + rng.normal(0, 0.1, n)
+        frame = pd.DataFrame({
+            **x, "d_baa": d_baa,
+            "d_corp": 0.4 * x["d_u"] + 0.2 * d_baa + rng.normal(0, 0.1, n),
+            "d_card": 0.9 * x["d_u"] + 0.02 * x["sloos_card"] + rng.normal(0, 0.1, n),
+        })
+        true["corp_loss"] = {"d_u": 0.4, "d_baa": 0.2}
+        true["consumer_loss"] = {"d_u": 0.9, "sloos_card": 0.02}
+        self.fit(Panel(frame=frame, source="synthetic"))
+        err = max(abs(self.coefs[eq][k] - v) for eq, t in true.items() for k, v in t.items())
+        return ReproReport(target="satellite elasticity recovery",
+                           achieved=float(err), expected=0.0, tolerance=0.05)

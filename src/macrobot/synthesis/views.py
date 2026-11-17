@@ -28,7 +28,12 @@ import pandas as pd
 
 if TYPE_CHECKING:
     from macrobot.forecasts.store import ForecastStore
-
+from macrobot.synthesis.transmission import (
+    MacroShock,
+    Transmission,
+    TransmissionConfig,
+    transmit,
+)
 
 # --- Headline variable registry -----------------------------------------------------
 #
@@ -855,6 +860,7 @@ def credit_total_return(
     store: ForecastStore, scenario: str | None = None,
     *, config: TotalReturnConfig | None = None,
     rate_shock_pp: float = 0.0, spread_shock_pp: float = 0.0, loss_shock_pp: float = 0.0,
+    ig_spread_shock_pp: float | None = None,
 ) -> CreditTotalReturn:
     """12m expected total return for IG & HY, decomposed into carry, rate P&L
     (forward-curve Δrate × duration), spread P&L (credit_spread ΔOAS × duration),
@@ -863,7 +869,8 @@ def credit_total_return(
     The `*_shock_pp` args add a what-if on top of the model forecast: extra rate
     move (parallel), extra OAS move (HY pp; IG gets `ig_spread_beta` × it), and a
     jump in the charge-off proxy (pp; scaled per index by its loss multiplier) —
-    used by `scenario_grid` to stress total return."""
+    used by `scenario_grid` to stress total return. `ig_spread_shock_pp`, when
+    given (model-propagated scenarios), replaces the beta-scaled IG move."""
     from macrobot.synthesis.ensemble import forecast_ensemble
 
     cfg = config or TotalReturnConfig()
@@ -896,7 +903,10 @@ def credit_total_return(
         fwd_d_rate = (float(rate_fwd) - float(rate_now)) if rate_fwd is not None else 0.0
         fwd_d_spread = (float(oas_fwd) - float(oas_now)) if oas_fwd is not None else 0.0
         d_rate = fwd_d_rate + rate_shock_pp
-        d_spread = fwd_d_spread + spread_beta * spread_shock_pp
+        if tag == "ig" and ig_spread_shock_pp is not None:   # model-propagated IG move
+            d_spread = fwd_d_spread + ig_spread_shock_pp
+        else:
+            d_spread = fwd_d_spread + spread_beta * spread_shock_pp
         rate_pnl = -dur * d_rate
         spread_pnl = -dur * d_spread
         total = carry + rate_pnl + spread_pnl - expected_loss
@@ -922,14 +932,16 @@ def credit_total_return(
 
 @dataclass(frozen=True)
 class MacroScenario:
-    """A named stress, in desk units, applied to both the credit stance and the
-    total-return P&L. rate_bp = parallel Treasury shift; spread_bp = HY OAS shift
-    (IG moves `TotalReturnConfig.ig_spread_beta` × it); loss_pp = jump in the
-    charge-off proxy (≈×3 for HY loss); vol_mult scales rates vol; funding_z
-    shifts the stress z."""
+    """A named stress. `macro` is propagated through the fitted models
+    (`synthesis.transmission`) into rates, HY/IG spreads, and corporate/consumer
+    losses; the desk-unit fields are optional overlays on top (rate_bp =
+    parallel Treasury shift; spread_bp = extra HY OAS, IG moves
+    `ig_spread_beta`× it; loss_pp = extra charge-off-proxy jump). vol_mult
+    scales rates vol; funding_z shifts the stress z."""
 
     name: str
     label: str
+    macro: MacroShock | None = None
     rate_bp: float = 0.0
     spread_bp: float = 0.0
     loss_pp: float = 0.0
@@ -937,51 +949,63 @@ class MacroScenario:
     funding_z: float = 0.0
 
 
-# The shipped library. Baseline first; each other is a coherent, recognizable path.
+# The shipped library. Baseline first; each is a macro shock whose rate / spread /
+# loss consequences come from the models, not hand-set desk numbers.
 SCENARIO_LIBRARY: tuple[MacroScenario, ...] = (
     MacroScenario("baseline", "Model baseline (no shock)"),
-    MacroScenario("rate_shock", "Rate shock: +150bp 10y", rate_bp=150.0),
-    MacroScenario("inflation_spike", "Inflation surprise: +200bp rates, HY +100bp",
-                  rate_bp=200.0, spread_bp=100.0, vol_mult=1.4),
-    MacroScenario("loss_spike", "Default wave: charge-offs +1pp (HY loss +3pp), HY +150bp",
-                  loss_pp=1.0, spread_bp=150.0, vol_mult=1.3),
-    MacroScenario("risk_off", "Risk-off blowout: HY +300bp, vol ×1.8, funding +2",
-                  spread_bp=300.0, vol_mult=1.8, funding_z=2.0, loss_pp=0.5),
-    MacroScenario("soft_landing", "Soft landing: HY −50bp, −25bp rates, vol ×0.8",
-                  spread_bp=-50.0, rate_bp=-25.0, vol_mult=0.8, funding_z=-0.5),
+    MacroScenario("rate_shock", "Term-premium shock: 10y +150bp",
+                  macro=MacroShock(term_premium_bp=150.0), vol_mult=1.2),
+    MacroScenario("inflation_spike", "Inflation surprise: core PCE +2pp, Fed reacts",
+                  macro=MacroShock(core_pce_pp=2.0, vix=5.0), vol_mult=1.4),
+    MacroScenario("recession", "Recession: unemployment +2.5pp, VIX +15, banks tighten, Fed cuts",
+                  macro=MacroShock(unrate_pp=2.5, vix=15.0, sloos=40.0, policy_bp=-150.0),
+                  vol_mult=1.5, funding_z=1.0),
+    MacroScenario("risk_off", "Risk-off: VIX +20, banks tighten, funding stress",
+                  macro=MacroShock(vix=20.0, sloos=25.0, unrate_pp=0.5),
+                  vol_mult=1.8, funding_z=2.0),
+    MacroScenario("soft_landing", "Soft landing: core PCE −0.5pp, VIX −3",
+                  macro=MacroShock(core_pce_pp=-0.5, vix=-3.0),
+                  vol_mult=0.8, funding_z=-0.5),
 )
 
 
 @dataclass
 class ScenarioImpact:
-    """One scenario's effect: the integrated credit stance + the total-return P&L."""
+    """One scenario's effect: the integrated credit stance + the total-return P&L,
+    plus the transmission chain that produced it (None for desk-only scenarios)."""
 
     name: str
     label: str
     stance: CreditView
     total_return: CreditTotalReturn
+    transmission: Transmission | None = None
 
 
 def scenario_impact(
     store: ForecastStore, scenario: MacroScenario,
     *, tr_config: TotalReturnConfig | None = None,
+    transmission_config: TransmissionConfig | None = None,
 ) -> ScenarioImpact:
-    """Run one `MacroScenario` through the credit stance and the total-return calc.
-    A spread blowout reads *cheaper* in the stance (gap up) yet hits total-return
-    P&L — the same tension the desk weighs, now over a full scenario library."""
+    """Run one `MacroScenario` through the models (if it has a macro shock), then
+    the credit stance and the total-return calc. A spread blowout reads *cheaper*
+    in the stance (gap up) yet hits total-return P&L — the tension the desk weighs."""
+    cfg = tr_config or TotalReturnConfig()
+    tx = transmit(store, scenario.macro, transmission_config) if scenario.macro else None
+    d_rate = scenario.rate_bp / 100.0 + (tx.d_10y_bp / 100.0 if tx else 0.0)
+    d_hy = scenario.spread_bp / 100.0 + ((tx.d_hy_oas_pp or 0.0) if tx else 0.0)
+    d_ig = (cfg.ig_spread_beta * scenario.spread_bp / 100.0
+            + ((tx.d_ig_oas_pp or 0.0) if tx else 0.0))
+    d_loss = scenario.loss_pp + ((tx.d_corp_loss_pp or 0.0) if tx else 0.0)
     shock = CreditShock(
-        name=scenario.name, gap_shift_pp=scenario.spread_bp / 100.0,
-        loss_shift_pp=scenario.loss_pp, vol_mult=scenario.vol_mult,
-        funding_z_shift=scenario.funding_z,
+        name=scenario.name, gap_shift_pp=d_hy, loss_shift_pp=d_loss,
+        vol_mult=scenario.vol_mult, funding_z_shift=scenario.funding_z,
     )
     stance = credit_view_scenario(store, shock)
     tr = credit_total_return(
-        store, config=tr_config,
-        rate_shock_pp=scenario.rate_bp / 100.0,
-        spread_shock_pp=scenario.spread_bp / 100.0,
-        loss_shock_pp=scenario.loss_pp,
+        store, config=cfg, rate_shock_pp=d_rate, spread_shock_pp=d_hy,
+        ig_spread_shock_pp=d_ig, loss_shock_pp=d_loss,
     )
-    return ScenarioImpact(scenario.name, scenario.label, stance, tr)
+    return ScenarioImpact(scenario.name, scenario.label, stance, tr, tx)
 
 
 def scenario_grid(

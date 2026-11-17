@@ -14,6 +14,12 @@ from macrobot.synthesis.ensemble import (
     forecast_ensemble,
     forward_curve,
 )
+from macrobot.synthesis.transmission import (
+    MacroShock,
+    Transmission,
+    TransmissionConfig,
+    transmit,
+)
 from macrobot.synthesis.views import (
     BASELINE_KEY,
     CREDIT_STRESS_PRESETS,
@@ -55,6 +61,10 @@ __all__ = [
     "CreditView",
     "HEADLINE_VARIABLES",
     "MacroScenario",
+    "MacroShock",
+    "Transmission",
+    "TransmissionConfig",
+    "transmit",
     "RegimeConfig",
     "RegimeView",
     "ScenarioImpact",

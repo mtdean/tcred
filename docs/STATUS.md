@@ -4,7 +4,33 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 47). **Component core-PCE inflation model —
+_Last updated: 2026-11-17 (iteration 48). **Scenarios now propagate through the
+models — macro shock → policy & curve → spreads & losses → stance + total
+return (gap #1 complete).**
+
+- `models/credit/stress_satellites.py` `StressSatelliteModel` (ref Hirtle et al.
+  2016 CLASS): 4q-change OLS, quarterly 1990+ — ΔBaa−10y on ΔVIX/Δu/Δslope
+  (R² 0.59; VIX +0.067pp/pt), ΔC&I charge-off on Δu/ΔBaa (u +0.12, Baa +0.15),
+  Δcard charge-off on Δu + SLOOS card (u +0.074, SLOOS +0.042). HY/IG OAS =
+  4.0× / 1.0× ΔBaa (peak-ratio assumption; ICE history too short here).
+- `synthesis/transmission.py`: `MacroShock` (core PCE, unemployment, VIX, SLOOS,
+  term premium, policy) → `TransmissionConfig` policy reaction (1.5× core,
+  2y 0.8 / 10y 0.4 pass-through, +0.3pp u per +100bp) → satellites →
+  `Transmission` chain. **Why satellites, not the forecasting models' own
+  coefficients:** tried first — they gave wrong-signed shock responses (+150bp
+  10y *tightened* HY 105bp via a 3y-sample slope loading; recession *lowered*
+  corporate losses via ρ≈0.98 hazard with negative u loading).
+- `SCENARIO_LIBRARY` redefined as macro shocks (term-premium, inflation +2pp,
+  recession, risk-off, soft landing); desk-unit fields kept as overlays.
+  `credit_total_return` takes a model-derived IG move. Live: recession HY
+  −12.1% / IG +0.2% (ΔHY +440bp, card losses +1.8pp); risk-off HY −18.0% /
+  IG −5.7%; inflation spike HY −5.3% / IG −6.6%; soft landing +8.6 / +7.1.
+- Known quirk: the stance reads spread widening as *cheapness* (term-premium
+  shock → RISK-ON) — the pre-existing valuation vote; revisit.
+- TCRED Forecasts: Scenario Analysis table shows each link (Δ10y, Δunemp,
+  ΔHY/ΔIG OAS, Δcorp/Δcard loss) before stance + TR. **291 pass**.
+
+Iteration 47 (2026-11-17). **Component core-PCE inflation model —
 beats Atkeson-Ohanian.**
 
 - `models/macro/component_inflation.py` `ComponentInflationModel`

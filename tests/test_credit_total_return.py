@@ -37,8 +37,17 @@ def _store(tmp_path, *, rate_now=4.0, rate_12m=4.5, hy_oas=3.0, hy_oas_12m=3.2,
         ("ig_oas_h0", 0, ig_oas), ("ig_oas_h12", 12, ig_oas_12m),
         ("ig_oas_fairvalue", 0, ig_oas), ("ig_oas_gap", 0, 0.0),
     ]))
+    # satellite elasticities (for model-propagated scenarios)
+    s.append(_fc("stress_satellites", [
+        ("sat_spread_d_vix", 0, 0.07), ("sat_spread_d_u", 0, 0.03),
+        ("sat_spread_d_slope", 0, 0.07), ("sat_corp_loss_d_u", 0, 0.12),
+        ("sat_corp_loss_d_baa", 0, 0.15), ("sat_consumer_loss_d_u", 0, 0.08),
+        ("sat_consumer_loss_sloos_card", 0, 0.04),
+        ("sat_hy_per_baa", 0, 4.0), ("sat_ig_per_baa", 0, 1.0),
+    ]))
     s.append(_fc("default_cycle", [
-        ("default_rate_h0", 0, loss), ("default_rate_4q_change", 4, 0.0),
+        ("default_rate_h0", 0, loss), ("default_rate_h4", 4, loss),
+        ("default_rate_4q_change", 4, 0.0),
     ]))
     return s
 
@@ -134,7 +143,19 @@ def test_risk_off_hits_hy_harder_than_ig(tmp_path):
     hy_hit = shock["hy"]["total_return"] - base["hy"]["total_return"]
     ig_hit = shock["ig"]["total_return"] - base["ig"]["total_return"]
     assert hy_hit < ig_hit < 0
-    # IG spread move = beta × HY move
+    # Model-propagated: IG widens, but less than HY (smaller fitted VIX loading).
     d_hy = shock["hy"]["d_spread_bp"] - base["hy"]["d_spread_bp"]
     d_ig = shock["ig"]["d_spread_bp"] - base["ig"]["d_spread_bp"]
+    assert 0 < d_ig < d_hy
+
+
+def test_desk_overlay_uses_ig_beta(tmp_path):
+    from macrobot.synthesis import MacroScenario
+    from macrobot.synthesis.views import scenario_impact
+
+    s = _store(tmp_path)
+    base = scenario_impact(s, MacroScenario("b", "b")).total_return.indices
+    hit = scenario_impact(s, MacroScenario("x", "x", spread_bp=100.0)).total_return.indices
+    d_hy = hit["hy"]["d_spread_bp"] - base["hy"]["d_spread_bp"]
+    d_ig = hit["ig"]["d_spread_bp"] - base["ig"]["d_spread_bp"]
     assert d_ig == pytest.approx(TotalReturnConfig().ig_spread_beta * d_hy)
