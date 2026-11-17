@@ -4,7 +4,31 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 43). **Gap-fix loop begins — scenario /
+_Last updated: 2026-11-17 (iteration 44). **Floating-rate coverage view
+(Pensford SOFR → direct-lending coupon → borrower ICR) on TCRED Private Credit.**
+
+- `data/pensford.py` `PensfordSource`: live fixings (1M/3M Term SOFR, SOFR,
+  30D avg, Prime) from Pensford's public `live-rates` endpoint (cached; offline
+  → cache). The **forward curve API is access-controlled** (403), so the
+  projected curve is read from a Pensford Excel/CSV export dropped in
+  `data/pensford/` (gitignored; `PENSFORD_DIR` overrides) — layout-tolerant
+  parser (title rows, decimals→%).
+- `models/credit/floating_rate.py` `FloatingRateCreditModel` (**experimental**,
+  ref IMF GFSR Apr-2024 Ch.2): coupon = max(SOFR, floor)+spread; lognormal
+  leverage cross-section → share of borrowers with ICR<1x / <1.5x per month to
+  36m, baseline and stress (SOFR +200bp, EBITDA −15%). Without a Pensford file
+  it uses Treasury 3m forwards shifted to the live Pensford 1M Term SOFR.
+  Registered; bundle `floating_rate` block + `MACRO_FLOAT_*` history metrics.
+- Live (Treasury fallback): Term SOFR 4.00% → coupon 9.25%, median ICR 1.97x,
+  **6.7% of borrowers ICR<1x (stress 24.6% at 12m)**, 27% <1.5x. Leverage
+  log-sd 0.45 and the loan terms are assumptions — swap for the book's.
+- TCRED: new **Floating-Rate Coverage** panel atop the Private Credit tab (5
+  tiles + SOFR/coupon path + distress-share baseline-vs-stress charts).
+- 8 tests; **266 pass**.
+- Next: drop a Pensford export to switch the curve source; then step 3 —
+  default model + soft data (Beige Book, earnings calls).
+
+Iteration 43 (2026-11-17). **Gap-fix loop begins — scenario /
 total-return corrections (IG vs HY now realistic).**
 
 - New /loop (2026-11-17) works the gap audit in order: (1) scenario/TR fixes,

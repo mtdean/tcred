@@ -106,7 +106,38 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1093/rfs/hhn098"},
         "notebook": _NB_BASE + "10_funding_stress.ipynb",
     },
+    "floating_rate": {
+        "label": "Floating-Rate Coverage",
+        "explanation": (
+            "Forward 1M Term SOFR (Pensford) + loan spread = direct-lending coupon; "
+            "a lognormal leverage cross-section maps it to the share of borrowers "
+            "whose EBITDA can't cover cash interest (ICR < 1x), baseline and stress."
+        ),
+        "paper": {"cite": "IMF GFSR (Apr 2024), Ch. 2 — private credit",
+                  "link": "https://www.imf.org/en/Publications/GFSR/Issues/2024/04/16/global-financial-stability-report-april-2024"},
+        "notebook": None,
+    },
 }
+
+
+def floating_rate_block(store: ForecastStore) -> dict | None:
+    """Forward SOFR → coupon → ICR distress path from the latest
+    `floating_rate_credit` run, shaped for the Private Credit tab. Pure read."""
+    df = store.latest("floating_rate_credit")
+    if df.empty:
+        return None
+    piv = (df.pivot_table(index="horizon", columns="variable", values="point")
+           .sort_index())
+    src = float(piv["curve_source_pensford"].dropna().iloc[0]) \
+        if "curve_source_pensford" in piv else 0.0
+    keep = [c for c in piv.columns if c != "curve_source_pensford"]
+    path = [{"h": int(h), **{c: (None if not np.isfinite(v) else float(v))
+                             for c, v in row[keep].items()}}
+            for h, row in piv.iterrows()]
+    return {
+        "curve_source": "pensford" if src >= 0.5 else "treasury_fwd+pensford_spot",
+        "path": path,
+    }
 
 
 def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:
@@ -208,6 +239,23 @@ def tcred_metric_rows(
             rows.append(_metric(f"MACRO_CREDIT_CARRY_{tag.upper()}",
                                 f"{tag.upper()} carry-to-risk (OAS / spread-vol)",
                                 "macro_regime", val, asof_s))
+
+    # Floating-rate coverage: today's coupon + ICR distress share (and the 12m
+    # stressed share) accumulate a daily history for the Private Credit tab.
+    fr = floating_rate_block(store)
+    if fr is not None:
+        by_h = {p["h"]: p for p in fr["path"]}
+        for h, var, sid, label in (
+            (0, "base_rate", "MACRO_FLOAT_TERM_SOFR_1M", "1M Term SOFR (%)"),
+            (0, "coupon", "MACRO_FLOAT_COUPON", "Direct-lending coupon, SOFR + spread (%)"),
+            (0, "share_icr_lt_1", "MACRO_FLOAT_ICR_LT1", "Share of borrowers ICR < 1x"),
+            (12, "share_icr_lt_1", "MACRO_FLOAT_ICR_LT1_12M", "Share ICR < 1x, 12m fwd"),
+            (12, "share_icr_lt_1_stress", "MACRO_FLOAT_ICR_LT1_12M_STRESS",
+             "Share ICR < 1x, 12m fwd, stress"),
+        ):
+            v = by_h.get(h, {}).get(var)
+            if v is not None:
+                rows.append(_metric(sid, label, "macro_regime", v, asof_s))
     return rows
 
 
@@ -367,6 +415,11 @@ def tcred_views_payload(
     # Methodology + sources so the dashboard can justify each credit read and
     # link out to the paper and the runnable notebook.
     payload["methodology"] = CREDIT_METHODOLOGY
+
+    # Floating-rate view (forward SOFR → coupon → borrower ICR) for Private Credit.
+    fr = floating_rate_block(store)
+    if fr is not None:
+        payload["floating_rate"] = fr
     return payload
 
 
