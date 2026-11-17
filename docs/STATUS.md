@@ -4,7 +4,41 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 49). **SEC filings soft data validated —
+_Last updated: 2026-11-17 (iteration 50). **Stale-cache bug fixed (dashboard was
+on June data); spread forecast rebuilt as a calibrated distribution; scenario
+stance nets out fair value.**
+
+- **FRED cache never expired** — open-ended pulls first cached in June were
+  served for 5 months (HY OAS showed 2.74% vs 3.34% actual; 10y ~4.45% vs
+  5.15%). `FredSource` now refreshes open-ended, non-vintage pulls after
+  `cache_ttl_hours` (12h), serves the stale copy only if the refetch fails;
+  closed windows / vintages stay cached. All models re-run on fresh data.
+  **Live numbers in iterations 43-49 above predate this fix.**
+- **`credit_spread` redesign** (proxy mode, default via `from_fred`): the ICE
+  history here is ~3y, so the old gap AR(1) jumped to a short-sample fair value.
+  Now: dynamics from 40y of month-end Baa−10y. Point = median of h-month
+  proportional changes; fan = weighted quantiles with level conditioning
+  (`change_sample`: nearest 33% of starting levels carry half the weight);
+  HY/IG scaled by log-change vol ratio (live 1.38 / 1.16); p05/p95 rows;
+  12m move probabilities; fair value = Baa log gap to a 1990+ regression on
+  log VIX / slope / 10y (R² 0.67), a signal not a path driver.
+  **`backtest_spread_density`** (310 origins 2000-25, 3/6/12m): median RMSE
+  0.434/0.631/0.836 ties no-change 0.434/0.625/0.840, beats mean reversion
+  0.441/0.648/0.876; pinball 0.081/0.122/0.168 vs level benchmark
+  0.085/0.129/0.185; 5-95% coverage 91/89/87%. Script
+  `scripts/validate_spread_distribution.py`. Caveat: the 5% HY tail (≈2.1%) is
+  below HY's all-time tight.
+- Live: HY 3.34% → 12m median 3.50% (68% 2.68-4.74, 90% 2.11-6.70), P(≥100bp
+  wider) 25%, P(≥50bp tighter) 24%, 132bp rich to fair value (z −2.1). IG 0.90
+  → 0.94. Total return HY +6.0% / IG +5.5%.
+- **Scenario stance**: valuation under a shock = spread move − fair-value move
+  (`_hy_fair_value_shift_pp`); term-premium shock now NEUTRAL (was RISK-ON).
+- TCRED Forecasts: **Spread Outlook** panel (median, 68/90% bands, fair-value
+  line, move odds) replaces the two OAS path charts. **300 pass**.
+- Remaining follow-ups: front-end policy-path model, Treasury / FRED-MD data
+  sources, rating buckets.
+
+Iteration 49 (2026-11-17). **SEC filings soft data validated —
 going-concern language leads defaults; third default variant
 `default_cycle_filings`.**
 

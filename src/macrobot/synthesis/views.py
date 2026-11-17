@@ -533,6 +533,20 @@ def regime_view(
             evidence[f"{tag}_oas_12m_fcst_pct"] = oas_12m
         if not np.isnan(gap):
             evidence[f"{tag}_oas_fairvalue_gap_pct"] = gap
+        # Distribution read: 5% / 95% at 12m and the odds of a large move.
+        widen_bp, tighten_bp = (100, 50) if tag == "hy" else (30, 15)
+        for key, var in (
+            (f"{tag}_oas_12m_p05_pct", f"{tag}_oas_p05_h12"),
+            (f"{tag}_oas_12m_p95_pct", f"{tag}_oas_p95_h12"),
+            (f"{tag}_prob_widen_{widen_bp}bp_12m", f"{tag}_prob_widen_{widen_bp}bp"),
+            (f"{tag}_prob_tighten_{tighten_bp}bp_12m", f"{tag}_prob_tighten_{tighten_bp}bp"),
+        ):
+            val = _terminal("credit_spread", var)
+            if not np.isnan(val):
+                evidence[key] = val
+    gap_z = _terminal("credit_spread", "oas_gap_z")
+    if not np.isnan(gap_z):
+        evidence["oas_valuation_z"] = gap_z
 
     # Credit default / loss cycle — where we are in the default cycle. Current
     # realized loss rate, the 4q-ahead forecast, and the direction (rising =
@@ -979,6 +993,7 @@ class ScenarioImpact:
     stance: CreditView
     total_return: CreditTotalReturn
     transmission: Transmission | None = None
+    d_hy_fair_value_pp: float | None = None   # how far HY fair value moves in the shock
 
 
 def scenario_impact(
@@ -987,8 +1002,9 @@ def scenario_impact(
     transmission_config: TransmissionConfig | None = None,
 ) -> ScenarioImpact:
     """Run one `MacroScenario` through the models (if it has a macro shock), then
-    the credit stance and the total-return calc. A spread blowout reads *cheaper*
-    in the stance (gap up) yet hits total-return P&L — the tension the desk weighs."""
+    the credit stance and the total-return calc. Only widening *beyond* the move
+    in fair value reads cheaper in the stance — and it still hits total-return
+    P&L, the tension the desk weighs."""
     cfg = tr_config or TotalReturnConfig()
     tx = transmit(store, scenario.macro, transmission_config) if scenario.macro else None
     d_rate = scenario.rate_bp / 100.0 + (tx.d_10y_bp / 100.0 if tx else 0.0)
@@ -996,8 +1012,11 @@ def scenario_impact(
     d_ig = (cfg.ig_spread_beta * scenario.spread_bp / 100.0
             + ((tx.d_ig_oas_pp or 0.0) if tx else 0.0))
     d_loss = scenario.loss_pp + ((tx.d_corp_loss_pp or 0.0) if tx else 0.0)
+    # Valuation under the shock = spread move net of the fair-value move: a
+    # widening that fundamentals justify (higher vol, steeper curve) is not "cheap".
+    d_fv = _hy_fair_value_shift_pp(store, scenario.macro, tx) if tx else None
     shock = CreditShock(
-        name=scenario.name, gap_shift_pp=d_hy, loss_shift_pp=d_loss,
+        name=scenario.name, gap_shift_pp=d_hy - (d_fv or 0.0), loss_shift_pp=d_loss,
         vol_mult=scenario.vol_mult, funding_z_shift=scenario.funding_z,
     )
     stance = credit_view_scenario(store, shock)
@@ -1005,7 +1024,27 @@ def scenario_impact(
         store, config=cfg, rate_shock_pp=d_rate, spread_shock_pp=d_hy,
         ig_spread_shock_pp=d_ig, loss_shock_pp=d_loss,
     )
-    return ScenarioImpact(scenario.name, scenario.label, stance, tr, tx)
+    return ScenarioImpact(scenario.name, scenario.label, stance, tr, tx, d_fv)
+
+
+def _hy_fair_value_shift_pp(
+    store: ForecastStore, macro: MacroShock | None, tx: Transmission,
+) -> float | None:
+    """ΔHY fair value (pp) under a macro shock, from credit_spread's stored log
+    fair-value sensitivities (log VIX, slope, 10y level)."""
+    df = store.latest("credit_spread")
+    if df.empty or macro is None:
+        return None
+    r = df.drop_duplicates("variable", keep="last").set_index("variable")["point"]
+    need = ("fv_coef_logvix", "fv_coef_slope", "fv_coef_rate", "fv_vix_now",
+            "hy_oas_fairvalue")
+    if any(k not in r for k in need):
+        return None
+    vix0 = float(r["fv_vix_now"])
+    d_log = (float(r["fv_coef_logvix"]) * np.log(max(vix0 + macro.vix, 1.0) / vix0)
+             + float(r["fv_coef_slope"]) * tx.d_slope_bp / 100.0
+             + float(r["fv_coef_rate"]) * tx.d_10y_bp / 100.0)
+    return float(r["hy_oas_fairvalue"]) * float(np.exp(d_log) - 1.0)
 
 
 def scenario_grid(

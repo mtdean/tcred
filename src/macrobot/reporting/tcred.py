@@ -106,6 +106,22 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1093/rfs/hhn098"},
         "notebook": _NB_BASE + "10_funding_stress.ipynb",
     },
+    "spread_outlook": {
+        "label": "Spread Outlook",
+        "explanation": (
+            "Median path and fan come from 40 years of Baa−10y spread history: "
+            "h-month proportional moves, with history that started from a similar "
+            "spread level given half the weight, scaled to each index. Backtest "
+            "(310 monthly origins, 2000-25): spread levels are not forecastable "
+            "beyond no-change (the median ties it and beats mean reversion), but the "
+            "fan is calibrated — 5-95% band covered 87-91% — and beats a plain "
+            "historical-moves distribution by 5-9%. Fair value is a cheap/rich "
+            "signal (log VIX, slope, 10y), not a path driver."
+        ),
+        "paper": {"cite": "Collin-Dufresne, Goldstein & Martin (2001, JF)",
+                  "link": "https://doi.org/10.1111/0022-1082.00402"},
+        "notebook": None,
+    },
     "soft_data": {
         "label": "Beige Book Credit Stress",
         "explanation": (
@@ -166,6 +182,44 @@ def floating_rate_block(store: ForecastStore) -> dict | None:
         "curve_source": "pensford" if src >= 0.5 else "treasury_fwd+pensford_spot",
         "path": path,
     }
+
+
+def spread_outlook_block(store: ForecastStore) -> dict | None:
+    """HY / IG spread distribution forecast from the latest `credit_spread` run:
+    median path with 16-84% and 5-95% bands, fair value, and the 12m odds of a
+    large widening / tightening. Pure read; None before the first proxy-mode run."""
+    df = store.latest("credit_spread")
+    if df.empty:
+        return None
+    r = df.drop_duplicates("variable", keep="last").set_index("variable")
+    out: dict = {"valuation_z": None, "indices": {}}
+    if "oas_gap_z" in r.index:
+        out["valuation_z"] = float(r.loc["oas_gap_z", "point"])
+    for tag, (widen, tighten) in (("hy", (100, 50)), ("ig", (30, 15))):
+        if f"{tag}_oas_p05_h1" not in r.index:
+            continue
+        path = [{"h": 0, "median": float(r.loc[f"{tag}_oas_h0", "point"]),
+                 "p05": None, "p16": None, "p84": None, "p95": None}]
+        h = 1
+        while f"{tag}_oas_h{h}" in r.index:
+            row = r.loc[f"{tag}_oas_h{h}"]
+            path.append({"h": h, "median": float(row["point"]),
+                         "p16": float(row["lower"]), "p84": float(row["upper"]),
+                         "p05": float(r.loc[f"{tag}_oas_p05_h{h}", "point"]),
+                         "p95": float(r.loc[f"{tag}_oas_p95_h{h}", "point"])})
+            h += 1
+
+        def pt(var: str) -> float | None:
+            return float(r.loc[var, "point"]) if var in r.index else None
+
+        out["indices"][tag] = {
+            "now": path[0]["median"], "path": path,
+            "fair_value": pt(f"{tag}_oas_fairvalue"), "gap": pt(f"{tag}_oas_gap"),
+            "vol_scale": pt(f"{tag}_vol_scale"),
+            "widen_bp": widen, "prob_widen": pt(f"{tag}_prob_widen_{widen}bp"),
+            "tighten_bp": tighten, "prob_tighten": pt(f"{tag}_prob_tighten_{tighten}bp"),
+        }
+    return out if out["indices"] else None
 
 
 def soft_data_block(n_releases: int = 64) -> dict | None:
@@ -477,6 +531,7 @@ def tcred_views_payload(
             # The macro → credit chain behind the numbers (None = desk-only shock).
             "transmission": (None if si.transmission is None else
                              {k: _clean(v) for k, v in vars(si.transmission).items()}),
+            "d_hy_fair_value_pp": _clean(si.d_hy_fair_value_pp),
         }
         for si in scenario_grid(store)
     ]
@@ -499,6 +554,11 @@ def tcred_views_payload(
     fr = floating_rate_block(store)
     if fr is not None:
         payload["floating_rate"] = fr
+
+    # Spread distribution forecast (median path + calibrated fan + move odds).
+    so = spread_outlook_block(store)
+    if so is not None:
+        payload["spread_outlook"] = so
 
     # Soft data (Beige Book) behind the default view.
     sd = soft_data_block()

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
@@ -25,10 +26,12 @@ class FredSource(DataSource):
 
     name = "fred"
 
-    def __init__(self, api_key: str | None = None, cache_dir: Path | None = None) -> None:
+    def __init__(self, api_key: str | None = None, cache_dir: Path | None = None,
+                 cache_ttl_hours: float = 12.0) -> None:
         self.api_key = api_key or SETTINGS.fred_api_key  # may be None until a fetch is needed
         self.cache_dir = cache_dir or SETTINGS.cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.cache_ttl_hours = cache_ttl_hours
 
     def supports_vintage(self) -> bool:
         return True
@@ -78,10 +81,18 @@ class FredSource(DataSource):
         vintage: date | None = None,
     ) -> Series:
         cache = self._cache_path(series_id, start, end, vintage)
-        if cache.exists():
+        if cache.exists() and not self._is_stale(cache, end, vintage):
             s = pd.read_csv(cache, index_col=0, parse_dates=True).iloc[:, 0]
         else:
-            obs = self._fetch_observations(series_id, start, end, vintage)
+            try:
+                obs = self._fetch_observations(series_id, start, end, vintage)
+            except Exception:
+                if not cache.exists():
+                    raise
+                # Refresh failed (offline / rate limit): serve the stale copy.
+                s = pd.read_csv(cache, index_col=0, parse_dates=True).iloc[:, 0]
+                return Series(series_id=series_id, values=s, source=self.name,
+                              vintage=vintage, meta={"stale": True})
             idx = pd.to_datetime([o["date"] for o in obs])
             vals = pd.to_numeric(
                 pd.Series([o["value"] for o in obs]).replace(".", pd.NA), errors="coerce"
@@ -89,6 +100,15 @@ class FredSource(DataSource):
             s = pd.Series(vals.to_numpy(), index=idx, name=series_id).dropna()
             s.to_frame().to_csv(cache)
         return Series(series_id=series_id, values=s, source=self.name, vintage=vintage)
+
+    def _is_stale(self, cache: Path, end: date | None, vintage: date | None) -> bool:
+        """An open-ended pull (no vintage, window reaching today) goes stale after
+        `cache_ttl_hours` — new observations keep arriving. Closed windows and
+        as-of vintages never change, so they are cached for good."""
+        if vintage is not None or (end is not None and end < date.today()):
+            return False
+        age_h = (time.time() - cache.stat().st_mtime) / 3600.0
+        return age_h > self.cache_ttl_hours
 
     def get_panel(
         self,

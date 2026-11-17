@@ -159,3 +159,22 @@ def test_desk_overlay_uses_ig_beta(tmp_path):
     d_hy = hit["hy"]["d_spread_bp"] - base["hy"]["d_spread_bp"]
     d_ig = hit["ig"]["d_spread_bp"] - base["ig"]["d_spread_bp"]
     assert d_ig == pytest.approx(TotalReturnConfig().ig_spread_beta * d_hy)
+
+
+def test_scenario_valuation_nets_out_fair_value_move(tmp_path):
+    """A widening matched by a higher fair value must not read as 'cheap'."""
+    from macrobot.synthesis import MacroScenario, MacroShock
+    from macrobot.synthesis.views import scenario_impact
+
+    s = _store(tmp_path)
+    s.append(_fc("credit_spread", [
+        ("hy_oas_h0", 0, 3.0), ("hy_oas_h12", 12, 3.0),
+        ("hy_oas_fairvalue", 0, 3.0), ("hy_oas_gap", 0, 0.0),
+        ("fv_coef_logvix", 0, 0.4), ("fv_coef_slope", 0, 0.1), ("fv_coef_rate", 0, -0.05),
+        ("fv_vix_now", 0, 20.0),
+    ]))
+    si = scenario_impact(s, MacroScenario("v", "v", macro=MacroShock(vix=10.0)))
+    # VIX +10: spread +0.07·10·4 = 2.8pp; fair value 3.0·(1.5^0.4 − 1) ≈ +0.53pp.
+    assert si.d_hy_fair_value_pp == pytest.approx(3.0 * (1.5 ** 0.4 - 1.0))
+    assert si.stance.evidence["hy_oas_fairvalue_gap_pct"] == pytest.approx(
+        2.8 - si.d_hy_fair_value_pp)

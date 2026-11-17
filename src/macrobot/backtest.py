@@ -469,6 +469,67 @@ def backtest_credit_spread(
     return (metrics, details) if return_details else metrics
 
 
+def backtest_spread_density(
+    horizons: tuple[int, ...] = (3, 6, 12), *, first_origin: str = "2000-01-31",
+    series_id: str = "BAA10Y", analog_frac: float | None = None,
+    analog_weight: float | None = None,
+) -> pd.DataFrame:
+    """Out-of-sample test of the credit_spread distribution forecast on its
+    long-history proxy (month-end Baa−10y, expanding window, monthly origins).
+
+    Per horizon: point RMSE of the model median vs no-change and vs AR(1)
+    mean reversion to the expanding mean; mean pinball loss over the 5/16/50/84/95%
+    quantiles for the model vs an unconditional *level*-change distribution
+    (historical simulation); and coverage of the model's 5-95% band."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.credit.credit_spread import (
+        CreditSpreadConfig,
+        change_sample,
+        weighted_quantile,
+    )
+
+    cfg = CreditSpreadConfig()
+    frac = cfg.analog_frac if analog_frac is None else analog_frac
+    weight = cfg.analog_weight if analog_weight is None else analog_weight
+    s = (FredSource().get_series(series_id).values.astype(float)
+         .resample("ME").last().dropna())
+    s = s[s.index < pd.Timestamp(date.today()).to_period("M").start_time]   # full months
+    taus = np.array([0.05, 0.16, 0.5, 0.84, 0.95])
+
+    def pinball(q: np.ndarray, y: float) -> float:
+        return float(np.mean(np.maximum(taus * (y - q), (taus - 1.0) * (y - q))))
+
+    rows = []
+    origins = s.index[(s.index >= first_origin)][:-max(horizons)]
+    for h in horizons:
+        e_rw, e_mr, e_md, pb_m, pb_b, cov = [], [], [], [], [], []
+        for t in origins:
+            y = s.loc[:t].to_numpy()
+            ls, s0, act = np.log(y), float(y[-1]), float(s.shift(-h).loc[t])
+            q = s0 * np.exp(weighted_quantile(
+                *change_sample(ls, h, analog_frac=frac, analog_weight=weight), taus))
+            q_lvl = s0 + np.quantile(y[h:] - y[:-h], taus)
+            mu = y.mean()
+            phi = float(np.sum((y[1:] - mu) * (y[:-1] - mu)) / np.sum((y[:-1] - mu) ** 2))
+            e_rw.append(s0 - act)
+            e_mr.append(mu + phi ** h * (s0 - mu) - act)
+            e_md.append(q[2] - act)
+            pb_m.append(pinball(q, act))
+            pb_b.append(pinball(q_lvl, act))
+            cov.append(q[0] <= act <= q[4])
+
+        def rmse(e: list[float]) -> float:
+            return float(np.sqrt(np.mean(np.square(e))))
+
+        rows.append({
+            "horizon_m": h, "n": len(origins), "rmse_no_change": rmse(e_rw),
+            "rmse_mean_reversion": rmse(e_mr), "rmse_model_median": rmse(e_md),
+            "pinball_model": float(np.mean(pb_m)), "pinball_level_benchmark": float(np.mean(pb_b)),
+            "coverage_90": float(np.mean(cov)),
+        })
+    return pd.DataFrame(rows)
+
+
 def backtest_default_cycle(
     n_quarters: int = 16, *, include_soft: bool = True, return_details: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
