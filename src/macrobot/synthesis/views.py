@@ -788,16 +788,25 @@ def credit_view_scenario(
 
 @dataclass(frozen=True)
 class TotalReturnConfig:
-    """Effective durations (yrs) + a loss scaler for the 12m total-return estimate.
+    """Per-index durations, maturity-matched base rates, loss mapping and spread
+    beta for the 12m total-return estimate.
 
     Durations are index-level approximations (swap for live index duration when
-    available); one duration serves both the rate and spread sensitivity. The
-    loss term is the charge-off-based loss rate (`default_cycle`) × `loss_multiplier`
-    — a conservative bank-loan proxy for HY bond losses."""
+    available); one duration serves both the rate and spread sensitivity. Carry is
+    the maturity-matched Treasury (HY ≈ 5y, IG ≈ 10y; falls back to the 10y) plus
+    OAS. Expected loss maps the `default_cycle` charge-off proxy to each index:
+    loss = charge-off × `{tag}_loss_multiplier`. Long-run C&I charge-offs average
+    ~0.75%, vs HY default ~4% × 60% LGD ≈ 2.4% (→ ×3) and IG ≈ 0.1% × 60% (→ ×0.1).
+    Scenario spread shocks are quoted in HY bp; IG moves `ig_spread_beta` × that
+    (IG/HY ΔOAS ≈ 0.33 in 2008, 0.45 in 2020, ~0.3 in 2022)."""
 
     hy_duration: float = 4.0
     ig_duration: float = 7.0
-    loss_multiplier: float = 1.0
+    hy_rate_concept: str = "ust_5y"
+    ig_rate_concept: str = "ust_10y"
+    hy_loss_multiplier: float = 3.0
+    ig_loss_multiplier: float = 0.1
+    ig_spread_beta: float = 0.4
     horizon_m: int = 12
 
 
@@ -833,8 +842,9 @@ def credit_total_return(
     and expected loss (default_cycle). Frames the rates forecast for credit.
 
     The `*_shock_pp` args add a what-if on top of the model forecast: extra rate
-    move, extra OAS move, and an extra loss-rate jump (all in percentage points)
-    — used by `scenario_grid` to stress total return."""
+    move (parallel), extra OAS move (HY pp; IG gets `ig_spread_beta` × it), and a
+    jump in the charge-off proxy (pp; scaled per index by its loss multiplier) —
+    used by `scenario_grid` to stress total return."""
     from macrobot.synthesis.ensemble import forecast_ensemble
 
     cfg = config or TotalReturnConfig()
@@ -842,15 +852,22 @@ def credit_total_return(
     ev = regime_view(store, scenario, config=None).evidence
     ens = forecast_ensemble(store, scenario)
 
-    rate_now = _ensemble_point(ens, "ust_10y", 0)
-    rate_fwd = _ensemble_point(ens, "ust_10y", h)
     loss_rate = ev.get("default_rate_pct")
-    base_loss = (float(loss_rate) * cfg.loss_multiplier
+    base_loss = (float(loss_rate)
                  if loss_rate is not None and np.isfinite(loss_rate) else 0.0)
-    expected_loss = base_loss + loss_shock_pp
 
     out: dict[str, dict[str, float]] = {}
-    for tag, dur in (("hy", cfg.hy_duration), ("ig", cfg.ig_duration)):
+    for tag, dur, rate_concept, loss_mult, spread_beta in (
+        ("hy", cfg.hy_duration, cfg.hy_rate_concept, cfg.hy_loss_multiplier, 1.0),
+        ("ig", cfg.ig_duration, cfg.ig_rate_concept, cfg.ig_loss_multiplier,
+         cfg.ig_spread_beta),
+    ):
+        rate_now = _ensemble_point(ens, rate_concept, 0)
+        rate_fwd = _ensemble_point(ens, rate_concept, h)
+        if rate_now is None and rate_concept != "ust_10y":   # maturity-matched → 10y
+            rate_now = _ensemble_point(ens, "ust_10y", 0)
+            rate_fwd = _ensemble_point(ens, "ust_10y", h)
+        expected_loss = (base_loss + loss_shock_pp) * loss_mult
         oas_now = ev.get(f"{tag}_oas_pct")
         oas_fwd = ev.get(f"{tag}_oas_12m_fcst_pct")
         if (oas_now is None or rate_now is None
@@ -860,7 +877,7 @@ def credit_total_return(
         fwd_d_rate = (float(rate_fwd) - float(rate_now)) if rate_fwd is not None else 0.0
         fwd_d_spread = (float(oas_fwd) - float(oas_now)) if oas_fwd is not None else 0.0
         d_rate = fwd_d_rate + rate_shock_pp
-        d_spread = fwd_d_spread + spread_shock_pp
+        d_spread = fwd_d_spread + spread_beta * spread_shock_pp
         rate_pnl = -dur * d_rate
         spread_pnl = -dur * d_spread
         total = carry + rate_pnl + spread_pnl - expected_loss
@@ -869,6 +886,7 @@ def credit_total_return(
         breakeven_bp = (total / dur) * 100.0 if dur > 0 else float("nan")
         out[tag] = {
             "total_return": total,
+            "base_rate": float(rate_now),
             "carry": carry,
             "rate_pnl": rate_pnl,
             "spread_pnl": spread_pnl,
@@ -886,8 +904,10 @@ def credit_total_return(
 @dataclass(frozen=True)
 class MacroScenario:
     """A named stress, in desk units, applied to both the credit stance and the
-    total-return P&L. rate_bp/spread_bp = parallel 10y / OAS shifts; loss_pp = a
-    loss-rate jump; vol_mult scales rates vol; funding_z shifts the stress z."""
+    total-return P&L. rate_bp = parallel Treasury shift; spread_bp = HY OAS shift
+    (IG moves `TotalReturnConfig.ig_spread_beta` × it); loss_pp = jump in the
+    charge-off proxy (≈×3 for HY loss); vol_mult scales rates vol; funding_z
+    shifts the stress z."""
 
     name: str
     label: str
@@ -902,13 +922,13 @@ class MacroScenario:
 SCENARIO_LIBRARY: tuple[MacroScenario, ...] = (
     MacroScenario("baseline", "Model baseline (no shock)"),
     MacroScenario("rate_shock", "Rate shock: +150bp 10y", rate_bp=150.0),
-    MacroScenario("inflation_spike", "Inflation surprise: +200bp rates, +100bp OAS",
+    MacroScenario("inflation_spike", "Inflation surprise: +200bp rates, HY +100bp",
                   rate_bp=200.0, spread_bp=100.0, vol_mult=1.4),
-    MacroScenario("loss_spike", "Loss-rate jump: +2pp losses, +150bp OAS",
-                  loss_pp=2.0, spread_bp=150.0, vol_mult=1.3),
-    MacroScenario("risk_off", "Risk-off blowout: +300bp OAS, vol ×1.8, funding +2",
+    MacroScenario("loss_spike", "Default wave: charge-offs +1pp (HY loss +3pp), HY +150bp",
+                  loss_pp=1.0, spread_bp=150.0, vol_mult=1.3),
+    MacroScenario("risk_off", "Risk-off blowout: HY +300bp, vol ×1.8, funding +2",
                   spread_bp=300.0, vol_mult=1.8, funding_z=2.0, loss_pp=0.5),
-    MacroScenario("soft_landing", "Soft landing: −50bp OAS, −25bp rates, vol ×0.8",
+    MacroScenario("soft_landing", "Soft landing: HY −50bp, −25bp rates, vol ×0.8",
                   spread_bp=-50.0, rate_bp=-25.0, vol_mult=0.8, funding_z=-0.5),
 )
 

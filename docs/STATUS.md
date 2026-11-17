@@ -4,7 +4,27 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-06-15 (iteration 42). **Forecast-skill scorecard — which
+_Last updated: 2026-11-17 (iteration 43). **Gap-fix loop begins — scenario /
+total-return corrections (IG vs HY now realistic).**
+
+- New /loop (2026-11-17) works the gap audit in order: (1) scenario/TR fixes,
+  (2) floating-rate SOFR-path view (Pensford forward curve) + borrower interest
+  coverage, (3) default-model upgrade incl. SOFT DATA (Beige Book, earnings-call
+  text → stress indices), (4) consumer credit-loss model, (5) core-PCE component
+  inflation model. Each step also updates the matching TCRED tab.
+- `credit_total_return` fixes: (a) scenario spread shocks are HY bp, IG moves
+  `ig_spread_beta`=0.4× (was the same bp → IG lost MORE than HY); (b) expected
+  loss is per index — charge-off proxy × 3 (HY: ~4% default × 60% LGD) / × 0.1
+  (IG); was one shared loss; (c) carry uses the maturity-matched Treasury
+  (`ust_5y` for HY, `ust_10y` for IG; falls back to 10y) and emits `base_rate`.
+  Scenario labels restated in HY bp; loss_spike now +1pp charge-offs (≈+3pp HY).
+- Live: baseline HY +4.3% / IG +3.7%; **risk_off HY −9.2% / IG −4.7%** (was
+  −7.0 / −18.3); loss_spike HY −4.7 / IG −0.6. TCRED Forecasts tab shows base
+  rate + the beta/loss convention. 3 new tests; **258 pass**.
+- Remaining from step 1: model-propagated scenarios (BVAR/SW conditional paths
+  → default + spread models) instead of desk-unit shocks.
+
+Iteration 42 (2026-06-15). **Forecast-skill scorecard — which
 forecasts to trust, surfaced on the dashboard.**
 
 - `synthesis.forecast_skill(metrics)` → per-concept best model vs its naive

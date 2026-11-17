@@ -23,14 +23,19 @@ def _fc(model_id: str, rows: list[tuple[str, int, float]]) -> Forecast:
 
 
 def _store(tmp_path, *, rate_now=4.0, rate_12m=4.5, hy_oas=3.0, hy_oas_12m=3.2,
-           loss=0.6) -> ForecastStore:
+           ig_oas=1.0, ig_oas_12m=1.0, loss=0.6, y5_now=None) -> ForecastStore:
     s = ForecastStore(tmp_path / "f.parquet")
     # Two curve models so the ust_10y ensemble row forms at h=0 and h=12.
     for mid, bump in (("acm_term_structure", 0.0), ("diebold_li_dns", 0.0)):
-        s.append(_fc(mid, [("y_120m", 0, rate_now + bump), ("y_120m", 12, rate_12m + bump)]))
+        rows = [("y_120m", 0, rate_now + bump), ("y_120m", 12, rate_12m + bump)]
+        if y5_now is not None:
+            rows += [("y_60m", 0, y5_now), ("y_60m", 12, y5_now)]
+        s.append(_fc(mid, rows))
     s.append(_fc("credit_spread", [
         ("hy_oas_h0", 0, hy_oas), ("hy_oas_h12", 12, hy_oas_12m),
         ("hy_oas_fairvalue", 0, hy_oas), ("hy_oas_gap", 0, 0.0),
+        ("ig_oas_h0", 0, ig_oas), ("ig_oas_h12", 12, ig_oas_12m),
+        ("ig_oas_fairvalue", 0, ig_oas), ("ig_oas_gap", 0, 0.0),
     ]))
     s.append(_fc("default_cycle", [
         ("default_rate_h0", 0, loss), ("default_rate_4q_change", 4, 0.0),
@@ -39,7 +44,7 @@ def _store(tmp_path, *, rate_now=4.0, rate_12m=4.5, hy_oas=3.0, hy_oas_12m=3.2,
 
 
 def test_total_return_decomposition_adds_up(tmp_path):
-    cfg = TotalReturnConfig(hy_duration=4.0, loss_multiplier=1.0)
+    cfg = TotalReturnConfig(hy_duration=4.0, hy_loss_multiplier=1.0)
     tr = credit_total_return(_store(tmp_path), config=cfg)
     hy = tr.indices["hy"]
     # carry = rate(4.0) + oas(3.0) = 7.0
@@ -103,3 +108,33 @@ def test_risk_off_scenario_stance_is_risk_off_when_signals_present(tmp_path):
     s.append(_fc("funding_stress", [("funding_stress_z", 0, 0.0)]))
     grid = {g.name: g for g in scenario_grid(s)}
     assert grid["risk_off"].stance.stance == "risk_off"
+
+
+def test_loss_is_index_specific(tmp_path):
+    tr = credit_total_return(_store(tmp_path, loss=0.8)).indices
+    # HY loss ≈ charge-off × 3 (default × LGD); IG ≈ charge-off × 0.1
+    assert tr["hy"]["expected_loss"] == pytest.approx(2.4)
+    assert tr["ig"]["expected_loss"] == pytest.approx(0.08)
+
+
+def test_hy_carry_uses_matched_maturity_rate(tmp_path):
+    tr = credit_total_return(_store(tmp_path, y5_now=3.6)).indices
+    assert tr["hy"]["base_rate"] == pytest.approx(3.6)   # 5y for HY
+    assert tr["ig"]["base_rate"] == pytest.approx(4.0)   # 10y for IG
+    # No 5y in the store → HY falls back to the 10y.
+    tr2 = credit_total_return(_store(tmp_path / "b")).indices
+    assert tr2["hy"]["base_rate"] == pytest.approx(4.0)
+
+
+def test_risk_off_hits_hy_harder_than_ig(tmp_path):
+    # The old uniform-bp shock made IG (longer duration) lose MORE than HY.
+    grid = {g.name: g for g in scenario_grid(_store(tmp_path))}
+    base = grid["baseline"].total_return.indices
+    shock = grid["risk_off"].total_return.indices
+    hy_hit = shock["hy"]["total_return"] - base["hy"]["total_return"]
+    ig_hit = shock["ig"]["total_return"] - base["ig"]["total_return"]
+    assert hy_hit < ig_hit < 0
+    # IG spread move = beta × HY move
+    d_hy = shock["hy"]["d_spread_bp"] - base["hy"]["d_spread_bp"]
+    d_ig = shock["ig"]["d_spread_bp"] - base["ig"]["d_spread_bp"]
+    assert d_ig == pytest.approx(TotalReturnConfig().ig_spread_beta * d_hy)
