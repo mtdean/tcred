@@ -47,7 +47,9 @@ def _store(tmp_path) -> ForecastStore:
         ("sat_corp_loss_d_baa", 0, 0.15), ("sat_consumer_loss_d_u", 0, 0.074),
         ("sat_consumer_loss_sloos_card", 0, 0.042),
         ("sat_hy_per_baa", 0, 4.0), ("sat_ig_per_baa", 0, 1.0),
-        ("sat_rates_vol_d_vix", 0, 0.02), ("sat_funding_d_vix", 0, 0.05)]))
+        ("sat_rates_vol_d_vix", 0, 0.02), ("sat_funding_d_vix", 0, 0.05),
+        ("sat_spread_d_log_rvol", 0, 0.28), ("sat_spread_d_funding_z", 0, 0.08),
+        ("sat_corp_loss_sloos_ci", 0, 0.008)]))
     s.append(_fc("policy_path", [(f"policy_rate_h{h}", h, 3.9 + 0.01 * h) for h in range(13)]))
     fl = [(v, h, x) for h in range(37) for v, x in (("base_rate", 4.0 + 0.01 * h),
                                                      ("coupon", 9.25 + 0.01 * h))]
@@ -119,3 +121,32 @@ def test_shock_timing_and_direction(kit):
         d["d_corp_loss_pp"] / 2)
     assert fast["paths"]["share_icr_lt_1"][12] > base["paths"]["share_icr_lt_1"][12]
     assert fast["total_return"]["hy"]["total_return"] < base["total_return"]["hy"]["total_return"]
+
+
+def test_every_input_moves_a_path(kit):
+    """No dead sliders: each input, moved alone, changes at least one path."""
+    base = stress_response(kit)
+    for spec in kit["inputs"]:
+        r = stress_response(kit, {spec["key"]: spec["max"]})
+        moved = [k for k, v in r["paths"].items() if v != base["paths"][k]]
+        assert moved, spec["key"]
+
+
+def test_rates_vol_and_funding_overlays_reach_spreads(kit):
+    base = stress_response(kit)
+    vol = stress_response(kit, {"vol_mult": 2.0})
+    assert vol["deltas"]["d_hy_oas_pp"] == pytest.approx(4.0 * 0.28 * 0.6931471806)
+    assert vol["total_return"]["hy"]["total_return"] < base["total_return"]["hy"]["total_return"]
+    width = lambda r: r["paths"]["ust10_band"]["hi"][-1] - r["paths"]["ust10_band"]["lo"][-1]  # noqa: E731
+    assert width(vol) == pytest.approx(2.0 * width(base))
+    fund = stress_response(kit, {"funding_z": 2.0})
+    assert fund["deltas"]["d_hy_oas_pp"] == pytest.approx(4.0 * 0.08 * 2.0)
+    # bank tightening reaches corporate losses, not only cards
+    assert stress_response(kit, {"sloos": 50.0})["deltas"]["d_corp_loss_pp"] == pytest.approx(0.4)
+
+
+def test_spread_fan_keeps_proportional_width(kit):
+    base, r = stress_response(kit), stress_response(kit, {"vix": 20.0}, phase_months=1)
+    for k in ("p16", "p84"):
+        assert r["paths"]["hy"][k][-1] / r["paths"]["hy"]["median"][-1] == pytest.approx(
+            base["paths"]["hy"][k][-1] / base["paths"]["hy"]["median"][-1])

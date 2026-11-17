@@ -127,11 +127,15 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
             "Your macro shock runs through an assumed Fed reaction (1.5× core "
             "inflation, 0.8 / 0.4 pass-through to 2y / 10y, +0.3pp unemployment per "
             "+100bp), then through regressions of 4-quarter changes in spreads and "
-            "losses on changes in VIX, unemployment, curve slope and bank tightening "
-            "(1990+). HY / IG move 4× / 1× the Baa spread. Market variables phase in "
-            "over the chosen months; losses move linearly to their 12-month change. "
-            "These are average historical sensitivities, not a forecast of any one "
-            "episode."
+            "losses on changes in VIX, unemployment, curve slope, rates volatility, "
+            "funding stress and bank tightening (1990+, leaving out 2020Q2-2021Q4, "
+            "when unemployment spiked but relief programs pushed losses down). "
+            "HY / IG move 4× / 1× the Baa spread. Market variables phase in over the "
+            "chosen months; losses move linearly to their 12-month change. Shaded "
+            "ranges: spreads keep their baseline proportional 16-84% width; the "
+            "10-year shows ±1σ of rates volatility. These are average historical "
+            "sensitivities, not a forecast of any one episode; the rates-vol and "
+            "funding links to spreads are loose (t-stats 1.4-1.7)."
         ),
         "paper": {"cite": "Hirtle, Kovner, Vickery & Bhanot (2016, JBF) — CLASS model",
                   "link": "https://doi.org/10.1016/j.jbankfin.2015.09.021"},

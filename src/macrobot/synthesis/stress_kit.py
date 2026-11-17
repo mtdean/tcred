@@ -13,12 +13,18 @@ flags any mismatch. `tests/test_stress_kit.py` asserts the same equality here.
 Inputs (all deltas over the next 12 months unless noted):
     core_pce_pp, unrate_pp, vix, sloos, term_premium_bp, policy_bp  — MacroShock
     vol_mult (rates vol ×), funding_z (shift)                       — extra overlays on
-                                                                       top of what VIX implies
+                                                                       top of what VIX implies;
+                                                                       the totals feed spreads
     ebitda_pct                                                       — borrower EBITDA shock
                                                                        (coverage chart only)
 Path timing: market variables (rates, spreads, EBITDA) reach their full move
 after `phase_months` and hold; loss rates move linearly to their 4-quarter
 change at month 12 (the satellites are 4q-change regressions).
+
+Uncertainty bands: the spread fans keep their baseline *proportional* width
+around the shifted median (the spread forecast is a distribution of log
+changes, so wider spreads carry wider bands); the 10-year band is ±1σ of
+rates vol, σ(h) = rates vol × √(h/12), scaled by the scenario's vol multiple.
 """
 from __future__ import annotations
 
@@ -78,22 +84,27 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
     d_slope = d_10y - d_2y
     d_u = x["unrate_pp"] + pol["unrate_per_100bp"] * d_policy / 100.0
 
-    # 2) spreads and losses (satellites)
+    # 2) volatility and funding respond to the risk shock; sliders add on top
+    vol_mult = x["vol_mult"] * math.exp(sat.get("rates_vol_d_vix", 0.0) * x["vix"])
+    d_funding = x["funding_z"] + sat.get("funding_d_vix", 0.0) * x["vix"]
+
+    # 2b) spreads and losses (satellites)
     d_baa = (sat["spread_d_vix"] * x["vix"] + sat["spread_d_u"] * d_u
-             + sat["spread_d_slope"] * d_slope / 100.0)
+             + sat["spread_d_slope"] * d_slope / 100.0
+             + sat.get("spread_d_log_rvol", 0.0) * math.log(vol_mult)
+             + sat.get("spread_d_funding_z", 0.0) * d_funding)
     d_hy = sat["hy_per_baa"] * d_baa
     d_ig = sat["ig_per_baa"] * d_baa
-    d_corp = sat["corp_loss_d_u"] * d_u + sat["corp_loss_d_baa"] * d_baa
+    d_corp = (sat["corp_loss_d_u"] * d_u + sat["corp_loss_d_baa"] * d_baa
+              + sat.get("corp_loss_sloos_ci", 0.0) * x["sloos"])
     d_card = sat["consumer_loss_d_u"] * d_u + sat["consumer_loss_sloos_card"] * x["sloos"]
 
     # 3) fair value moves too — only widening beyond it reads as cheap
     d_fv_log = (fv["coef_logvix"] * math.log(max(fv["vix_now"] + x["vix"], 1.0) / fv["vix_now"])
                 + fv["coef_slope"] * d_slope / 100.0 + fv["coef_rate"] * d_10y / 100.0)
-    d_hy_fv = fv["hy_fair_value"] * (math.exp(d_fv_log) - 1.0)
-
-    # 3b) volatility and funding respond to the risk shock; sliders add on top
-    vol_mult = x["vol_mult"] * math.exp(sat.get("rates_vol_d_vix", 0.0) * x["vix"])
-    d_funding = x["funding_z"] + sat.get("funding_d_vix", 0.0) * x["vix"]
+    # … and so does spread that pays for higher expected losses (unemployment)
+    d_hy_fv = (fv["hy_fair_value"] * (math.exp(d_fv_log) - 1.0)
+               + sat["hy_per_baa"] * sat["spread_d_u"] * d_u)
 
     # 4) stance votes
     ev, th = kit["stance"]["evidence"], kit["stance"]["thresholds"]
@@ -165,9 +176,21 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
     }
     for tag, d_spread in (("hy", d_hy), ("ig", d_ig)):
         fan = P.get(tag)
-        paths[tag] = None if fan is None else {
-            k: [max(v, 0.0) for v in shifted(fan[k], d_spread, market)]   # type: ignore[union-attr]
-            for k in ("median", "p16", "p84")}
+        if fan is None:
+            paths[tag] = None
+            continue
+        med = [max(v, 0.0) for v in shifted(fan["median"], d_spread, market)]  # type: ignore[union-attr]
+        paths[tag] = {"median": med, **{
+            k: [m * (q / b) if b > 0 else m
+                for m, q, b in zip(med, fan[k], fan["median"], strict=True)]
+            for k in ("p16", "p84")}}
+    rv = kit["stance"]["evidence"].get("rates_vol_bp")
+    if paths["ust10"] is not None and rv is not None:
+        sd = [rv / 100.0 * math.sqrt(h / HORIZON_M) * (1.0 + (vol_mult - 1.0) * market(h))
+              for h in P["h"]]
+        paths["ust10_band"] = {
+            "lo": [v - s for v, s in zip(paths["ust10"], sd, strict=True)],
+            "hi": [v + s for v, s in zip(paths["ust10"], sd, strict=True)]}
     fl = kit.get("floating")
     if fl is not None and P.get("sofr") is not None:
         sofr = shifted(P["sofr"], d_policy / 100.0, market)
@@ -272,14 +295,17 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
     fl_keys = ("spread_pct", "sofr_floor_pct", "leverage_median", "leverage_log_sd",
                "ebitda_growth_pct")
     kit: dict[str, Any] = {
-        "version": 1,
+        "version": 2,
         "inputs": INPUT_SPEC,
         "policy": asdict(transmission or TransmissionConfig()),
         "satellites": {**{k: sat[k] for k in need},
                        "hy_per_baa": sat.get("hy_per_baa", 4.0),
                        "ig_per_baa": sat.get("ig_per_baa", 1.0),
                        "rates_vol_d_vix": sat.get("rates_vol_d_vix", 0.0),
-                       "funding_d_vix": sat.get("funding_d_vix", 0.0)},
+                       "funding_d_vix": sat.get("funding_d_vix", 0.0),
+                       "spread_d_log_rvol": sat.get("spread_d_log_rvol", 0.0),
+                       "spread_d_funding_z": sat.get("spread_d_funding_z", 0.0),
+                       "corp_loss_sloos_ci": sat.get("corp_loss_sloos_ci", 0.0)},
         "fair_value": {"coef_logvix": float(r["fv_coef_logvix"]),
                        "coef_slope": float(r["fv_coef_slope"]),
                        "coef_rate": float(r["fv_coef_rate"]),

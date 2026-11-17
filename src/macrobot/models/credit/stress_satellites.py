@@ -10,13 +10,22 @@ changes in credit outcomes on 4-quarter changes in the scenario variables, over
 a long history that contains several recessions (1990+):
 
     ΔBaa−10y_4q     = a + b_vix·ΔVIX_4q + b_u·Δu_4q + b_slope·Δslope_4q
-    ΔC&I charge-off_4q  = a + b_u·Δu_4q + b_baa·ΔBaa_4q
+                        + b_rvol·Δln(rates vol)_4q + b_fund·Δfunding z_4q
+    ΔC&I charge-off_4q  = a + b_u·Δu_4q + b_baa·ΔBaa_4q + b_sloos·SLOOS_C&I
     Δcard charge-off_4q = a + b_u·Δu_4q + b_sloos·SLOOS_card
     Δln(rates vol)_4q   = a + b_vix·ΔVIX_4q      (realized vol of daily Δ10y)
     Δfunding z_4q       = a + b_vix·ΔVIX_4q      (z-scored 3m CP − bill spread, 1997+)
 
-The last two make the credit stance's volatility and funding votes respond to a
-risk shock instead of sitting at their baseline readings.
+The last two make rates volatility and funding stress respond to a risk shock;
+both then feed the spread equation, so a rates-vol or funding shock set on its
+own also moves spreads (and through them, returns and losses).
+
+The pandemic quarters (`exclude_start`..`exclude_end`, 2020Q2-2021Q4) are left
+out of every equation: unemployment jumped ten points while transfers and
+forbearance pushed charge-offs *down*, which drags the unemployment
+elasticities toward zero (card: 0.07 with those quarters, 0.63 without; C&I:
+0.12 vs 0.19-0.29; spreads: 0.03 vs 0.19). A stress test asks what a
+labor-market shock does absent that policy response.
 
 HY / IG OAS moves are mapped from the Baa−10y move by fixed multipliers
 (`hy_per_baa`, `ig_per_baa` — assumptions documented below), because ICE OAS
@@ -59,11 +68,20 @@ EQUATIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "rates_vol": ("d_log_rvol", ("d_vix",)),
     "funding": ("d_funding_z", ("d_vix",)),
 }
+# equation → extra regressors, used when the panel carries them
+OPTIONAL_REGRESSORS: dict[str, tuple[str, ...]] = {
+    "spread": ("d_log_rvol", "d_funding_z"),
+    "corp_loss": ("sloos_ci",),
+}
 
 
 @dataclass(frozen=True)
 class StressSatelliteConfig(ModelConfig):
     sample_start: date = date(1990, 1, 1)
+    # Quarters left out of the fit (inclusive) — the pandemic, see module docstring.
+    # Set both to None to fit on the full sample.
+    exclude_start: date | None = date(2020, 4, 1)
+    exclude_end: date | None = date(2021, 12, 31)
     # HY / IG OAS move per 1pp Baa−10y move — peak-to-trough ratios: 2008 HY
     # ≈+1,500bp vs Baa ≈+350bp (4.3); 2020 ≈+600 vs ≈+150 (4.0); 2022 ≈+300 vs
     # ≈+70 (4.3). IG OAS tracks Baa−10y roughly 1:1 (both BBB-heavy).
@@ -85,7 +103,7 @@ class StressSatelliteModel(MacroModel):
 
     def required_series(self) -> list[str]:
         return ["BAA10Y", "VIXCLS", "UNRATE", "T10Y2Y", "CORBLACBS", "CORCCACBS", "DRTSCLCC",
-                "DGS10", "DCPF3M", "DTB3"]
+                "DRTSCILM", "DGS10", "DCPF3M", "DTB3"]
 
     @classmethod
     def from_fred(cls, config: StressSatelliteConfig | None = None, *,
@@ -106,7 +124,7 @@ class StressSatelliteModel(MacroModel):
         lv = pd.DataFrame({
             "baa": q("BAA10Y"), "vix": q("VIXCLS"), "u": q("UNRATE"), "slope": q("T10Y2Y"),
             "corp": q("CORBLACBS", "last"), "card": q("CORCCACBS", "last"),
-            "sloos_card": q("DRTSCLCC"),
+            "sloos_card": q("DRTSCLCC"), "sloos_ci": q("DRTSCILM"),
         })
         # Rates vol = annualized realized vol of daily 10y changes (bp); funding =
         # z-score of the quarterly 3m financial CP − T-bill spread.
@@ -120,6 +138,7 @@ class StressSatelliteModel(MacroModel):
             "d_baa": lv["baa"].diff(4), "d_vix": lv["vix"].diff(4), "d_u": lv["u"].diff(4),
             "d_slope": lv["slope"].diff(4), "d_corp": lv["corp"].diff(4),
             "d_card": lv["card"].diff(4), "sloos_card": lv["sloos_card"],
+            "sloos_ci": lv["sloos_ci"],
             "d_log_rvol": np.log(rvol).diff(4), "d_funding_z": funding_z.diff(4),
         })
         frame = frame[frame.index >= pd.Timestamp(cfg.sample_start)]
@@ -127,10 +146,17 @@ class StressSatelliteModel(MacroModel):
 
     def fit(self, data: Panel) -> StressSatelliteModel:
         df = data.frame
+        cfg = self.config
+        if cfg.exclude_start is not None and cfg.exclude_end is not None \
+                and isinstance(df.index, pd.DatetimeIndex):
+            df = df[(df.index < pd.Timestamp(cfg.exclude_start))
+                    | (df.index > pd.Timestamp(cfg.exclude_end))]
         self.coefs, self.r2 = {}, {}
-        for eq, (y_col, x_cols) in EQUATIONS.items():
-            if any(c not in df.columns for c in (y_col, *x_cols)):
+        for eq, (y_col, required) in EQUATIONS.items():
+            if any(c not in df.columns for c in (y_col, *required)):
                 continue
+            x_cols = (*required, *(c for c in OPTIONAL_REGRESSORS.get(eq, ())
+                                   if c in df.columns and df[c].notna().sum() >= 20))
             sub = df[[y_col, *x_cols]].dropna()
             if len(sub) < 20:
                 continue

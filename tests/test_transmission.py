@@ -59,3 +59,40 @@ def test_vix_drives_vol_and_funding(tmp_path):
     assert tx.vol_mult == pytest.approx(2.718281828 ** 0.4)
     assert tx.d_funding_z == pytest.approx(1.0)
     assert transmit(_store(tmp_path / "b"), MacroShock(vix=20.0)).vol_mult == 1.0   # no coef
+
+
+def test_overlays_and_lending_standards_feed_spreads_and_losses(tmp_path):
+    s = _store(tmp_path)
+    s.append(Forecast(model_id="stress_satellites", frame=pd.DataFrame(
+        [{"variable": f"sat_{k}", "horizon": 0, "point": v, "lower": float("nan"),
+          "upper": float("nan")}
+         for k, v in {**SAT, "spread_d_log_rvol": 0.3, "spread_d_funding_z": 0.1,
+                      "corp_loss_sloos_ci": 0.01}.items()])))
+    quiet = transmit(s, MacroShock())
+    assert quiet.d_baa_pp == pytest.approx(0.0)
+    tx = transmit(s, MacroShock(), vol_mult=2.0, funding_z=1.5)
+    assert tx.vol_mult == pytest.approx(2.0) and tx.d_funding_z == pytest.approx(1.5)
+    assert tx.d_baa_pp == pytest.approx(0.3 * 0.6931471806 + 0.1 * 1.5)
+    sl = transmit(s, MacroShock(sloos=40.0))
+    assert sl.d_corp_loss_pp == pytest.approx(0.4)
+
+
+def test_pandemic_quarters_are_excluded_from_the_fit():
+    import numpy as np
+
+    from macrobot.data.base import Panel
+    from macrobot.models.credit.stress_satellites import StressSatelliteConfig
+
+    rng = np.random.default_rng(0)
+    idx = pd.date_range("1990-03-31", "2025-12-31", freq="QE")
+    d_u = pd.Series(rng.normal(0, 1, len(idx)), index=idx)
+    sloos = pd.Series(rng.normal(0, 10, len(idx)), index=idx)
+    d_card = 0.6 * d_u + 0.03 * sloos + rng.normal(0, 0.05, len(idx))
+    covid = (idx >= "2020-04-01") & (idx <= "2021-12-31")
+    d_u[covid], d_card[covid] = 8.0, -2.0            # unemployment up, losses down
+    panel = Panel(frame=pd.DataFrame({"d_u": d_u, "sloos_card": sloos, "d_card": d_card}),
+                  source="synthetic")
+    fit = StressSatelliteModel().fit(panel).coefs["consumer_loss"]["d_u"]
+    full = StressSatelliteModel(StressSatelliteConfig(exclude_start=None, exclude_end=None)
+                                ).fit(panel).coefs["consumer_loss"]["d_u"]
+    assert fit == pytest.approx(0.6, abs=0.03) and full < 0.3

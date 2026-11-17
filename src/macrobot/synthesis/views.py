@@ -32,6 +32,7 @@ from macrobot.synthesis.transmission import (
     MacroShock,
     Transmission,
     TransmissionConfig,
+    _satellites,
     transmit,
 )
 
@@ -968,7 +969,7 @@ class MacroScenario:
     parallel Treasury shift; spread_bp = extra HY OAS, IG moves
     `ig_spread_beta`× it; loss_pp = extra charge-off-proxy jump). Rates vol and
     funding stress already respond to the macro shock's VIX move; vol_mult /
-    funding_z are *extra* overlays on top of that."""
+    funding_z are *extra* overlays on top of that, and the totals feed spreads."""
 
     name: str
     label: str
@@ -1026,7 +1027,12 @@ def scenario_impact(
     in fair value reads cheaper in the stance — and it still hits total-return
     P&L, the tension the desk weighs."""
     cfg = tr_config or TotalReturnConfig()
-    tx = transmit(store, scenario.macro, transmission_config) if scenario.macro else None
+    macro = scenario.macro
+    if macro is None and (scenario.vol_mult != 1.0 or scenario.funding_z):
+        macro = MacroShock()                  # overlays alone still move spreads
+    tx = (transmit(store, macro, transmission_config,
+                   vol_mult=scenario.vol_mult, funding_z=scenario.funding_z)
+          if macro else None)
     d_rate = scenario.rate_bp / 100.0 + (tx.d_10y_bp / 100.0 if tx else 0.0)
     d_hy = scenario.spread_bp / 100.0 + ((tx.d_hy_oas_pp or 0.0) if tx else 0.0)
     d_ig = (cfg.ig_spread_beta * scenario.spread_bp / 100.0
@@ -1034,11 +1040,11 @@ def scenario_impact(
     d_loss = scenario.loss_pp + ((tx.d_corp_loss_pp or 0.0) if tx else 0.0)
     # Valuation under the shock = spread move net of the fair-value move: a
     # widening that fundamentals justify (higher vol, steeper curve) is not "cheap".
-    d_fv = _hy_fair_value_shift_pp(store, scenario.macro, tx) if tx else None
+    d_fv = _hy_fair_value_shift_pp(store, macro, tx) if tx else None
     shock = CreditShock(
         name=scenario.name, gap_shift_pp=d_hy - (d_fv or 0.0), loss_shift_pp=d_loss,
-        vol_mult=scenario.vol_mult * (tx.vol_mult if tx else 1.0),
-        funding_z_shift=scenario.funding_z + (tx.d_funding_z if tx else 0.0),
+        vol_mult=tx.vol_mult if tx else scenario.vol_mult,
+        funding_z_shift=tx.d_funding_z if tx else scenario.funding_z,
     )
     stance = credit_view_scenario(store, shock)
     tr = credit_total_return(
@@ -1051,8 +1057,10 @@ def scenario_impact(
 def _hy_fair_value_shift_pp(
     store: ForecastStore, macro: MacroShock | None, tx: Transmission,
 ) -> float | None:
-    """ΔHY fair value (pp) under a macro shock, from credit_spread's stored log
-    fair-value sensitivities (log VIX, slope, 10y level)."""
+    """ΔHY fair value (pp) under a macro shock: credit_spread's stored log
+    fair-value sensitivities (log VIX, slope, 10y level), plus the widening the
+    satellites attribute to higher unemployment — spread that pays for higher
+    expected losses is compensation, not cheapness."""
     df = store.latest("credit_spread")
     if df.empty or macro is None:
         return None
@@ -1065,7 +1073,10 @@ def _hy_fair_value_shift_pp(
     d_log = (float(r["fv_coef_logvix"]) * np.log(max(vix0 + macro.vix, 1.0) / vix0)
              + float(r["fv_coef_slope"]) * tx.d_slope_bp / 100.0
              + float(r["fv_coef_rate"]) * tx.d_10y_bp / 100.0)
-    return float(r["hy_oas_fairvalue"]) * float(np.exp(d_log) - 1.0)
+    sat = _satellites(store)
+    d_fundamental = (sat.get("hy_per_baa", 4.0) * sat.get("spread_d_u", 0.0)
+                     * tx.d_unrate_pp)
+    return float(r["hy_oas_fairvalue"]) * float(np.exp(d_log) - 1.0) + d_fundamental
 
 
 def scenario_grid(

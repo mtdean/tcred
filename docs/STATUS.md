@@ -4,7 +4,40 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 55). **Interactive Stress Lab (user-set
+_Last updated: 2026-11-17 (iteration 56). **Stress Lab: no dead sliders —
+rates vol, funding and bank tightening now reach spreads/losses; satellites
+refit without the pandemic quarters.**
+
+- User report: "volatility doesn't do much; a few factors do not change the
+  paths at all." True — the rates-vol and funding overlays only flipped stance
+  votes, bank tightening moved card losses only, and unemployment barely moved
+  anything (+2pp → HY +23bp, card charge-offs +0.15pp).
+- **Root cause of the weak unemployment response: 2020Q2-2021Q4.** Unemployment
+  +10pp while transfers/forbearance pushed charge-offs down. `StressSatelliteConfig
+  .exclude_start/_end` now drops those quarters from every equation (set both
+  None for full sample). Δu elasticities with → without: card 0.07 → 0.63
+  (t 5.4), C&I 0.12 → 0.19, Baa spread 0.03 → 0.19 (t 2.7).
+- Spread equation gains Δln rates vol (+0.28, t 1.7) and Δfunding z (+0.08,
+  t 1.4) — 1997+, R² 0.66; loose, right-signed. C&I loss equation gains SLOOS
+  C&I (`DRTSCILM`, +0.008/pt, t 4.6, R² 0.51) — with it the ΔBaa term falls to
+  0.02 (collinear), so VIX alone barely moves C&I losses. Slope coefficient is
+  now −0.10 (t −1.2; was +0.07, insignificant either way). Optional regressors
+  (`OPTIONAL_REGRESSORS`) are used when the panel has them.
+- `transmit(..., vol_mult=, funding_z=)`: overlay × VIX-implied totals feed the
+  spread equation; `scenario_impact` passes them (overlay-only scenarios too).
+- Fair-value shift now includes unemployment-driven widening
+  (`hy_per_baa·b_u·Δu`): spread paying for higher expected losses is not
+  "cheap" — otherwise a +2pp unemployment shock read RISK-ON.
+- Kit v2: scenario spread fans keep proportional width around the shifted
+  median; 10y gets a ±1σ rates-vol cone scaled by the vol multiple
+  (`paths.ust10_band`). `test_every_input_moves_a_path` guards against dead
+  inputs. TCRED Stress Lab draws scenario bands and a "moves …" caption under
+  each slider. Live: unemployment +2pp → HY +153bp, card +1.26pp; rates vol ×2
+  → HY +77bp; funding +2σ → HY +65bp; recession preset HY −17.1% (was −10.5%).
+- Not done: EBITDA still moves only the coverage chart, and unemployment does
+  not move EBITDA (no estimated link yet). **324 pass**.
+
+Iteration 55 (2026-11-17). **Interactive Stress Lab (user-set
 macro shocks → credit paths) + Forecasts tab split into sub-tabs.**
 
 - `synthesis/stress_kit.py`: `build_stress_kit` packs baselines (policy, 10y,
