@@ -99,6 +99,18 @@ class CreditSpreadConfig(ModelConfig):
     # 12m move thresholds (bp) for the widen / tighten probabilities per index.
     hy_prob_bp: tuple[float, float] = (100.0, -50.0)
     ig_prob_bp: tuple[float, float] = (30.0, -15.0)
+    # Rating buckets (ICE BofA OAS by rating): forecast with the same proxy
+    # dynamics, each scaled by its own log-change vol ratio. (tag, FRED id,
+    # widen bp, tighten bp). Level conditioning uses the market-wide proxy level,
+    # not the bucket's own — a bucket that has decoupled (e.g. CCC) is not
+    # separately conditioned.
+    rating_series: tuple[tuple[str, str, float, float], ...] = (
+        ("bbb", "BAMLC0A4CBBB", 40.0, -20.0),
+        ("bb", "BAMLH0A1HYBB", 75.0, -40.0),
+        ("b", "BAMLH0A2HYB", 125.0, -60.0),
+        ("ccc", "BAMLH0A3HYC", 300.0, -150.0),
+    )
+    rating_vol_scale_prior: float = 1.3
     # Level conditioning: history that started from a similar spread level (the
     # nearest `analog_frac` of months by log level) carries `analog_weight` of the
     # probability mass; the rest is spread over all history. 0 = unconditional.
@@ -162,6 +174,7 @@ class _ProxyFit:
     gap_sd: float                  # in-sample sd of the log gap
     vix_now: float
     vol_scale: dict[str, float]    # per-index log-change vol relative to the proxy
+    rating_levels: dict[str, float]  # latest OAS per rating bucket (pct points)
 
 
 class CreditSpreadModel(MacroModel):
@@ -215,7 +228,16 @@ class CreditSpreadModel(MacroModel):
             "s": long[cfg.proxy_series], "vix": long[cfg.vix_series],
             "slope": long[cfg.slope_series], "rate": long[cfg.rate_series],
         })
-        return model.fit(Panel(frame=panel, source="fred", meta={"proxy": proxy}))
+        ratings: dict[str, pd.Series] = {}
+        for tag, sid, _w, _t in cfg.rating_series:
+            try:
+                ratings[tag] = (fred.get_series(sid, **fetch_kw).values.astype(float)
+                                .resample("ME").last())
+            except Exception:  # noqa: BLE001 — a missing bucket must not sink the model
+                continue
+        return model.fit(Panel(frame=panel, source="fred", meta={
+            "proxy": proxy, "ratings": pd.DataFrame(ratings),
+        }))
 
     # --- estimation -----------------------------------------------------------------
     def fit(self, data: Panel) -> CreditSpreadModel:
@@ -234,10 +256,12 @@ class CreditSpreadModel(MacroModel):
         if not self._fits:
             raise ValueError("credit_spread: no index had enough data to fit (need >= 24 obs).")
         proxy = data.meta.get("proxy")
-        self._proxy = self._fit_proxy(proxy, df) if isinstance(proxy, pd.DataFrame) else None
+        self._proxy = (self._fit_proxy(proxy, df, data.meta.get("ratings"))
+                       if isinstance(proxy, pd.DataFrame) else None)
         return self
 
-    def _fit_proxy(self, proxy: pd.DataFrame, index_panel: pd.DataFrame) -> _ProxyFit:
+    def _fit_proxy(self, proxy: pd.DataFrame, index_panel: pd.DataFrame,
+                   ratings: pd.DataFrame | None = None) -> _ProxyFit:
         """Dynamics (log-change distribution), valuation and index vol scales."""
         cfg = self.config
         log_s = np.log(proxy["s"].dropna().sort_index())
@@ -248,19 +272,31 @@ class CreditSpreadModel(MacroModel):
         resid = y - X @ coef
 
         lo, hi = cfg.vol_scale_bounds
-        scales: dict[str, float] = {}
-        for tag, prior in (("hy", cfg.hy_vol_scale_prior), ("ig", cfg.ig_vol_scale_prior)):
-            if tag not in self._fits:
-                continue
-            both = pd.concat([np.log(index_panel[tag]), log_s], axis=1).diff().dropna()
+
+        def scale(level: pd.Series, prior: float) -> float:
+            """Monthly log-change vol of `level` relative to the proxy's."""
+            both = pd.concat([np.log(level), log_s], axis=1, sort=True).diff().dropna()
             k = prior
             if len(both) >= cfg.min_overlap_m and both.iloc[:, 1].std() > 0:
                 k = float(both.iloc[:, 0].std() / both.iloc[:, 1].std())
-            scales[tag] = float(np.clip(k, lo, hi))
+            return float(np.clip(k, lo, hi))
+
+        scales: dict[str, float] = {}
+        for tag, prior in (("hy", cfg.hy_vol_scale_prior), ("ig", cfg.ig_vol_scale_prior)):
+            if tag in self._fits:
+                scales[tag] = scale(index_panel[tag], prior)
+        rating_levels: dict[str, float] = {}
+        if ratings is not None:
+            for tag in ratings.columns:
+                series = ratings[tag].dropna()
+                if series.empty:
+                    continue
+                rating_levels[tag] = float(series.iloc[-1])
+                scales[tag] = scale(series, cfg.rating_vol_scale_prior)
         return _ProxyFit(
             log_s=log_s.to_numpy(float), fv_coef=coef, gap_log=float(resid[-1]),
             gap_sd=float(np.std(resid, ddof=X.shape[1])), vix_now=float(d["vix"].iloc[-1]),
-            vol_scale=scales,
+            vol_scale=scales, rating_levels=rating_levels,
         )
 
     def _sample(self, h: int) -> tuple[np.ndarray, np.ndarray]:
@@ -350,8 +386,12 @@ class CreditSpreadModel(MacroModel):
             rows.append({"variable": var, "horizon": h, "point": float(point),
                          "lower": float(lower), "upper": float(upper)})
 
-        for tag, fit in self._require_fit().items():
-            s0, k = fit.last_level, px.vol_scale[tag]
+        thresholds = {"hy": cfg.hy_prob_bp, "ig": cfg.ig_prob_bp,
+                      **{tag: (w, t) for tag, _sid, w, t in cfg.rating_series}}
+        levels = {tag: fit.last_level for tag, fit in self._require_fit().items()}
+        levels.update(px.rating_levels)
+        for tag, s0 in levels.items():
+            k = px.vol_scale[tag]
             add(f"{tag}_oas_h0", 0, s0, s0, s0)
             for h in range(1, H + 1):
                 q = s0 * np.exp(k * weighted_quantile(*self._sample(h), taus))
@@ -362,7 +402,7 @@ class CreditSpreadModel(MacroModel):
             hp = min(12, H)
             dg, w = self._sample(hp)
             moves_bp = s0 * (np.exp(k * dg) - 1.0) * 100.0
-            widen, tighten = cfg.hy_prob_bp if tag == "hy" else cfg.ig_prob_bp
+            widen, tighten = thresholds[tag]
             add(f"{tag}_prob_widen_{round(widen)}bp", hp,
                 float(w[moves_bp >= widen].sum() / w.sum()))
             add(f"{tag}_prob_tighten_{round(-tighten)}bp", hp,

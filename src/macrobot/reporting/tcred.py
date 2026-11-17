@@ -238,9 +238,16 @@ def spread_outlook_block(store: ForecastStore) -> dict | None:
     out: dict = {"valuation_z": None, "indices": {}}
     if "oas_gap_z" in r.index:
         out["valuation_z"] = float(r.loc["oas_gap_z", "point"])
-    for tag, (widen, tighten) in (("hy", (100, 50)), ("ig", (30, 15))):
+    for tag in ("hy", "ig", "bbb", "bb", "b", "ccc"):
         if f"{tag}_oas_p05_h1" not in r.index:
             continue
+        # Move thresholds are encoded in the row names, e.g. hy_prob_widen_100bp.
+        names = {kind: next((v for v in r.index if v.startswith(f"{tag}_prob_{kind}_")), None)
+                 for kind in ("widen", "tighten")}
+        if None in names.values():
+            continue
+        widen = int(names["widen"].rsplit("_", 1)[1].removesuffix("bp"))
+        tighten = int(names["tighten"].rsplit("_", 1)[1].removesuffix("bp"))
         path = [{"h": 0, "median": float(r.loc[f"{tag}_oas_h0", "point"]),
                  "p05": None, "p16": None, "p84": None, "p95": None}]
         h = 1
@@ -259,8 +266,8 @@ def spread_outlook_block(store: ForecastStore) -> dict | None:
             "now": path[0]["median"], "path": path,
             "fair_value": pt(f"{tag}_oas_fairvalue"), "gap": pt(f"{tag}_oas_gap"),
             "vol_scale": pt(f"{tag}_vol_scale"),
-            "widen_bp": widen, "prob_widen": pt(f"{tag}_prob_widen_{widen}bp"),
-            "tighten_bp": tighten, "prob_tighten": pt(f"{tag}_prob_tighten_{tighten}bp"),
+            "widen_bp": widen, "prob_widen": pt(names["widen"]),
+            "tighten_bp": tighten, "prob_tighten": pt(names["tighten"]),
         }
     return out if out["indices"] else None
 

@@ -181,3 +181,37 @@ def test_tcred_spread_outlook_block(tmp_path):
     last = hy["path"][-1]
     assert last["p05"] < last["p16"] < last["median"] < last["p84"] < last["p95"]
     assert 0 <= hy["prob_widen"] <= 1 and hy["widen_bp"] == 100
+
+
+def test_rating_buckets_forecast_with_own_vol_scale(tmp_path):
+    proxy = _proxy()
+    idx = proxy.index[-60:]
+    rng = np.random.default_rng(5)
+    base = np.log(proxy["s"].loc[idx])
+    panel = pd.DataFrame({
+        "hy": np.exp(np.log(2.2) + 1.5 * (base - base.iloc[0])),
+        "ig": np.exp(np.log(0.6) + 1.2 * (base - base.iloc[0])),
+        "rate": rng.normal(4, 1, 60), "slope": rng.normal(1, 0.5, 60),
+        "vix": np.abs(rng.normal(18, 5, 60)),
+    }, index=idx)
+    ratings = pd.DataFrame({"ccc": np.exp(np.log(9.0) + 1.8 * (base - base.iloc[0])),
+                            "bbb": np.exp(np.log(1.1) + 1.0 * (base - base.iloc[0]))})
+    m = CreditSpreadModel().fit(Panel(frame=panel, source="t",
+                                      meta={"proxy": proxy, "ratings": ratings}))
+    f = m.forecast(12).frame.set_index("variable")["point"]
+    assert f["ccc_vol_scale"] == pytest.approx(1.8, abs=0.01)
+    assert f["bbb_vol_scale"] == pytest.approx(1.0, abs=0.01)
+    assert f["ccc_oas_h0"] == pytest.approx(float(ratings["ccc"].iloc[-1]))
+    assert {"ccc_prob_widen_300bp", "bbb_prob_tighten_20bp", "ccc_oas_p95_h12"} <= set(f.index)
+    # Wider fan (relative to level) for the bucket with the larger vol scale.
+    assert (f["ccc_oas_p95_h12"] / f["ccc_oas_h0"]
+            > f["bbb_oas_p95_h12"] / f["bbb_oas_h0"])
+
+    from macrobot.forecasts.store import ForecastStore
+    from macrobot.reporting.tcred import spread_outlook_block
+
+    store = ForecastStore(tmp_path / "f.parquet")
+    store.append(m.forecast(12))
+    block = spread_outlook_block(store)
+    assert list(block["indices"]) == ["hy", "ig", "bbb", "ccc"]
+    assert block["indices"]["ccc"]["widen_bp"] == 300

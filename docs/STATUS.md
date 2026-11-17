@@ -4,7 +4,22 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 51). **Front-end policy-path model —
+_Last updated: 2026-11-17 (iteration 52). **Spread outlook by rating bucket
+(BBB / BB / B / CCC).**
+
+- `credit_spread` proxy mode now also forecasts ICE OAS by rating
+  (`rating_series`: BAMLC0A4CBBB, BAMLH0A1HYBB, BAMLH0A2HYB, BAMLH0A3HYC): same
+  Baa-history dynamics, each bucket scaled by its own log-change vol ratio
+  (live BBB 1.16, BB 1.74, B 1.51, CCC 1.22), with per-bucket move odds.
+  Level conditioning uses the market-wide Baa level, not the bucket's own.
+- Live 12m: BBB 112bp → median 117 (90% 76-201); BB 196 → 208 (110-470); B 357
+  → 376 (217-762); CCC 1310 → 1366 (875-2417). CCC is near its 3y wide while
+  BB/B are mid-range — dispersion the single HY index hides.
+- TCRED Forecasts → Spread Outlook: four rating fans under HY / IG.
+  **307 pass**.
+- Remaining follow-ups: Treasury / FRED-MD data sources.
+
+Iteration 51 (2026-11-17). **Front-end policy-path model —
 bias-corrected market path beats no-change; Taylor rule kept as a gauge.**
 
 - `models/term_structure/policy_path.py` `PolicyPathModel` (`policy_path`, refs
