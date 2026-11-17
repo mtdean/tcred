@@ -19,6 +19,16 @@ Inputs (all deltas over the next 12 months unless noted):
                                                                        shock on top of what
                                                                        unemployment implies
                                                                        (coverage chart only)
+    hpi_pct, car_pct, oil_pct                                        — extra home-price,
+                                                                       used-car and oil & gas
+                                                                       price moves on top of
+                                                                       what unemployment implies
+                                                                       (ABF collateral only)
+
+ABF collateral (`kit["abf"]`, from the `abf_collateral` model): per asset class,
+the 12-month change in its loss / delinquency rate, and per collateral-value
+driver its % change. Drivers are evaluated first so loss equations see the
+total price move; equations marked not usable apply no shock.
 Path timing: market variables (rates, spreads, EBITDA) reach their full move
 after `phase_months` and hold; loss rates move linearly to their 4-quarter
 change at month 12 (the satellites are 4q-change regressions).
@@ -60,7 +70,17 @@ INPUT_SPEC: list[dict[str, Any]] = [
      "min": -1.0, "max": 4.0, "step": 0.25, "default": 0.0},
     {"key": "ebitda_pct", "label": "Extra borrower EBITDA", "unit": "%",
      "min": -30.0, "max": 10.0, "step": 1.0, "default": 0.0},
+    {"key": "hpi_pct", "label": "Extra home prices", "unit": "%",
+     "min": -30.0, "max": 15.0, "step": 1.0, "default": 0.0},
+    {"key": "car_pct", "label": "Extra used-car prices", "unit": "%",
+     "min": -30.0, "max": 30.0, "step": 1.0, "default": 0.0},
+    {"key": "oil_pct", "label": "Extra oil & gas prices", "unit": "%",
+     "min": -60.0, "max": 60.0, "step": 5.0, "default": 0.0},
 ]
+# input → the abf driver targets it adds to
+ABF_OVERLAYS: dict[str, tuple[str, ...]] = {
+    "hpi_pct": ("p_hpi",), "car_pct": ("p_car",), "oil_pct": ("p_oil", "p_gas"),
+}
 
 
 def default_inputs() -> dict[str, float]:
@@ -209,7 +229,29 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
             share.append(1.0 - _norm_cdf(zc))
         paths.update({"sofr": sofr, "coupon": coupon, "share_icr_lt_1": share})
 
+    # 7) ABF collateral: drivers first, then losses on the total driver moves
+    abf_out: dict[str, dict[str, float | None]] = {}
+    abf = kit.get("abf")
+    if abf:
+        reg = {"d_u": d_u, "d_vix": x["vix"], "sloos_card": x["sloos"], "sloos_ci": x["sloos"]}
+        extra: dict[str, float] = {}
+        for key, targets in ABF_OVERLAYS.items():
+            for t in targets:
+                extra[t] = extra.get(t, 0.0) + x[key]
+        for c in sorted(abf["classes"], key=lambda c: c["kind"] != "driver"):
+            d = (sum(b * reg.get(r, 0.0) for r, b in c["coefs"].items())
+                 if c["usable"] else 0.0)
+            if c["kind"] == "driver":
+                d += extra.get(c["target"], 0.0)
+                reg[c["target"]] = d
+                abf_out[c["key"]] = {"delta": d, "stressed": None}
+            else:
+                lvl = c.get("level")
+                abf_out[c["key"]] = {
+                    "delta": d, "stressed": None if lvl is None else max(lvl + d, 0.0)}
+
     return {
+        "abf": abf_out,
         "deltas": {"d_policy_bp": d_policy, "d_2y_bp": d_2y, "d_10y_bp": d_10y,
                    "d_slope_bp": d_slope, "d_unrate_pp": d_u, "d_baa_pp": d_baa,
                    "d_hy_oas_pp": d_hy, "d_ig_oas_pp": d_ig, "d_corp_loss_pp": d_corp,
@@ -361,4 +403,42 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
                             for tag, d in si.total_return.indices.items()}},
         })
     kit["presets"], kit["checks"] = presets, checks
+    kit["abf"] = _abf_block(store)
+    if kit["abf"]:
+        # ABF answers have no second engine; ship the reference's own so the
+        # client mirror is still checked.
+        for chk in checks:
+            chk["expected_abf"] = {k: v["delta"] for k, v in
+                                   stress_response(kit, chk["inputs"])["abf"].items()}
     return kit
+
+
+def _abf_block(store: ForecastStore) -> dict | None:
+    """Asset-class satellites from the latest `abf_collateral` run."""
+    from macrobot.models.credit.abf_collateral import ABFCollateralConfig
+
+    df = store.latest("abf_collateral")
+    if df.empty:
+        return None
+    r = df.drop_duplicates("variable", keep="last").set_index("variable")["point"]
+    cfg = ABFCollateralConfig()
+    classes = []
+    for spec in cfg.classes:
+        pre = f"abf_{spec.key}_"
+        if f"{pre}r2" not in r or any(f"{pre}{reg}" not in r for reg in spec.regressors):
+            continue
+        level = float(r.get(f"{pre}level", float("nan")))
+        classes.append({
+            "key": spec.key, "label": spec.label, "kind": spec.kind, "target": spec.target,
+            "measure": spec.measure, "source": spec.source, "relevance": spec.relevance,
+            "coefs": {reg: float(r[f"{pre}{reg}"]) for reg in spec.regressors},
+            "tstats": {reg: float(r[f"{pre}t_{reg}"]) for reg in spec.regressors
+                       if f"{pre}t_{reg}" in r},
+            "r2": float(r[f"{pre}r2"]), "n": int(r.get(f"{pre}n", 0)),
+            "usable": bool(r.get(f"{pre}usable", 1.0) >= 0.5),
+            "level": level if spec.kind == "loss" and np.isfinite(level) else None,
+        })
+    if not classes:
+        return None
+    return {"classes": classes,
+            "not_modelled": [{"label": a, "reason": b} for a, b in cfg.not_modelled]}

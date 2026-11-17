@@ -4,7 +4,38 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 56). **Stress Lab: no dead sliders —
+_Last updated: 2026-11-17 (iteration 57). **ABF step 1 of 3: loss and
+collateral-value responses by asset class in the Stress Lab.**
+
+- User runs a full ABF shop (personal, student, cards, aircraft leases, CLOs,
+  single-name corporates, data centers, royalties, PDPs/oil). Plan agreed:
+  (1) loss paths by asset class ✅ this iteration, (2) collateral loss → tranche
+  cushion (needs structures), (3) regime playbook ranking asset classes by
+  spread per unit of stressed loss (use TCRED's new-issue ABS spread tracker).
+- `data/nyfed_hhdc.py` `NYFedHouseholdDebtSource`: NY Fed Household Debt and
+  Credit workbook (newest quarter, cached) → `HHDC_NEW90_<TYPE>` (flow into
+  90+ dq) and `HHDC_DQ90_<TYPE>`; the public source for auto and student.
+  `openpyxl` + `xlrd` now declared in pyproject.
+- `models/credit/abf_collateral.py` `ABFCollateralModel` (`abf_collateral`,
+  CLASS-style, ex-pandemic): 8 loss equations + 6 collateral-value / cash-flow
+  drivers. Live Δu elasticities (pp per pp): cards 0.63, personal 0.51, CRE
+  0.33, resi 0.22 (+ home prices −0.008/%), C&I 0.18, leases 0.11, auto 0.06
+  (+ used-car prices −0.025/%, t −4.0). Drivers per pp u: home prices −3.3%,
+  used cars −2.1%, CRE prices −7.1%, WTI −7.5% (R² 0.10), gas −14.8%, air
+  traffic −4.8%. **Student loans: R² 0.00 → flagged not usable, held at
+  baseline** (sample also drops 2020Q2-2025Q4 reporting gap).
+- Lags of 2 and 4 quarters were tried for resi / CRE / auto / student and fit
+  worse than contemporaneous 4q changes; CRE price was dropped from the CRE
+  loss equation (wrong sign next to unemployment).
+- Kit: `abf` block + inputs `hpi_pct`, `car_pct`, `oil_pct` (extra on top of
+  the unemployment-implied move); `stress_response(...)["abf"]`; checks carry
+  `expected_abf` so the TS mirror is verified. TCRED Stress Lab has a
+  "Markets & corporate | ABF collateral" toggle (`&panel=abf`).
+- Not modelled, named in the UI: aircraft values/lease rates, data centers,
+  royalties, CLO tranches. Bank/bureau aggregates ≠ securitized pools.
+  **331 pass**.
+
+Iteration 56 (2026-11-17). **Stress Lab: no dead sliders —
 rates vol, funding and bank tightening now reach spreads/losses; satellites
 refit without the pandemic quarters.**
 

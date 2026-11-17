@@ -137,7 +137,10 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
             "per point of unemployment (aggregate nonfinancial corporates; levered "
             "mid-market borrowers are more cyclical — use the extra-EBITDA slider). These are average historical "
             "sensitivities, not a forecast of any one episode; the rates-vol and "
-            "funding links to spreads are loose (t-stats 1.4-1.7)."
+            "funding links to spreads are loose (t-stats 1.4-1.7). ABF collateral: "
+            "the same kind of regression per asset class on bank charge-off rates and "
+            "NY Fed delinquency flows — aggregates, not securitized pools, and no "
+            "deal structure."
         ),
         "paper": {"cite": "Hirtle, Kovner, Vickery & Bhanot (2016, JBF) — CLASS model",
                   "link": "https://doi.org/10.1016/j.jbankfin.2015.09.021"},

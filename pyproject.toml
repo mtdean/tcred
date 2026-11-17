@@ -20,6 +20,8 @@ dependencies = [
     "fastapi>=0.110",       # macrobot.service HTTP boundary for TCRED
     "uvicorn>=0.27",        # ASGI server for macrobot.service
     "httpx>=0.27",          # used by FastAPI TestClient (tests + downstream proxies)
+    "openpyxl>=3.1",        # NY Fed household-debt workbook; Pensford .xlsx exports
+    "xlrd>=2.0",            # legacy .xls exports
 ]
 
 [project.optional-dependencies]

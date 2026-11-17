@@ -34,6 +34,7 @@ def register_defaults() -> None:
     update with an explicit reason). Excluded: `naive_distance_to_default`
     (needs a user-supplied firm panel) and `nk_small` (pedagogical reference).
     """
+    from macrobot.models.credit.abf_collateral import ABFCollateralModel
     from macrobot.models.credit.beige_book import BeigeBookCreditModel
     from macrobot.models.credit.consumer_credit import ConsumerCreditModel
     from macrobot.models.credit.credit_spread import CreditSpreadModel
@@ -82,6 +83,7 @@ def register_defaults() -> None:
         DefaultCycleFilingsModel,
         ConsumerCreditModel,
         StressSatelliteModel,
+        ABFCollateralModel,
         BeigeBookCreditModel,
         FilingsDistressModel,
         VolatilityModel,

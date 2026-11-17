@@ -50,6 +50,19 @@ def _store(tmp_path) -> ForecastStore:
         ("sat_rates_vol_d_vix", 0, 0.02), ("sat_funding_d_vix", 0, 0.05),
         ("sat_spread_d_log_rvol", 0, 0.28), ("sat_spread_d_funding_z", 0, 0.08),
         ("sat_corp_loss_sloos_ci", 0, 0.008), ("sat_ebitda_d_u", 0, -2.5)]))
+    abf = []
+    for key, coefs, r2, level in (
+            ("cards", {"d_u": 0.6, "sloos_card": 0.03}, 0.5, 3.8),
+            ("auto", {"d_u": 0.05, "p_car": -0.025}, 0.24, 3.0),
+            ("student", {"d_u": -0.05}, 0.0, 7.7),
+            ("resi", {"d_u": 0.2, "p_hpi": -0.01}, 0.4, 0.1),
+            ("hpi", {"d_u": -3.0}, 0.3, 330.0), ("car", {"d_u": -2.0}, 0.1, 180.0),
+            ("oil", {"d_u": -7.5, "d_vix": -0.8}, 0.1, 100.0), ("gas", {"d_u": -15.0}, 0.1, 3.0)):
+        abf += [(f"abf_{key}_{reg}", 0, b) for reg, b in coefs.items()]
+        abf += [(f"abf_{key}_t_{reg}", 0, 3.0) for reg in coefs]
+        abf += [(f"abf_{key}_r2", 0, r2), (f"abf_{key}_n", 0, 100.0),
+                (f"abf_{key}_level", 0, level), (f"abf_{key}_usable", 0, float(r2 >= 0.05))]
+    s.append(_fc("abf_collateral", abf))
     s.append(_fc("policy_path", [(f"policy_rate_h{h}", h, 3.9 + 0.01 * h) for h in range(13)]))
     fl = [(v, h, x) for h in range(37) for v, x in (("base_rate", 4.0 + 0.01 * h),
                                                      ("coupon", 9.25 + 0.01 * h))]
@@ -129,6 +142,7 @@ def test_every_input_moves_a_path(kit):
     for spec in kit["inputs"]:
         r = stress_response(kit, {spec["key"]: spec["max"]})
         moved = [k for k, v in r["paths"].items() if v != base["paths"][k]]
+        moved += [k for k, v in r["abf"].items() if v != base["abf"][k]]
         assert moved, spec["key"]
 
 
@@ -159,3 +173,28 @@ def test_unemployment_lowers_ebitda_and_coverage(kit):
     assert r["paths"]["share_icr_lt_1"][-1] > base["paths"]["share_icr_lt_1"][-1]
     both = stress_response(kit, {"unrate_pp": 2.0, "ebitda_pct": -10.0})
     assert both["deltas"]["d_ebitda_pct"] == pytest.approx(-15.0)
+
+
+def test_abf_losses_follow_unemployment_and_collateral_prices(kit):
+    base = stress_response(kit)["abf"]
+    assert all(v["delta"] == 0.0 for v in base.values())
+    r = stress_response(kit, {"unrate_pp": 2.0, "sloos": 10.0})["abf"]
+    assert r["cards"]["delta"] == pytest.approx(0.6 * 2.0 + 0.03 * 10.0)
+    assert r["cards"]["stressed"] == pytest.approx(3.8 + 1.5)
+    assert r["hpi"]["delta"] == pytest.approx(-6.0) and r["hpi"]["stressed"] is None
+    # implied collateral-price moves feed the loss equations …
+    assert r["resi"]["delta"] == pytest.approx(0.2 * 2.0 - 0.01 * -6.0)
+    assert r["auto"]["delta"] == pytest.approx(0.05 * 2.0 - 0.025 * -4.0)
+    # … and the sliders add on top
+    x = stress_response(kit, {"car_pct": -20.0, "oil_pct": -30.0, "vix": 10.0})["abf"]
+    assert x["auto"]["delta"] == pytest.approx(0.5)
+    assert x["oil"]["delta"] == pytest.approx(-30.0 - 8.0)
+    assert x["gas"]["delta"] == pytest.approx(-30.0)
+
+
+def test_unusable_abf_equation_applies_no_shock(kit):
+    student = next(c for c in kit["abf"]["classes"] if c["key"] == "student")
+    assert student["usable"] is False
+    r = stress_response(kit, {"unrate_pp": 5.0})["abf"]["student"]
+    assert r["delta"] == 0.0 and r["stressed"] == pytest.approx(7.7)
+    assert all("expected_abf" in c for c in kit["checks"])
