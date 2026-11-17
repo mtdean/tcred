@@ -4,7 +4,23 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 53). **Treasury zero-coupon source built;
+_Last updated: 2026-11-17 (iteration 54). **Pensford curve now read from the
+ccflows-ui crawler's saved file (freshness-gated).**
+
+- `ccflows` `pensford_rates()` can no longer fetch: the public XML it reads
+  (`FWDCurveTable.xml`) was retired (404). ccflows-ui's `pensford_crawler`
+  replaced it and saves the curve to
+  `~/ccflows-ui/workspace/pensford-sofr.rates.json` while ccflows-ui runs.
+- `PensfordSource.forward_curve` now picks the newest of that file
+  (`ccflows_curve`, stamped `fetched_at`; override `CCFLOWS_RATES_FILE`) and a
+  manual export in `data/pensford/`, and returns None past `max_age_days`.
+  `floating_rate_credit` uses a Pensford curve only if ≤7 days old
+  (`pensford_max_age_days`), else the bias-corrected Treasury path; emits
+  `pensford_curve_age_days`. Live: the saved curve is from 2026-10-07 (41 days)
+  → not used. TCRED Private Credit panel states the age and how to refresh.
+- macrobot does not call Pensford's projection API itself. **313 pass**.
+
+Iteration 53 (2026-11-17). **Treasury zero-coupon source built;
 term premium now reproduces the NY Fed series to 11bp (was 86-93bp).**
 
 - `data/treasury.py` `TreasurySource` (was a stub): the Fed's Gürkaynak-Sack-

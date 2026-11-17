@@ -5,11 +5,17 @@ Two access paths, both cached under `data/cache/pensford/`:
 - **Live fixings** — Pensford's public `live-rates` endpoint (1M/3M Term SOFR,
   overnight SOFR, 30D average SOFR, Prime). Point-in-time spot values only.
 - **Forward curve** — Pensford's projected 1M Term SOFR curve is not served by
-  an open endpoint (the curve API is access-controlled), so it is read from the
-  Excel/CSV file Pensford lets registered users download. Drop the export into
-  `data/pensford/` (or set `PENSFORD_DIR`); the newest file wins. The parser is
-  tolerant of layout: it takes the first date-like column as the reset date and
-  the first numeric column whose header mentions SOFR as the projected rate.
+  an open endpoint (the curve API is access-controlled, and the public XML file
+  the `ccflows` `pensford_rates()` function read was retired — 404). Two
+  on-disk sources are read, newest wins:
+  1. the curve the **ccflows-ui Pensford crawler** maintains in its workspace
+     (`~/ccflows-ui/workspace/pensford-sofr.rates.json`, or `CCFLOWS_RATES_FILE`;
+     refreshed daily while ccflows-ui runs), stamped with its `fetched_at`;
+  2. an Excel/CSV export dropped into `data/pensford/` (or `PENSFORD_DIR`),
+     stamped with its file time. The parser is tolerant of layout: first
+     date-like column = reset date, first numeric SOFR column = projected rate.
+  `forward_curve(max_age_days=…)` returns None when the newest curve is older
+  than that, so callers fall back instead of pricing off a stale curve.
 
 Rates are returned in percent p.a. (Pensford quotes decimals, e.g. 0.0400).
 """
@@ -28,6 +34,7 @@ from macrobot.data.base import DataSource, Panel, Series
 
 LIVE_RATES_URL = "https://www.pensford.com/api/live-rates"
 DEFAULT_CURVE_DIR = SETTINGS.repo_root / "data" / "pensford"
+DEFAULT_CCFLOWS_FILE = Path.home() / "ccflows-ui" / "workspace" / "pensford-sofr.rates.json"
 
 # live-rates JSON key → our series id
 LIVE_KEYS: dict[str, str] = {
@@ -45,11 +52,14 @@ class PensfordSource(DataSource):
 
     name = "pensford"
 
-    def __init__(self, cache_dir: Path | None = None, curve_dir: Path | None = None) -> None:
+    def __init__(self, cache_dir: Path | None = None, curve_dir: Path | None = None,
+                 ccflows_file: Path | None = None) -> None:
         self.cache_dir = (cache_dir or SETTINGS.cache_dir) / "pensford"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         env_dir = os.getenv("PENSFORD_DIR")
         self.curve_dir = curve_dir or (Path(env_dir) if env_dir else DEFAULT_CURVE_DIR)
+        env_cc = os.getenv("CCFLOWS_RATES_FILE")
+        self.ccflows_file = ccflows_file or (Path(env_cc) if env_cc else DEFAULT_CCFLOWS_FILE)
 
     # --- network boundary (mockable) ------------------------------------------------
     def _fetch_live(self) -> dict:
@@ -118,8 +128,27 @@ class PensfordSource(DataSource):
         s.name = FORWARD_ID
         return s
 
-    def forward_curve(self, path: Path | None = None) -> Series | None:
-        """The projected 1M Term SOFR path from the newest downloaded file, or None."""
+    def ccflows_curve(self) -> Series | None:
+        """The 1M Term SOFR curve saved by the ccflows-ui Pensford crawler
+        (`ccflows-ui.rates/1` JSON: decimal rates, monthly), or None."""
+        if not self.ccflows_file.exists():
+            return None
+        try:
+            doc = json.loads(self.ccflows_file.read_text())
+            recs = [r for r in doc["records"] if r.get("sofr_1m_term") is not None]
+            values = pd.Series([float(r["sofr_1m_term"]) * 100.0 for r in recs],
+                               index=pd.to_datetime([r["date"] for r in recs]),
+                               name=FORWARD_ID).sort_index()
+            vintage = pd.Timestamp(doc["meta"]["fetched_at"]).date()
+        except (KeyError, ValueError, TypeError):
+            return None
+        if values.empty:
+            return None
+        return Series(FORWARD_ID, values, source="pensford", vintage=vintage,
+                      meta={"file": self.ccflows_file.name, "via": "ccflows-ui crawler"})
+
+    def export_curve(self, path: Path | None = None) -> Series | None:
+        """The curve from the newest manually downloaded export, or None."""
         path = path or self.latest_curve_file()
         if path is None:
             return None
@@ -130,7 +159,23 @@ class PensfordSource(DataSource):
         values = self.parse_forward_curve(frame)
         vintage = datetime.fromtimestamp(path.stat().st_mtime).date()
         return Series(FORWARD_ID, values, source="pensford", vintage=vintage,
-                      meta={"file": path.name})
+                      meta={"file": path.name, "via": "export"})
+
+    def forward_curve(self, path: Path | None = None, *,
+                      max_age_days: int | None = None) -> Series | None:
+        """The newest projected 1M Term SOFR path on disk (ccflows-ui crawler
+        curve or a downloaded export). None if there is none, or if it is older
+        than `max_age_days`."""
+        if path is not None:
+            return self.export_curve(path)
+        found = [c for c in (self.ccflows_curve(), self.export_curve()) if c is not None]
+        if not found:
+            return None
+        newest = max(found, key=lambda c: c.vintage or date.min)
+        if (max_age_days is not None and newest.vintage is not None
+                and (date.today() - newest.vintage).days > max_age_days):
+            return None
+        return newest
 
     # --- DataSource interface ---------------------------------------------------------
     def get_series(self, series_id: str, *, start: date | None = None,

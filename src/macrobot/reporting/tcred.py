@@ -189,12 +189,16 @@ def floating_rate_block(store: ForecastStore) -> dict | None:
            .sort_index())
     src = float(piv["curve_source_pensford"].dropna().iloc[0]) \
         if "curve_source_pensford" in piv else 0.0
-    keep = [c for c in piv.columns if c != "curve_source_pensford"]
+    age = (float(piv["pensford_curve_age_days"].dropna().iloc[0])
+           if "pensford_curve_age_days" in piv else None)
+    keep = [c for c in piv.columns
+            if c not in ("curve_source_pensford", "pensford_curve_age_days")]
     path = [{"h": int(h), **{c: (None if not np.isfinite(v) else float(v))
                              for c, v in row[keep].items()}}
             for h, row in piv.iterrows()]
     return {
         "curve_source": "pensford" if src >= 0.5 else "treasury_fwd+pensford_spot",
+        "pensford_curve_age_days": age,
         "path": path,
     }
 

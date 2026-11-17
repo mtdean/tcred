@@ -39,16 +39,19 @@ def test_forward_curve_reads_newest_file(tmp_path):
     d.mkdir()
     pd.DataFrame({"Date": ["2026-12-01", "2027-01-01"],
                   "1M Term SOFR": [4.0, 3.8]}).to_csv(d / "curve.csv", index=False)
-    src = PensfordSource(cache_dir=tmp_path, curve_dir=d)
+    no_cc = tmp_path / "missing.json"
+    src = PensfordSource(cache_dir=tmp_path, curve_dir=d, ccflows_file=no_cc)
     fc = src.forward_curve()
     assert fc is not None and list(fc.values) == [4.0, 3.8]
-    assert PensfordSource(cache_dir=tmp_path, curve_dir=tmp_path / "none").forward_curve() is None
+    assert PensfordSource(cache_dir=tmp_path, curve_dir=tmp_path / "none",
+                          ccflows_file=no_cc).forward_curve() is None
 
 
 def test_live_rates_parse_and_cache_fallback(tmp_path, monkeypatch):
     payload = {"termSofr1M": {"quoteDate": "11/17/2026", "quote": 0.04002},
                "prime": {"quoteDate": "11/17/2026", "quote": 0.0725}}
-    src = PensfordSource(cache_dir=tmp_path, curve_dir=tmp_path)
+    src = PensfordSource(cache_dir=tmp_path, curve_dir=tmp_path,
+                         ccflows_file=tmp_path / "missing.json")
     monkeypatch.setattr(src, "_fetch_live", lambda: payload)
     live = src.live_rates()
     assert live["TERM_SOFR_1M"][1] == pytest.approx(4.002)
@@ -98,3 +101,42 @@ def test_tcred_floating_rate_block(tmp_path):
     assert block["path"][0]["h"] == 0 and block["path"][0]["coupon"] == pytest.approx(9.25)
     ids = {r["series_id"] for r in tcred_metric_rows(store)}
     assert {"MACRO_FLOAT_COUPON", "MACRO_FLOAT_ICR_LT1_12M_STRESS"} <= ids
+
+
+def _ccflows_doc(fetched_at: str) -> str:
+    import json
+    recs = [{"date": f"2026-{m:02d}-01", "sofr_1m_term": 0.039 + 0.001 * i, "prime": 0.07}
+            for i, m in enumerate((10, 11, 12))]
+    return json.dumps({"schema": "ccflows-ui.rates/1",
+                       "meta": {"fetched_at": fetched_at}, "records": recs})
+
+
+def test_ccflows_crawler_curve_is_read_and_age_gated(tmp_path):
+    from datetime import date, timedelta
+
+    f = tmp_path / "pensford-sofr.rates.json"
+    fresh = (date.today() - timedelta(days=1)).isoformat() + "T12:00:00+00:00"
+    f.write_text(_ccflows_doc(fresh))
+    src = PensfordSource(cache_dir=tmp_path, curve_dir=tmp_path / "none", ccflows_file=f)
+    c = src.forward_curve(max_age_days=7)
+    assert c is not None and c.meta["via"] == "ccflows-ui crawler"
+    assert list(c.values.round(2)) == [3.9, 4.0, 4.1]            # decimals → percent
+    # Stale curve: still readable, but not returned under an age limit.
+    f.write_text(_ccflows_doc("2026-01-01T00:00:00+00:00"))
+    assert src.forward_curve(max_age_days=7) is None
+    assert src.forward_curve() is not None
+
+
+def test_newest_of_crawler_curve_and_export_wins(tmp_path):
+    from datetime import date, timedelta
+
+    f = tmp_path / "pensford-sofr.rates.json"
+    f.write_text(_ccflows_doc((date.today() - timedelta(days=30)).isoformat() + "T00:00:00+00:00"))
+    d = tmp_path / "exports"
+    d.mkdir()
+    pd.DataFrame({"Date": ["2026-12-01", "2027-01-01"],
+                  "1M Term SOFR": [4.5, 4.4]}).to_csv(d / "curve.csv", index=False)
+    src = PensfordSource(cache_dir=tmp_path, curve_dir=d, ccflows_file=f)
+    assert src.forward_curve().meta["via"] == "export"            # written just now
+    assert PensfordSource(cache_dir=tmp_path, curve_dir=tmp_path / "none",
+                          ccflows_file=tmp_path / "missing.json").forward_curve() is None

@@ -61,6 +61,7 @@ class FloatingRateConfig(ModelConfig):
     leverage_log_sd: float = 0.45     # cross-sectional dispersion of ln(leverage) — assumption
     ebitda_growth_pct: float = 3.0    # annual EBITDA growth assumed along the path
     icr_thresholds: tuple[float, ...] = (1.0, 1.5)
+    pensford_max_age_days: int = 7    # older on-disk curves are not priced off
     stress_rate_pp: float = 2.0       # stress: parallel SOFR shift
     stress_ebitda_pct: float = 15.0   # stress: EBITDA haircut
     path_months: int = 36
@@ -81,6 +82,7 @@ class FloatingRateCreditModel(MacroModel):
         self.config = config or FloatingRateConfig()
         self._path: pd.Series | None = None    # index = months ahead (0..N), % p.a.
         self.curve_source: str = "unfitted"
+        self.pensford_age_days: int | None = None   # age of the newest on-disk curve
 
     # --- data ----------------------------------------------------------------------
 
@@ -104,11 +106,18 @@ class FloatingRateCreditModel(MacroModel):
 
         cfg = config or FloatingRateConfig()
         src = PensfordSource()
-        fwd = src.forward_curve()
+        any_curve = src.forward_curve()
+        age = (date.today() - any_curve.vintage).days \
+            if any_curve is not None and any_curve.vintage else None
+        fwd = src.forward_curve(max_age_days=cfg.pensford_max_age_days)
         if fwd is not None:
-            model = cls(cfg).fit(Panel(frame=fwd.values.to_frame("base_rate"),
+            # Rows before the current month are history; the path starts now.
+            values = fwd.values[fwd.values.index
+                                >= pd.Timestamp(date.today()).to_period("M").start_time]
+            model = cls(cfg).fit(Panel(frame=values.to_frame("base_rate"),
                                        source="pensford", vintage=fwd.vintage))
             model.curve_source = "pensford"
+            model.pensford_age_days = age
             return model
 
         from macrobot.data.curves import cmt_panel_to_grid
@@ -137,6 +146,7 @@ class FloatingRateCreditModel(MacroModel):
             path = path + (live["TERM_SOFR_1M"][1] - float(path.iloc[0]))
         model = cls(cfg)
         model._path = path.astype(float)
+        model.pensford_age_days = age        # a curve exists but is too old to use
         model.curve_source = "treasury_fwd+pensford_spot" if "TERM_SOFR_1M" in live \
             else "treasury_fwd"
         return model
@@ -202,6 +212,8 @@ class FloatingRateCreditModel(MacroModel):
                 add(f"share_icr_lt_{_thr_tag(k)}_stress", h,
                     self.share_below(k, cpn_s, ebitda_s))
         add("curve_source_pensford", 0, 1.0 if self.curve_source == "pensford" else 0.0)
+        if self.pensford_age_days is not None:
+            add("pensford_curve_age_days", 0, float(self.pensford_age_days))
         return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
 
     # --- reproduction ------------------------------------------------------------------
