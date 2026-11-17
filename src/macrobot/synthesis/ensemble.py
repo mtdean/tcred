@@ -124,6 +124,10 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
         ConceptMember("mixed_frequency_dfm", r"CPIAUCSL_q_(now|h\d+)", scale=100.0,
                       periods_per_year=4, pattern=True),
     )),
+    ConceptSpec("core_pce", "Core PCE inflation (components)", "% ann.", (
+        ConceptMember("component_inflation", r"core_pce_h\d+", periods_per_year=4,
+                      pattern=True),
+    )),
     ConceptSpec("unemployment", "Unemployment rate", "%", (
         ConceptMember("sahm_rule", "unrate"),
         ConceptMember("mixed_frequency_dfm", r"UNRATE_q_(now|h\d+)",

@@ -550,6 +550,39 @@ def backtest_consumer_credit(
     return (metrics, details) if return_details else metrics
 
 
+def backtest_core_pce(
+    n_quarters: int = 24, *, return_details: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """Next-4q average core PCE inflation (% ann.) — component_inflation vs the
+    Atkeson-Ohanian (2001) benchmark (average of the past 4 quarters). Pseudo
+    real-time: final-vintage data truncated at each origin."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.macro.component_inflation import ComponentInflationModel, _ann_qq
+
+    core = _ann_qq(FredSource().get_series("PCEPILFE").values.astype(float)).dropna()
+    origins = pd.date_range(end=core.index.max() - pd.DateOffset(months=12),
+                            periods=n_quarters, freq="QE")
+
+    def realized(t: date) -> float:
+        i = core.index.get_loc(pd.Timestamp(t) + pd.offsets.QuarterEnd(0))
+        return float(core.iloc[i + 1: i + 5].mean())
+
+    def model_fc(t: date) -> float:
+        fc = ComponentInflationModel.from_fred(end=t).forecast(8).frame
+        return float(fc[fc["variable"] == "core_pce_4q_avg"]["point"].iloc[0])
+
+    def atkeson_ohanian(t: date) -> float:
+        i = core.index.get_loc(pd.Timestamp(t) + pd.offsets.QuarterEnd(0))
+        return float(core.iloc[i - 3: i + 1].mean())
+
+    rows, details = _paired_metrics(
+        "core_pce_4q", "component_inflation", model_fc,
+        "atkeson_ohanian", atkeson_ohanian, realized,
+        [o.date() for o in origins], horizon_m=12)
+    metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
+    return (metrics, details) if return_details else metrics
+
+
 def backtest_funding_stress(
     n_months: int = 18, *, return_details: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:

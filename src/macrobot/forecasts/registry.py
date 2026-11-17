@@ -50,6 +50,7 @@ def register_defaults() -> None:
     from macrobot.models.credit.yield_curve_probit import YieldCurveProbitModel
     from macrobot.models.dsge.smets_wouters import SmetsWoutersModel
     from macrobot.models.macro.bvar import BVARMinnesotaModel
+    from macrobot.models.macro.component_inflation import ComponentInflationModel
     from macrobot.models.nowcasting.dfm import DynamicFactorModel
     from macrobot.models.nowcasting.mf_dfm import MixedFrequencyDFM
     from macrobot.models.term_structure.acm import ACMModel
@@ -84,6 +85,7 @@ def register_defaults() -> None:
         DynamicFactorModel,
         MixedFrequencyDFM,
         BVARMinnesotaModel,
+        ComponentInflationModel,
         SmetsWoutersModel,
     ):
         REGISTRY.register(cls)

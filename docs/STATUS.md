@@ -4,7 +4,29 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 46). **Consumer credit-loss model (beats
+_Last updated: 2026-11-17 (iteration 47). **Component core-PCE inflation model —
+beats Atkeson-Ohanian.**
+
+- `models/macro/component_inflation.py` `ComponentInflationModel`
+  (`component_inflation`): quarterly ARX per component — shelter (CPI
+  `CUSR0000SAH1`, driver Case-Shiller y/y lag 6q), core goods (CPI
+  `CUSR0000SACL1E`, nonfuel import prices `IREXFUELS` lag 1q, 2002+), services
+  ex energy & housing (PCE supercore `IA001260M`, avg hourly earnings `AHETPI`
+  lag 1q) — aggregated to core PCE (`PCEPILFE`) with least-squares weights
+  **constrained to Σw=1** (unconstrained summed ≈0.8 → downward-biased
+  forecast). Estimated weights 0.20 / 0.26 / 0.55 ≈ actual PCE shares
+  (~0.17 / 0.25 / 0.58). Paths per component + `core_pce_4q_avg`.
+- **Backtest** (next-4q avg core PCE, 24 origins 2019Q4-2025Q3, pseudo
+  real-time): **1.253 vs Atkeson-Ohanian 1.545 (BEATS); last 12: 0.41 vs
+  0.99** — called the 2022-23 disinflation early. `backtest_core_pce` in
+  scripts/backtest.py; `atkeson_ohanian` registered as a benchmark id.
+- Live: core PCE 2.47% (latest q, ann.) → **2.62% avg next 4q**, ~2.65% by 12m.
+- New ensemble concept `core_pce`; regime evidence `core_pce_now_pct`,
+  `core_pce_4q_avg_pct`. TCRED Forecasts: **Core PCE Inflation (components)**
+  fan chart. 4 tests; **286 pass**.
+- Still running: EDGAR filings-distress history download (SEC throttling).
+
+Iteration 46 (2026-11-17). **Consumer credit-loss model (beats
 persistence) on TCRED ABS → Trusts; EDGAR filings-distress soft data (code in,
 history downloading).**
 

@@ -548,6 +548,8 @@ def regime_view(
         "bb_credit_stress_z": ("beige_book_credit", "bb_credit_stress_z"),
         "bb_credit_stress_z_chg": ("beige_book_credit", "bb_credit_stress_z_chg"),
         "bb_tone_z": ("beige_book_credit", "bb_tone_z"),
+        "core_pce_now_pct": ("component_inflation", "core_pce_h0"),
+        "core_pce_4q_avg_pct": ("component_inflation", "core_pce_4q_avg"),
         "consumer_loss_pct": ("consumer_credit_cycle", "default_rate_h0"),
         "consumer_loss_4q_fcst_pct": ("consumer_credit_cycle", "default_rate_h4"),
         "consumer_loss_4q_change_pct": ("consumer_credit_cycle", "default_rate_4q_change"),
@@ -995,6 +997,7 @@ def scenario_grid(
 
 _BENCHMARK_IDS = frozenset({
     "random_walk", "persistence_benchmark", "mean_benchmark", "realized_vol_benchmark",
+    "atkeson_ohanian",
 })
 
 _SKILL_LABELS: dict[str, str] = {
@@ -1005,6 +1008,7 @@ _SKILL_LABELS: dict[str, str] = {
     "rates_vol": "Rates volatility",
     "default_rate": "Default / loss rate",
     "consumer_loss_rate": "Card charge-offs (4q)",
+    "core_pce_4q": "Core PCE, next 4q avg",
     "funding_spread": "Funding spread",
     "hy_oas": "HY OAS (12m)",
     "ig_oas": "IG OAS (12m)",
