@@ -28,7 +28,8 @@ Inputs (all deltas over the next 12 months unless noted):
 ABF collateral (`kit["abf"]`, from the `abf_collateral` model): per asset class,
 the 12-month change in its loss / delinquency rate, and per collateral-value
 driver its % change. Drivers are evaluated first so loss equations see the
-total price move; equations marked not usable apply no shock.
+total price move; equations marked not usable apply no shock. Generic deal
+structures (`synthesis.abf_structures`) then turn those into tranche cushion.
 Path timing: market variables (rates, spreads, EBITDA) reach their full move
 after `phase_months` and hold; loss rates move linearly to their 4-quarter
 change at month 12 (the satellites are 4q-change regressions).
@@ -47,6 +48,7 @@ from typing import Any
 import numpy as np
 
 from macrobot.forecasts.store import ForecastStore
+from macrobot.synthesis.abf_structures import structure_response, structures_block
 from macrobot.synthesis.transmission import TransmissionConfig, _satellites
 
 HORIZON_M = 12
@@ -250,8 +252,12 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
                 abf_out[c["key"]] = {
                     "delta": d, "stressed": None if lvl is None else max(lvl + d, 0.0)}
 
+    abf_structures = (structure_response(abf["structures"], abf["classes"], abf_out)
+                      if abf and abf.get("structures") else [])
+
     return {
         "abf": abf_out,
+        "abf_structures": abf_structures,
         "deltas": {"d_policy_bp": d_policy, "d_2y_bp": d_2y, "d_10y_bp": d_10y,
                    "d_slope_bp": d_slope, "d_unrate_pp": d_u, "d_baa_pp": d_baa,
                    "d_hy_oas_pp": d_hy, "d_ig_oas_pp": d_ig, "d_corp_loss_pp": d_corp,
@@ -408,8 +414,11 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
         # ABF answers have no second engine; ship the reference's own so the
         # client mirror is still checked.
         for chk in checks:
-            chk["expected_abf"] = {k: v["delta"] for k, v in
-                                   stress_response(kit, chk["inputs"])["abf"].items()}
+            ref = stress_response(kit, chk["inputs"])
+            chk["expected_abf"] = {k: v["delta"] for k, v in ref["abf"].items()}
+            chk["expected_structures"] = {
+                f"{s['key']}:{t['rating']}": t["stressed"]
+                for s in ref["abf_structures"] for t in s["tranches"]}
     return kit
 
 
@@ -437,8 +446,10 @@ def _abf_block(store: ForecastStore) -> dict | None:
             "r2": float(r[f"{pre}r2"]), "n": int(r.get(f"{pre}n", 0)),
             "usable": bool(r.get(f"{pre}usable", 1.0) >= 0.5),
             "level": level if spec.kind == "loss" and np.isfinite(level) else None,
+            "mean": (float(r[f"{pre}mean"]) if spec.kind == "loss" and f"{pre}mean" in r
+                     and np.isfinite(r[f"{pre}mean"]) else None),
         })
     if not classes:
         return None
-    return {"classes": classes,
+    return {"classes": classes, "structures": structures_block(),
             "not_modelled": [{"label": a, "reason": b} for a, b in cfg.not_modelled]}

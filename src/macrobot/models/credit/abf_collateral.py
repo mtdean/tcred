@@ -142,7 +142,6 @@ NOT_MODELLED: tuple[tuple[str, str], ...] = (
      "appraiser data only; air traffic is the public demand proxy"),
     ("Data centers", "no public lease or default series; CRE is a weak proxy"),
     ("Royalties (music, pharma, IP)", "cash flows are asset-specific, not macro-driven"),
-    ("CLO tranches", "needs the structure layer on top of corporate-loan losses"),
 )
 
 
@@ -164,6 +163,7 @@ class ClassFit:
     n: int
     level: float              # latest reading of the level series (nan if unknown)
     level_date: pd.Timestamp | None
+    mean: float = float("nan")  # through-the-cycle average of the level series
 
 
 class ABFCollateralModel(MacroModel):
@@ -177,6 +177,7 @@ class ABFCollateralModel(MacroModel):
         self.config = config or ABFCollateralConfig()
         self.fits: dict[str, ClassFit] = {}
         self._levels: dict[str, tuple[float, pd.Timestamp]] = {}
+        self._means: dict[str, float] = {}
 
     def required_series(self) -> list[str]:
         return (["UNRATE", "VIXCLS", "DRTSCLCC", "DRTSCILM"]
@@ -204,6 +205,7 @@ class ABFCollateralModel(MacroModel):
             "sloos_card": q("DRTSCLCC"), "sloos_ci": q("DRTSCILM"),
         })
         levels: dict[str, tuple[float, pd.Timestamp]] = {}
+        means: dict[str, float] = {}
         for spec in cfg.classes:
             provider, sid = spec.source.split(":", 1)
             if provider == "nyfed":
@@ -215,11 +217,17 @@ class ABFCollateralModel(MacroModel):
             if s.empty:
                 continue
             levels[spec.key] = (float(s.iloc[-1]), s.index[-1])
+            in_sample = s[s.index >= pd.Timestamp(cfg.sample_start)]
+            if spec.exclude is not None:
+                lo, hi = (pd.Timestamp(d) for d in spec.exclude)
+                in_sample = in_sample[(in_sample.index < lo) | (in_sample.index > hi)]
+            means[spec.key] = float(in_sample.mean())
             frame[spec.target] = (s.diff(4) if spec.kind == "loss"
                                   else np.log(s).diff(4) * 100.0)
         frame = frame[frame.index >= pd.Timestamp(cfg.sample_start)]
         model = cls(cfg)
         model._levels = levels
+        model._means = means
         return model.fit(Panel(frame=frame, source="fred+nyfed"))
 
     def fit(self, data: Panel) -> ABFCollateralModel:
@@ -249,7 +257,8 @@ class ABFCollateralModel(MacroModel):
                 tstats={n: float(v / s) if s > 0 else float("nan")
                         for n, v, s in zip(names, b, se, strict=True)},
                 r2=float(1 - resid.var() / y.var()) if y.var() > 0 else 0.0,
-                n=len(sub), level=level, level_date=level_date)
+                n=len(sub), level=level, level_date=level_date,
+                mean=self._means.get(spec.key, float("nan")))
         return self
 
     def usable(self, key: str) -> bool:
@@ -257,7 +266,7 @@ class ABFCollateralModel(MacroModel):
 
     def forecast(self, horizon: int = 12) -> Forecast:
         """Per class: `abf_<key>_<regressor>` elasticities, `_t_<regressor>`,
-        `_r2`, `_n`, `_level`, `_usable`."""
+        `_r2`, `_n`, `_level` (latest), `_mean` (sample average), `_usable`."""
         if not self.fits:
             raise RuntimeError("Model is not fitted. Call fit() or from_fred() first.")
         rows: list[dict] = []
@@ -274,6 +283,7 @@ class ABFCollateralModel(MacroModel):
             add(f"abf_{key}_r2", f.r2)
             add(f"abf_{key}_n", float(f.n))
             add(f"abf_{key}_level", f.level)
+            add(f"abf_{key}_mean", f.mean)
             add(f"abf_{key}_usable", 1.0 if self.usable(key) else 0.0)
         vintage = max((f.level_date for f in self.fits.values() if f.level_date is not None),
                       default=None)

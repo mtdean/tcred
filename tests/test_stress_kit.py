@@ -61,7 +61,9 @@ def _store(tmp_path) -> ForecastStore:
         abf += [(f"abf_{key}_{reg}", 0, b) for reg, b in coefs.items()]
         abf += [(f"abf_{key}_t_{reg}", 0, 3.0) for reg in coefs]
         abf += [(f"abf_{key}_r2", 0, r2), (f"abf_{key}_n", 0, 100.0),
-                (f"abf_{key}_level", 0, level), (f"abf_{key}_usable", 0, float(r2 >= 0.05))]
+                (f"abf_{key}_level", 0, level),
+                (f"abf_{key}_mean", 0, 4.0 if key == "cards" else 0.4),
+                (f"abf_{key}_usable", 0, float(r2 >= 0.05))]
     s.append(_fc("abf_collateral", abf))
     s.append(_fc("policy_path", [(f"policy_rate_h{h}", h, 3.9 + 0.01 * h) for h in range(13)]))
     fl = [(v, h, x) for h in range(37) for v, x in (("base_rate", 4.0 + 0.01 * h),
@@ -198,3 +200,50 @@ def test_unusable_abf_equation_applies_no_shock(kit):
     r = stress_response(kit, {"unrate_pp": 5.0})["abf"]["student"]
     assert r["delta"] == 0.0 and r["stressed"] == pytest.approx(7.7)
     assert all("expected_abf" in c for c in kit["checks"])
+
+
+def _structure(res, key):
+    return next(s for s in res["abf_structures"] if s["key"] == key)
+
+
+def test_structures_untouched_at_baseline(kit):
+    for s in stress_response(kit)["abf_structures"]:
+        assert all(t["used"] == pytest.approx(0.0) and t["status"] == "intact"
+                   for t in s["tranches"])
+        assert all(t["stressed"] == pytest.approx(t["base"]) for t in s["tranches"])
+
+
+def test_loss_multiple_structure_under_stress(kit):
+    r = stress_response(kit, {"unrate_pp": 2.0, "sloos": 10.0})
+    cards = _structure(r, "card_trust")
+    # Δ1.5pp on max(level 3.8, mean 4.0); revolving → full multiple
+    assert cards["life_multiple"] == pytest.approx(1 + 1.5 / 4.0)
+    aaa, bbb = cards["tranches"][0], cards["tranches"][-1]
+    assert aaa["used"] == pytest.approx(0.375 / 3.5) and aaa["status"] == "intact"
+    assert bbb["used"] == pytest.approx(0.375) and bbb["status"] == "eroding"
+    assert bbb["stressed"] == pytest.approx(2.0 / 1.375)
+    # long deals absorb only stress_years / WAL of the annual stress
+    nq = _structure(r, "non_qm")
+    assert nq["life_multiple"] == pytest.approx(1 + (nq["annual_multiple"] - 1) * 2.0 / 4.0)
+    # junior tranches always use more headroom than senior ones
+    for s in r["abf_structures"]:
+        used = [t["used"] for t in s["tranches"]]
+        assert used == sorted(used)
+
+
+def test_severe_stress_reaches_principal_loss(kit):
+    r = stress_response(kit, {"unrate_pp": 5.0, "sloos": 70.0})
+    assert _structure(r, "card_trust")["tranches"][-1]["status"] == "loss"
+    # student equation is unusable → its structure never moves
+    assert all(t["used"] == 0.0 for t in _structure(r, "student_private")["tranches"])
+
+
+def test_pdp_dscr_falls_with_unhedged_prices(kit):
+    r = stress_response(kit, {"oil_pct": -40.0})
+    pdp = _structure(r, "pdp")
+    assert pdp["price_pct"] == pytest.approx(-40.0)
+    assert pdp["cash_flow_pct"] == pytest.approx(0.25 * -40.0 / 0.65)
+    bb = pdp["tranches"][-1]
+    assert bb["stressed"] == pytest.approx(1.35 * (1 - 0.25 * 0.40 / 0.65))
+    assert bb["status"] == "at risk"                      # below the 1.25× cash trap
+    assert all("expected_structures" in c for c in kit["checks"])

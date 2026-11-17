@@ -4,7 +4,30 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 57). **ABF step 1 of 3: loss and
+_Last updated: 2026-11-17 (iteration 58). **ABF step 2 of 3: generic deal
+structures — collateral stress → tranche headroom.**
+
+- `synthesis/abf_structures.py`: `GENERIC_STRUCTURES` (11 illustrative deals:
+  card trust, unsecured consumer, prime / subprime auto, private student,
+  non-QM, CRE CLO, BSL CLO, MM CLO, equipment, oil & gas PDP) as
+  `StructureSpec` / `TrancheSpec` config. **All base losses and tranche loss
+  multiples are assumptions, not estimates** — the user chose generic over
+  their own deals for now; own deals should override later.
+- loss_multiple: annual stress m = 1 + β·Δloss / max(level, sample mean)
+  (`abf_<key>_mean` added to `abf_collateral`); lifetime M = 1 + (m−1)·
+  min(stress_years=2, WAL)/WAL (revolving: M = m); headroom used =
+  (M−1)/(multiple−1); status intact / eroding ≥25% / at risk ≥50% / loss ≥100%.
+  dscr (PDP): Δcash flow = (1−hedge)·price / (1−opex share); cash trap 1.25×.
+- An "equivalent rating" readout was tried and dropped: any ×1.02 stress
+  demoted every tranche a notch, which read as a rating call.
+- Kit `abf.structures`, `stress_response(...)["abf_structures"]`, checks carry
+  `expected_structures`. TCRED Stress Lab third toggle "ABF structures"
+  (`&panel=structures`). Live recession preset: card BBB 58% used, BSL CLO BB
+  69%, MM CLO BB 76%, equipment BB 154% (loss); all AAA ≤ 19%.
+- Next: step 3 — regime playbook (spread per unit of stressed loss by asset
+  class, from TCRED's new-issue ABS spread tracker). **335 pass**.
+
+Iteration 57 (2026-11-17). **ABF step 1 of 3: loss and
 collateral-value responses by asset class in the Stress Lab.**
 
 - User runs a full ABF shop (personal, student, cards, aircraft leases, CLOs,
