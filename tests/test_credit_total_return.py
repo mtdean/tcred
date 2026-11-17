@@ -44,6 +44,7 @@ def _store(tmp_path, *, rate_now=4.0, rate_12m=4.5, hy_oas=3.0, hy_oas_12m=3.2,
         ("sat_corp_loss_d_baa", 0, 0.15), ("sat_consumer_loss_d_u", 0, 0.08),
         ("sat_consumer_loss_sloos_card", 0, 0.04),
         ("sat_hy_per_baa", 0, 4.0), ("sat_ig_per_baa", 0, 1.0),
+        ("sat_rates_vol_d_vix", 0, 0.02), ("sat_funding_d_vix", 0, 0.05),
     ]))
     s.append(_fc("default_cycle", [
         ("default_rate_h0", 0, loss), ("default_rate_h4", 4, loss),

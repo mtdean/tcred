@@ -1,0 +1,121 @@
+"""Stress kit: the reference what-if equals the authoritative scenario engine."""
+from __future__ import annotations
+
+import json
+
+import pandas as pd
+import pytest
+
+from macrobot.forecasts.store import ForecastStore
+from macrobot.models.base import Forecast
+from macrobot.reporting.tcred import tcred_views_payload
+from macrobot.synthesis.stress_kit import default_inputs, stress_response
+
+
+def _fc(model_id, rows, lower=None, upper=None):
+    return Forecast(model_id=model_id, frame=pd.DataFrame(
+        [{"variable": v, "horizon": h, "point": p,
+          "lower": p - 0.3 if lower is None else lower,
+          "upper": p + 0.3 if upper is None else upper} for v, h, p in rows]))
+
+
+def _store(tmp_path) -> ForecastStore:
+    s = ForecastStore(tmp_path / "f.parquet")
+    for mid in ("acm_term_structure", "diebold_li_dns"):
+        s.append(_fc(mid, [(f"y_{n}m", h, v + 0.02 * h) for n, v in ((60, 4.6), (120, 4.9))
+                           for h in range(13)]))
+    spread = [("fv_coef_logvix", 0, 0.37), ("fv_coef_slope", 0, 0.13),
+              ("fv_coef_rate", 0, -0.06), ("fv_vix_now", 0, 20.0), ("oas_gap_z", 0, -1.5)]
+    for tag, s0, fair in (("hy", 3.3, 4.2), ("ig", 0.9, 1.1)):
+        spread += [(f"{tag}_oas_h{h}", h, s0 + 0.01 * h) for h in range(13)]
+        spread += [(f"{tag}_oas_p05_h{h}", h, s0 * 0.7) for h in range(1, 13)]
+        spread += [(f"{tag}_oas_p95_h{h}", h, s0 * 1.8) for h in range(1, 13)]
+        spread += [(f"{tag}_oas_fairvalue", 0, fair), (f"{tag}_oas_gap", 0, s0 - fair),
+                   (f"{tag}_vol_scale", 0, 1.3)]
+    spread += [("hy_prob_widen_100bp", 12, 0.2), ("hy_prob_tighten_50bp", 12, 0.2),
+               ("ig_prob_widen_30bp", 12, 0.2), ("ig_prob_tighten_15bp", 12, 0.2)]
+    s.append(_fc("credit_spread", spread))
+    s.append(_fc("default_cycle", [(f"default_rate_h{q}", q, 0.6 + 0.04 * q) for q in range(9)]
+                 + [("default_rate_4q_change", 4, 0.16)]))
+    s.append(_fc("consumer_credit_cycle",
+                 [(f"default_rate_h{q}", q, 3.8 + 0.05 * q) for q in range(9)]))
+    s.append(_fc("volatility", [("rates_vol_h0", 0, 95.0), ("rates_vol_uncond", 0, 100.0)]))
+    s.append(_fc("funding_stress", [("funding_stress_z", 0, -0.2)]))
+    s.append(_fc("stress_satellites", [
+        ("sat_spread_d_vix", 0, 0.067), ("sat_spread_d_u", 0, 0.03),
+        ("sat_spread_d_slope", 0, 0.07), ("sat_corp_loss_d_u", 0, 0.12),
+        ("sat_corp_loss_d_baa", 0, 0.15), ("sat_consumer_loss_d_u", 0, 0.074),
+        ("sat_consumer_loss_sloos_card", 0, 0.042),
+        ("sat_hy_per_baa", 0, 4.0), ("sat_ig_per_baa", 0, 1.0),
+        ("sat_rates_vol_d_vix", 0, 0.02), ("sat_funding_d_vix", 0, 0.05)]))
+    s.append(_fc("policy_path", [(f"policy_rate_h{h}", h, 3.9 + 0.01 * h) for h in range(13)]))
+    fl = [(v, h, x) for h in range(37) for v, x in (("base_rate", 4.0 + 0.01 * h),
+                                                     ("coupon", 9.25 + 0.01 * h))]
+    fl += [("cfg_spread_pct", 0, 5.25), ("cfg_sofr_floor_pct", 0, 0.75),
+           ("cfg_leverage_median", 0, 5.5), ("cfg_leverage_log_sd", 0, 0.45),
+           ("cfg_ebitda_growth_pct", 0, 3.0)]
+    s.append(_fc("floating_rate_credit", fl))
+    return s
+
+
+@pytest.fixture
+def kit(tmp_path, monkeypatch):
+    monkeypatch.setattr("macrobot.reporting.tcred.soft_data_block", lambda *a, **k: None)
+    payload = tcred_views_payload(_store(tmp_path))
+    assert "stress_kit" in payload
+    return json.loads(json.dumps(payload["stress_kit"]))        # as the client receives it
+
+
+def test_kit_is_json_and_has_all_paths(kit):
+    for key in ("policy", "ust10", "hy", "ig", "corp_loss", "card_loss", "sofr"):
+        assert kit["paths"][key] is not None, key
+    assert len(kit["paths"]["h"]) == 13 and kit["floating"]["leverage_median"] == 5.5
+    assert [p["name"] for p in kit["presets"]][0] == "baseline"
+
+
+def test_reference_matches_authoritative_engine_on_every_preset(kit):
+    assert len(kit["checks"]) >= 5
+    for chk in kit["checks"]:
+        got = stress_response(kit, chk["inputs"])
+        exp = chk["expected"]
+        assert got["stance"]["stance"] == exp["stance"], chk["name"]
+        assert got["stance"]["score"] == pytest.approx(exp["score"])
+        for tag in ("hy", "ig"):
+            assert got["total_return"][tag]["total_return"] == pytest.approx(
+                exp[f"{tag}_total_return"], abs=1e-9), (chk["name"], tag)
+
+
+def test_zero_shock_reproduces_baseline_paths(kit):
+    base = stress_response(kit)
+    assert base["paths"]["hy"]["median"] == pytest.approx(kit["paths"]["hy"]["median"])
+    assert base["paths"]["corp_loss"] == pytest.approx(kit["paths"]["corp_loss"])
+    assert base["deltas"]["vol_mult"] == 1.0
+    assert all(v == 0 for k, v in base["deltas"].items()
+               if k not in ("d_hy_fair_value_pp", "vol_mult"))
+
+
+def test_vix_shock_moves_volatility_and_funding_votes(kit):
+    calm = stress_response(kit)["stance"]
+    hit = stress_response(kit, {"vix": 30.0})
+    assert hit["deltas"]["vol_mult"] == pytest.approx(2.718281828 ** 0.6)
+    assert hit["deltas"]["d_funding_z"] == pytest.approx(1.5)
+    assert calm["volatility"] != "elevated" and hit["stance"]["volatility"] == "elevated"
+    assert hit["stance"]["funding"] == "elevated"
+
+
+def test_shock_timing_and_direction(kit):
+    x = {**default_inputs(), "unrate_pp": 2.0, "vix": 15.0, "sloos": 30.0, "ebitda_pct": -15.0}
+    base, fast, slow = (stress_response(kit), stress_response(kit, x, phase_months=1),
+                        stress_response(kit, x, phase_months=12))
+    d = fast["deltas"]
+    assert d["d_hy_oas_pp"] > d["d_ig_oas_pp"] > 0 and d["d_card_loss_pp"] > 0
+    # Fast shock: fully in the spread by month 1; slow: only at month 12; same endpoint.
+    hy_b, hy_f, hy_s = (r["paths"]["hy"]["median"] for r in (base, fast, slow))
+    assert hy_f[1] - hy_b[1] == pytest.approx(d["d_hy_oas_pp"])
+    assert hy_s[6] - hy_b[6] == pytest.approx(d["d_hy_oas_pp"] / 2)
+    assert hy_f[12] == pytest.approx(hy_s[12])
+    # Losses move linearly to the 12m change; coverage worsens with the EBITDA hit.
+    assert fast["paths"]["corp_loss"][6] - base["paths"]["corp_loss"][6] == pytest.approx(
+        d["d_corp_loss_pp"] / 2)
+    assert fast["paths"]["share_icr_lt_1"][12] > base["paths"]["share_icr_lt_1"][12]
+    assert fast["total_return"]["hy"]["total_return"] < base["total_return"]["hy"]["total_return"]

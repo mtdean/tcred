@@ -121,6 +121,22 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1198/073500106000000387"},
         "notebook": None,
     },
+    "stress_lab": {
+        "label": "Stress Lab",
+        "explanation": (
+            "Your macro shock runs through an assumed Fed reaction (1.5× core "
+            "inflation, 0.8 / 0.4 pass-through to 2y / 10y, +0.3pp unemployment per "
+            "+100bp), then through regressions of 4-quarter changes in spreads and "
+            "losses on changes in VIX, unemployment, curve slope and bank tightening "
+            "(1990+). HY / IG move 4× / 1× the Baa spread. Market variables phase in "
+            "over the chosen months; losses move linearly to their 12-month change. "
+            "These are average historical sensitivities, not a forecast of any one "
+            "episode."
+        ),
+        "paper": {"cite": "Hirtle, Kovner, Vickery & Bhanot (2016, JBF) — CLASS model",
+                  "link": "https://doi.org/10.1016/j.jbankfin.2015.09.021"},
+        "notebook": None,
+    },
     "spread_outlook": {
         "label": "Spread Outlook",
         "explanation": (
@@ -191,14 +207,17 @@ def floating_rate_block(store: ForecastStore) -> dict | None:
         if "curve_source_pensford" in piv else 0.0
     age = (float(piv["pensford_curve_age_days"].dropna().iloc[0])
            if "pensford_curve_age_days" in piv else None)
+    cfg_cols = [c for c in piv.columns if str(c).startswith("cfg_")]
+    config = {str(c).removeprefix("cfg_"): float(piv[c].dropna().iloc[0]) for c in cfg_cols}
     keep = [c for c in piv.columns
-            if c not in ("curve_source_pensford", "pensford_curve_age_days")]
+            if c not in ("curve_source_pensford", "pensford_curve_age_days", *cfg_cols)]
     path = [{"h": int(h), **{c: (None if not np.isfinite(v) else float(v))
                              for c, v in row[keep].items()}}
             for h, row in piv.iterrows()]
     return {
         "curve_source": "pensford" if src >= 0.5 else "treasury_fwd+pensford_spot",
         "pensford_curve_age_days": age,
+        "config": config,
         "path": path,
     }
 
@@ -623,6 +642,15 @@ def tcred_views_payload(
     sd = soft_data_block()
     if sd is not None:
         payload["soft_data"] = sd
+
+    # Interactive stress kit: baselines + coefficients so the dashboard can
+    # re-run the credit views under a user-set macro shock (built last — it
+    # reads the blocks above).
+    from macrobot.synthesis.stress_kit import build_stress_kit
+
+    kit = build_stress_kit(store, payload)
+    if kit is not None:
+        payload["stress_kit"] = kit
     return payload
 
 

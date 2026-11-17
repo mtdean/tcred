@@ -16,6 +16,9 @@ a *macro* shock and pushes it through estimated stress elasticities stored by
       │  Δcard charge-off = b_u·Δu + b_sloos·ΔSLOOS                (satellite)
       ▼
     4q-ahead Δ corporate and consumer loss rates
+      │  rates vol × = exp(b_vix·ΔVIX),  Δfunding z = b_vix·ΔVIX      (satellites)
+      ▼
+    volatility and funding votes in the credit stance
 
 Why not the forecasting models' own coefficients: those are tuned for paths
 (persistent hazards, level fair-value fits on short ICE history) and gave
@@ -28,6 +31,7 @@ assumptions, not estimates.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from macrobot.forecasts.store import ForecastStore
@@ -69,6 +73,8 @@ class Transmission:
     d_ig_oas_pp: float | None
     d_corp_loss_pp: float | None      # C&I charge-off rate, 4q change
     d_consumer_loss_pp: float | None  # card charge-off rate, 4q change
+    vol_mult: float = 1.0             # rates-vol multiple implied by the VIX move
+    d_funding_z: float = 0.0          # funding-stress z shift implied by the VIX move
 
 
 def _satellites(store: ForecastStore) -> dict[str, float]:
@@ -105,4 +111,6 @@ def transmit(store: ForecastStore, shock: MacroShock,
         d_policy_bp=d_policy, d_2y_bp=d_2y, d_10y_bp=d_10y, d_slope_bp=d_slope,
         d_unrate_pp=d_u, d_baa_pp=d_baa, d_hy_oas_pp=d_hy, d_ig_oas_pp=d_ig,
         d_corp_loss_pp=corp, d_consumer_loss_pp=cons,
+        vol_mult=float(math.exp(c.get("rates_vol_d_vix", 0.0) * shock.vix)),
+        d_funding_z=c.get("funding_d_vix", 0.0) * shock.vix,
     )

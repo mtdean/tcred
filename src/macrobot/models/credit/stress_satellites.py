@@ -12,6 +12,11 @@ a long history that contains several recessions (1990+):
     ΔBaa−10y_4q     = a + b_vix·ΔVIX_4q + b_u·Δu_4q + b_slope·Δslope_4q
     ΔC&I charge-off_4q  = a + b_u·Δu_4q + b_baa·ΔBaa_4q
     Δcard charge-off_4q = a + b_u·Δu_4q + b_sloos·SLOOS_card
+    Δln(rates vol)_4q   = a + b_vix·ΔVIX_4q      (realized vol of daily Δ10y)
+    Δfunding z_4q       = a + b_vix·ΔVIX_4q      (z-scored 3m CP − bill spread, 1997+)
+
+The last two make the credit stance's volatility and funding votes respond to a
+risk shock instead of sitting at their baseline readings.
 
 HY / IG OAS moves are mapped from the Baa−10y move by fixed multipliers
 (`hy_per_baa`, `ig_per_baa` — assumptions documented below), because ICE OAS
@@ -51,6 +56,8 @@ EQUATIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "spread": ("d_baa", ("d_vix", "d_u", "d_slope")),
     "corp_loss": ("d_corp", ("d_u", "d_baa")),
     "consumer_loss": ("d_card", ("d_u", "sloos_card")),
+    "rates_vol": ("d_log_rvol", ("d_vix",)),
+    "funding": ("d_funding_z", ("d_vix",)),
 }
 
 
@@ -77,7 +84,8 @@ class StressSatelliteModel(MacroModel):
         self.r2: dict[str, float] = {}
 
     def required_series(self) -> list[str]:
-        return ["BAA10Y", "VIXCLS", "UNRATE", "T10Y2Y", "CORBLACBS", "CORCCACBS", "DRTSCLCC"]
+        return ["BAA10Y", "VIXCLS", "UNRATE", "T10Y2Y", "CORBLACBS", "CORCCACBS", "DRTSCLCC",
+                "DGS10", "DCPF3M", "DTB3"]
 
     @classmethod
     def from_fred(cls, config: StressSatelliteConfig | None = None, *,
@@ -100,10 +108,19 @@ class StressSatelliteModel(MacroModel):
             "corp": q("CORBLACBS", "last"), "card": q("CORCCACBS", "last"),
             "sloos_card": q("DRTSCLCC"),
         })
+        # Rates vol = annualized realized vol of daily 10y changes (bp); funding =
+        # z-score of the quarterly 3m financial CP − T-bill spread.
+        d10 = fred.get_series("DGS10", **fetch).values.astype(float).diff().dropna()
+        rvol = d10.resample("QE").std() * np.sqrt(252.0) * 100.0
+        cp_bill = (fred.get_series("DCPF3M", **fetch).values.astype(float)
+                   - fred.get_series("DTB3", **fetch).values.astype(float)
+                   ).dropna().resample("QE").mean()
+        funding_z = (cp_bill - cp_bill.mean()) / cp_bill.std()
         frame = pd.DataFrame({
             "d_baa": lv["baa"].diff(4), "d_vix": lv["vix"].diff(4), "d_u": lv["u"].diff(4),
             "d_slope": lv["slope"].diff(4), "d_corp": lv["corp"].diff(4),
             "d_card": lv["card"].diff(4), "sloos_card": lv["sloos_card"],
+            "d_log_rvol": np.log(rvol).diff(4), "d_funding_z": funding_z.diff(4),
         })
         frame = frame[frame.index >= pd.Timestamp(cfg.sample_start)]
         return cls(cfg).fit(Panel(frame=frame, source="fred"))
@@ -112,6 +129,8 @@ class StressSatelliteModel(MacroModel):
         df = data.frame
         self.coefs, self.r2 = {}, {}
         for eq, (y_col, x_cols) in EQUATIONS.items():
+            if any(c not in df.columns for c in (y_col, *x_cols)):
+                continue
             sub = df[[y_col, *x_cols]].dropna()
             if len(sub) < 20:
                 continue

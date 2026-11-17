@@ -669,11 +669,23 @@ def credit_view(
         regime_view(store, scenario, config=config).evidence)
 
 
+# Vote thresholds for the credit stance. Module-level so the interactive stress
+# kit (`synthesis.stress_kit`) can ship the exact same numbers to the dashboard.
+STANCE_THRESHOLDS: dict[str, float] = {
+    "gap_cheap_above_pp": 0.10, "gap_rich_below_pp": -0.10,
+    "loss_deteriorating_above_pp": 0.05, "loss_improving_below_pp": -0.05,
+    "vol_elevated_above_ratio": 1.10, "vol_low_below_ratio": 0.90,
+    "funding_stressed_at_z": 2.0, "funding_elevated_at_z": 1.0, "funding_normal_at_z": 0.0,
+    "risk_off_at_score": 2.0, "risk_on_at_score": -2.0,
+}
+
+
 def _credit_view_from_evidence(ev: dict[str, float]) -> CreditView:
     """Vote the four credit signals in an evidence dict into a stance. Shared by
     `credit_view` (baseline) and `credit_view_scenario` (shocked evidence)."""
     votes: list[int] = []
     carried: dict[str, float] = {}
+    th = STANCE_THRESHOLDS
 
     def _carry(*keys: str) -> None:
         for k in keys:
@@ -686,9 +698,9 @@ def _credit_view_from_evidence(ev: dict[str, float]) -> CreditView:
         gap = ev.get("ig_oas_fairvalue_gap_pct")
     valuation = "unknown"
     if gap is not None and np.isfinite(gap):
-        if gap > 0.10:
+        if gap > th["gap_cheap_above_pp"]:
             valuation, v = "cheap", -1       # wide vs fundamentals → add risk
-        elif gap < -0.10:
+        elif gap < th["gap_rich_below_pp"]:
             valuation, v = "rich", +1        # tight vs fundamentals → reduce
         else:
             valuation, v = "fair", 0
@@ -700,9 +712,9 @@ def _credit_view_from_evidence(ev: dict[str, float]) -> CreditView:
     chg = ev.get("default_rate_4q_change_pct")
     loss_cycle = "unknown"
     if chg is not None and np.isfinite(chg):
-        if chg > 0.05:
+        if chg > th["loss_deteriorating_above_pp"]:
             loss_cycle, v = "deteriorating", +1
-        elif chg < -0.05:
+        elif chg < th["loss_improving_below_pp"]:
             loss_cycle, v = "improving", -1
         else:
             loss_cycle, v = "stable", 0
@@ -714,9 +726,9 @@ def _credit_view_from_evidence(ev: dict[str, float]) -> CreditView:
     volatility = "unknown"
     if cur is not None and lr and np.isfinite(cur) and np.isfinite(lr) and lr > 0:
         ratio = cur / lr
-        if ratio > 1.10:
+        if ratio > th["vol_elevated_above_ratio"]:
             volatility, v = "elevated", +1
-        elif ratio < 0.90:
+        elif ratio < th["vol_low_below_ratio"]:
             volatility, v = "low", -1
         else:
             volatility, v = "normal", 0
@@ -727,11 +739,11 @@ def _credit_view_from_evidence(ev: dict[str, float]) -> CreditView:
     z = ev.get("funding_stress_z")
     funding = "unknown"
     if z is not None and np.isfinite(z):
-        if z >= 2.0:
+        if z >= th["funding_stressed_at_z"]:
             funding, v = "stressed", +1
-        elif z >= 1.0:
+        elif z >= th["funding_elevated_at_z"]:
             funding, v = "elevated", +1
-        elif z >= 0.0:
+        elif z >= th["funding_normal_at_z"]:
             funding, v = "normal", 0
         else:
             funding, v = "calm", -1
@@ -741,9 +753,9 @@ def _credit_view_from_evidence(ev: dict[str, float]) -> CreditView:
     score = float(sum(votes))
     if not votes:
         stance = "unknown"
-    elif score >= 2:
+    elif score >= th["risk_off_at_score"]:
         stance = "risk_off"
-    elif score <= -2:
+    elif score <= th["risk_on_at_score"]:
         stance = "risk_on"
     else:
         stance = "neutral"
@@ -954,8 +966,9 @@ class MacroScenario:
     (`synthesis.transmission`) into rates, HY/IG spreads, and corporate/consumer
     losses; the desk-unit fields are optional overlays on top (rate_bp =
     parallel Treasury shift; spread_bp = extra HY OAS, IG moves
-    `ig_spread_beta`× it; loss_pp = extra charge-off-proxy jump). vol_mult
-    scales rates vol; funding_z shifts the stress z."""
+    `ig_spread_beta`× it; loss_pp = extra charge-off-proxy jump). Rates vol and
+    funding stress already respond to the macro shock's VIX move; vol_mult /
+    funding_z are *extra* overlays on top of that."""
 
     name: str
     label: str
@@ -965,6 +978,10 @@ class MacroScenario:
     loss_pp: float = 0.0
     vol_mult: float = 1.0
     funding_z: float = 0.0
+    # Borrower EBITDA shock (%) for the floating-rate coverage view only — an
+    # assumption, not model-derived (the recession value mirrors
+    # FloatingRateConfig.stress_ebitda_pct).
+    ebitda_pct: float = 0.0
 
 
 # The shipped library. Baseline first; each is a macro shock whose rate / spread /
@@ -974,16 +991,15 @@ SCENARIO_LIBRARY: tuple[MacroScenario, ...] = (
     MacroScenario("rate_shock", "Term-premium shock: 10y +150bp",
                   macro=MacroShock(term_premium_bp=150.0), vol_mult=1.2),
     MacroScenario("inflation_spike", "Inflation surprise: core PCE +2pp, Fed reacts",
-                  macro=MacroShock(core_pce_pp=2.0, vix=5.0), vol_mult=1.4),
+                  macro=MacroShock(core_pce_pp=2.0, vix=5.0), vol_mult=1.3),
     MacroScenario("recession", "Recession: unemployment +2.5pp, VIX +15, banks tighten, Fed cuts",
                   macro=MacroShock(unrate_pp=2.5, vix=15.0, sloos=40.0, policy_bp=-150.0),
-                  vol_mult=1.5, funding_z=1.0),
-    MacroScenario("risk_off", "Risk-off: VIX +20, banks tighten, funding stress",
-                  macro=MacroShock(vix=20.0, sloos=25.0, unrate_pp=0.5),
-                  vol_mult=1.8, funding_z=2.0),
+                  ebitda_pct=-15.0),
+    MacroScenario("risk_off", "Risk-off: VIX +20, banks tighten, funding squeeze",
+                  macro=MacroShock(vix=20.0, sloos=25.0, unrate_pp=0.5), funding_z=1.0,
+                  ebitda_pct=-5.0),
     MacroScenario("soft_landing", "Soft landing: core PCE −0.5pp, VIX −3",
-                  macro=MacroShock(core_pce_pp=-0.5, vix=-3.0),
-                  vol_mult=0.8, funding_z=-0.5),
+                  macro=MacroShock(core_pce_pp=-0.5, vix=-3.0)),
 )
 
 
@@ -1021,7 +1037,8 @@ def scenario_impact(
     d_fv = _hy_fair_value_shift_pp(store, scenario.macro, tx) if tx else None
     shock = CreditShock(
         name=scenario.name, gap_shift_pp=d_hy - (d_fv or 0.0), loss_shift_pp=d_loss,
-        vol_mult=scenario.vol_mult, funding_z_shift=scenario.funding_z,
+        vol_mult=scenario.vol_mult * (tx.vol_mult if tx else 1.0),
+        funding_z_shift=scenario.funding_z + (tx.d_funding_z if tx else 0.0),
     )
     stance = credit_view_scenario(store, shock)
     tr = credit_total_return(

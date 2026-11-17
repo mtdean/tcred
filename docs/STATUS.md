@@ -4,7 +4,37 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 54). **Pensford curve now read from the
+_Last updated: 2026-11-17 (iteration 55). **Interactive Stress Lab (user-set
+macro shocks → credit paths) + Forecasts tab split into sub-tabs.**
+
+- `synthesis/stress_kit.py`: `build_stress_kit` packs baselines (policy, 10y,
+  HY/IG fans, corporate + card loss paths, SOFR), transmission assumptions,
+  satellite elasticities, fair-value sensitivities, total-return pieces,
+  stance thresholds (`views.STANCE_THRESHOLDS`) and floating-rate loan
+  assumptions into the bundle's `stress_kit`. `stress_response(kit, inputs)` is
+  the reference what-if on the kit alone; TCRED's `lib/stressEngine.ts` mirrors
+  it line for line. The kit ships `checks` (library scenarios evaluated by the
+  authoritative `scenario_impact`); `tests/test_stress_kit.py` and the browser
+  (`verifyKit`) both assert equality — a drift shows as a red chip in the UI.
+- Inputs: core PCE, unemployment, VIX, bank tightening, term premium, policy
+  move; extra rates-vol / funding overlays; borrower EBITDA (coverage only);
+  repricing speed (immediate / 6m / 12m). Losses move linearly to their 12m
+  change.
+- **Stance fix found while testing:** a custom recession-type shock read
+  RISK-ON because rates vol and funding sat at baseline. `stress_satellites`
+  gained two equations (1990+ / 1997+, 4q changes on ΔVIX): Δln rates vol
+  +0.020 per VIX pt (R² 0.22), Δfunding z +0.050 per pt (R² 0.18). They feed
+  `Transmission.vol_mult` / `d_funding_z`, `scenario_impact` and the kit; the
+  preset library's hand-set vol/funding numbers were removed where VIX now
+  drives them. `MacroScenario.ebitda_pct` added (recession −15, risk-off −5;
+  an assumption) so presets don't show coverage improving on rate cuts alone.
+- `floating_rate_credit` emits its loan/borrower assumptions as `cfg_*` rows.
+- TCRED Forecasts tab is now five sub-tabs (`?view=`): Overview (regime,
+  stance, tiles, total return, skill — one screen), Credit, Rates & Macro,
+  Stress Lab (`&preset=<name>` deep link; preset table below), History.
+  **319 pass**.
+
+Iteration 54 (2026-11-17). **Pensford curve now read from the
 ccflows-ui crawler's saved file (freshness-gated).**
 
 - `ccflows` `pensford_rates()` can no longer fetch: the public XML it reads

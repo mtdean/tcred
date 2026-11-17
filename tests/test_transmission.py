@@ -47,3 +47,15 @@ def test_recession_raises_spreads_and_losses(tmp_path):
 def test_missing_satellites_degrade_to_none(tmp_path):
     tx = transmit(ForecastStore(tmp_path / "e.parquet"), MacroShock(vix=10.0))
     assert tx.d_hy_oas_pp is None and tx.d_corp_loss_pp is None
+
+
+def test_vix_drives_vol_and_funding(tmp_path):
+    s = _store(tmp_path)
+    s.append(Forecast(model_id="stress_satellites", frame=pd.DataFrame(
+        [{"variable": f"sat_{k}", "horizon": 0, "point": v, "lower": float("nan"),
+          "upper": float("nan")}
+         for k, v in {**SAT, "rates_vol_d_vix": 0.02, "funding_d_vix": 0.05}.items()])))
+    tx = transmit(s, MacroShock(vix=20.0))
+    assert tx.vol_mult == pytest.approx(2.718281828 ** 0.4)
+    assert tx.d_funding_z == pytest.approx(1.0)
+    assert transmit(_store(tmp_path / "b"), MacroShock(vix=20.0)).vol_mult == 1.0   # no coef

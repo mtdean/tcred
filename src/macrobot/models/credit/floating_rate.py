@@ -214,6 +214,11 @@ class FloatingRateCreditModel(MacroModel):
         add("curve_source_pensford", 0, 1.0 if self.curve_source == "pensford" else 0.0)
         if self.pensford_age_days is not None:
             add("pensford_curve_age_days", 0, float(self.pensford_age_days))
+        # Loan / borrower assumptions of this run, so downstream what-ifs (the
+        # dashboard stress lab) recompute coverage with exactly these numbers.
+        for name in ("spread_pct", "sofr_floor_pct", "leverage_median", "leverage_log_sd",
+                     "ebitda_growth_pct"):
+            add(f"cfg_{name}", 0, float(getattr(cfg, name)))
         return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
 
     # --- reproduction ------------------------------------------------------------------

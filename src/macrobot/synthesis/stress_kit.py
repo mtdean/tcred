@@ -1,0 +1,332 @@
+"""Interactive stress kit: everything a client needs to re-run the credit views
+under a user-chosen macro shock, without calling back into macrobot.
+
+`build_stress_kit` packs the baseline paths, the transmission assumptions, the
+satellite elasticities, the fair-value sensitivities, the total-return pieces
+and the stance thresholds into one plain-JSON dict. `stress_response(kit,
+inputs)` is the *reference implementation* of the what-if on that dict alone —
+the dashboard's TypeScript engine mirrors it line for line. To keep the two
+honest, the kit carries `checks`: the shipped scenario library evaluated by the
+authoritative path (`views.scenario_impact`); the client re-computes them and
+flags any mismatch. `tests/test_stress_kit.py` asserts the same equality here.
+
+Inputs (all deltas over the next 12 months unless noted):
+    core_pce_pp, unrate_pp, vix, sloos, term_premium_bp, policy_bp  — MacroShock
+    vol_mult (rates vol ×), funding_z (shift)                       — extra overlays on
+                                                                       top of what VIX implies
+    ebitda_pct                                                       — borrower EBITDA shock
+                                                                       (coverage chart only)
+Path timing: market variables (rates, spreads, EBITDA) reach their full move
+after `phase_months` and hold; loss rates move linearly to their 4-quarter
+change at month 12 (the satellites are 4q-change regressions).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import asdict
+from typing import Any
+
+import numpy as np
+
+from macrobot.forecasts.store import ForecastStore
+from macrobot.synthesis.transmission import TransmissionConfig, _satellites
+
+HORIZON_M = 12
+
+INPUT_SPEC: list[dict[str, Any]] = [
+    {"key": "core_pce_pp", "label": "Core inflation surprise", "unit": "pp",
+     "min": -2.0, "max": 4.0, "step": 0.25, "default": 0.0},
+    {"key": "unrate_pp", "label": "Unemployment shock", "unit": "pp",
+     "min": -1.0, "max": 5.0, "step": 0.25, "default": 0.0},
+    {"key": "vix", "label": "VIX change", "unit": "pts",
+     "min": -10.0, "max": 50.0, "step": 1.0, "default": 0.0},
+    {"key": "sloos", "label": "Banks tightening (net %)", "unit": "pts",
+     "min": -20.0, "max": 70.0, "step": 5.0, "default": 0.0},
+    {"key": "term_premium_bp", "label": "Term-premium shock (10y)", "unit": "bp",
+     "min": -100.0, "max": 250.0, "step": 10.0, "default": 0.0},
+    {"key": "policy_bp", "label": "Fed move beyond its reaction", "unit": "bp",
+     "min": -300.0, "max": 300.0, "step": 25.0, "default": 0.0},
+    {"key": "vol_mult", "label": "Extra rates volatility", "unit": "×",
+     "min": 0.5, "max": 2.5, "step": 0.1, "default": 1.0},
+    {"key": "funding_z", "label": "Extra funding stress", "unit": "σ",
+     "min": -1.0, "max": 4.0, "step": 0.25, "default": 0.0},
+    {"key": "ebitda_pct", "label": "Borrower EBITDA", "unit": "%",
+     "min": -30.0, "max": 10.0, "step": 1.0, "default": 0.0},
+]
+
+
+def default_inputs() -> dict[str, float]:
+    return {spec["key"]: float(spec["default"]) for spec in INPUT_SPEC}
+
+
+# --- reference what-if on the kit ------------------------------------------------------
+
+def _norm_cdf(x: float) -> float:
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
+                    phase_months: int = 6) -> dict:
+    """The credit views under `inputs` (missing keys = defaults), from the kit alone."""
+    x = {**default_inputs(), **(inputs or {})}
+    pol, sat, fv = kit["policy"], kit["satellites"], kit["fair_value"]
+
+    # 1) policy reaction and curve
+    d_policy = x["policy_bp"] + pol["policy_per_core_pp"] * x["core_pce_pp"] * 100.0
+    d_2y = pol["two_year_passthrough"] * d_policy
+    d_10y = pol["ten_year_passthrough"] * d_policy + x["term_premium_bp"]
+    d_slope = d_10y - d_2y
+    d_u = x["unrate_pp"] + pol["unrate_per_100bp"] * d_policy / 100.0
+
+    # 2) spreads and losses (satellites)
+    d_baa = (sat["spread_d_vix"] * x["vix"] + sat["spread_d_u"] * d_u
+             + sat["spread_d_slope"] * d_slope / 100.0)
+    d_hy = sat["hy_per_baa"] * d_baa
+    d_ig = sat["ig_per_baa"] * d_baa
+    d_corp = sat["corp_loss_d_u"] * d_u + sat["corp_loss_d_baa"] * d_baa
+    d_card = sat["consumer_loss_d_u"] * d_u + sat["consumer_loss_sloos_card"] * x["sloos"]
+
+    # 3) fair value moves too — only widening beyond it reads as cheap
+    d_fv_log = (fv["coef_logvix"] * math.log(max(fv["vix_now"] + x["vix"], 1.0) / fv["vix_now"])
+                + fv["coef_slope"] * d_slope / 100.0 + fv["coef_rate"] * d_10y / 100.0)
+    d_hy_fv = fv["hy_fair_value"] * (math.exp(d_fv_log) - 1.0)
+
+    # 3b) volatility and funding respond to the risk shock; sliders add on top
+    vol_mult = x["vol_mult"] * math.exp(sat.get("rates_vol_d_vix", 0.0) * x["vix"])
+    d_funding = x["funding_z"] + sat.get("funding_d_vix", 0.0) * x["vix"]
+
+    # 4) stance votes
+    ev, th = kit["stance"]["evidence"], kit["stance"]["thresholds"]
+    votes: list[int] = []
+    labels = {"valuation": "unknown", "loss_cycle": "unknown",
+              "volatility": "unknown", "funding": "unknown"}
+    if ev.get("hy_gap_pp") is not None:
+        gap = ev["hy_gap_pp"] + d_hy - d_hy_fv
+        labels["valuation"], v = (("cheap", -1) if gap > th["gap_cheap_above_pp"] else
+                                  ("rich", 1) if gap < th["gap_rich_below_pp"] else ("fair", 0))
+        votes.append(v)
+    if ev.get("loss_chg_pp") is not None:
+        chg = ev["loss_chg_pp"] + d_corp
+        labels["loss_cycle"], v = (
+            ("deteriorating", 1) if chg > th["loss_deteriorating_above_pp"] else
+            ("improving", -1) if chg < th["loss_improving_below_pp"] else ("stable", 0))
+        votes.append(v)
+    if ev.get("rates_vol_bp") is not None and ev.get("rates_vol_uncond_bp"):
+        ratio = ev["rates_vol_bp"] * vol_mult / ev["rates_vol_uncond_bp"]
+        labels["volatility"], v = (
+            ("elevated", 1) if ratio > th["vol_elevated_above_ratio"] else
+            ("low", -1) if ratio < th["vol_low_below_ratio"] else ("normal", 0))
+        votes.append(v)
+    if ev.get("funding_z") is not None:
+        z = ev["funding_z"] + d_funding
+        labels["funding"], v = (
+            ("stressed", 1) if z >= th["funding_stressed_at_z"] else
+            ("elevated", 1) if z >= th["funding_elevated_at_z"] else
+            ("normal", 0) if z >= th["funding_normal_at_z"] else ("calm", -1))
+        votes.append(v)
+    score = float(sum(votes))
+    stance = ("unknown" if not votes else
+              "risk_off" if score >= th["risk_off_at_score"] else
+              "risk_on" if score <= th["risk_on_at_score"] else "neutral")
+
+    # 5) 12m total return
+    tr: dict[str, dict[str, float]] = {}
+    base_loss = kit["total_return"]["base_loss_pp"]
+    for tag, d_spread in (("hy", d_hy), ("ig", d_ig)):
+        t = kit["total_return"]["indices"].get(tag)
+        if t is None:
+            continue
+        rate_pnl = -t["duration"] * (t["d_rate_base_pp"] + d_10y / 100.0)
+        spread_pnl = -t["duration"] * (t["d_spread_base_pp"] + d_spread)
+        loss = (base_loss + d_corp) * t["loss_mult"]
+        tr[tag] = {"total_return": t["carry"] + rate_pnl + spread_pnl - loss,
+                   "carry": t["carry"], "rate_pnl": rate_pnl, "spread_pnl": spread_pnl,
+                   "expected_loss": loss}
+
+    # 6) paths
+    P = kit["paths"]
+
+    def market(h: int) -> float:              # share of a market move in place at month h
+        return min(h / phase_months, 1.0) if phase_months > 0 else 1.0
+
+    def shifted(base: list[float] | None, delta: float, weight) -> list[float] | None:
+        return None if base is None else [b + delta * weight(h) for h, b in zip(P["h"], base,
+                                                                                 strict=True)]
+
+    def loss_w(h: int) -> float:
+        return min(h / HORIZON_M, 1.0)
+
+    paths: dict[str, Any] = {
+        "h": P["h"],
+        "policy": shifted(P.get("policy"), d_policy / 100.0, market),
+        "ust10": shifted(P.get("ust10"), d_10y / 100.0, market),
+        "corp_loss": shifted(P.get("corp_loss"), d_corp, loss_w),
+        "card_loss": shifted(P.get("card_loss"), d_card, loss_w),
+    }
+    for tag, d_spread in (("hy", d_hy), ("ig", d_ig)):
+        fan = P.get(tag)
+        paths[tag] = None if fan is None else {
+            k: [max(v, 0.0) for v in shifted(fan[k], d_spread, market)]   # type: ignore[union-attr]
+            for k in ("median", "p16", "p84")}
+    fl = kit.get("floating")
+    if fl is not None and P.get("sofr") is not None:
+        sofr = shifted(P["sofr"], d_policy / 100.0, market)
+        assert sofr is not None
+        coupon = [max(s, fl["sofr_floor_pct"]) + fl["spread_pct"] for s in sofr]
+        share = []
+        for h, c in zip(P["h"], coupon, strict=True):
+            ebitda = ((1.0 + fl["ebitda_growth_pct"] / 100.0) ** (h / 12.0)
+                      * (1.0 + x["ebitda_pct"] / 100.0 * market(h)))
+            zc = (math.log(ebitda / (c / 100.0)) - math.log(fl["leverage_median"])) \
+                / fl["leverage_log_sd"]
+            share.append(1.0 - _norm_cdf(zc))
+        paths.update({"sofr": sofr, "coupon": coupon, "share_icr_lt_1": share})
+
+    return {
+        "deltas": {"d_policy_bp": d_policy, "d_2y_bp": d_2y, "d_10y_bp": d_10y,
+                   "d_slope_bp": d_slope, "d_unrate_pp": d_u, "d_baa_pp": d_baa,
+                   "d_hy_oas_pp": d_hy, "d_ig_oas_pp": d_ig, "d_corp_loss_pp": d_corp,
+                   "d_card_loss_pp": d_card, "d_hy_fair_value_pp": d_hy_fv,
+                   "vol_mult": vol_mult, "d_funding_z": d_funding},
+        "stance": {"stance": stance, "score": score, **labels},
+        "total_return": tr,
+        "paths": paths,
+    }
+
+
+# --- builder -----------------------------------------------------------------------------
+
+def _monthly(points: list[tuple[int, float | None]]) -> list[float] | None:
+    """Interpolate (month, value) points onto the monthly 0..HORIZON_M grid."""
+    pts = [(m, v) for m, v in points if v is not None and np.isfinite(v)]
+    if len(pts) < 2 or pts[0][0] != 0 or pts[-1][0] < HORIZON_M:
+        return None
+    xs, ys = zip(*pts, strict=True)
+    return [float(v) for v in np.interp(range(HORIZON_M + 1), xs, ys)]
+
+
+def build_stress_kit(store: ForecastStore, payload: dict, *,
+                     transmission: TransmissionConfig | None = None) -> dict | None:
+    """Assemble the kit from the views `payload` (the TCRED bundle being built)
+    and the store. None when the pieces a what-if needs are missing."""
+    from macrobot.synthesis.views import (
+        SCENARIO_LIBRARY,
+        STANCE_THRESHOLDS,
+        TotalReturnConfig,
+        scenario_impact,
+    )
+
+    sat = _satellites(store)
+    need = ("spread_d_vix", "spread_d_u", "spread_d_slope", "corp_loss_d_u",
+            "corp_loss_d_baa", "consumer_loss_d_u", "consumer_loss_sloos_card")
+    cs = store.latest("credit_spread")
+    if any(k not in sat for k in need) or cs.empty:
+        return None
+    r = cs.drop_duplicates("variable", keep="last").set_index("variable")["point"]
+    fv_need = ("fv_coef_logvix", "fv_coef_slope", "fv_coef_rate", "fv_vix_now",
+               "hy_oas_fairvalue")
+    tr_payload = (payload.get("credit_total_return") or {}).get("indices") or {}
+    if any(k not in r for k in fv_need) or not tr_payload:
+        return None
+
+    tr_cfg = TotalReturnConfig()
+    mults = {"hy": tr_cfg.hy_loss_multiplier, "ig": tr_cfg.ig_loss_multiplier}
+    indices, base_loss = {}, 0.0
+    for tag, d in tr_payload.items():
+        if d.get("carry") is None:
+            continue
+        indices[tag] = {"carry": d["carry"], "duration": d["duration"],
+                        "d_rate_base_pp": d["d_rate_bp"] / 100.0,
+                        "d_spread_base_pp": d["d_spread_bp"] / 100.0,
+                        "loss_mult": mults[tag]}
+        if tag == "hy" and mults["hy"]:
+            base_loss = d["expected_loss"] / mults["hy"]
+
+    ev = (payload.get("credit_view") or {}).get("evidence") or {}
+    concepts = {c["key"]: c for c in payload.get("concepts", [])}
+
+    def concept_path(key: str) -> list[float] | None:
+        c = concepts.get(key)
+        return None if c is None else _monthly([(p["h_m"], p["ensemble"]) for p in c["path"]])
+
+    def block_path(block: dict | None, field: str) -> list[float] | None:
+        return None if not block else _monthly([(p["h"], p.get(field)) for p in block["path"]])
+
+    so = (payload.get("spread_outlook") or {}).get("indices") or {}
+
+    def fan(tag: str) -> dict[str, list[float]] | None:
+        idx = so.get(tag)
+        if idx is None:
+            return None
+        out = {}
+        for k in ("median", "p16", "p84"):
+            path = _monthly([(p["h"], p[k] if p[k] is not None else p["median"])
+                             for p in idx["path"]])
+            if path is None:
+                return None
+            out[k] = path
+        return out
+
+    floating = payload.get("floating_rate") or {}
+    fl_cfg = floating.get("config") or {}
+    fl_keys = ("spread_pct", "sofr_floor_pct", "leverage_median", "leverage_log_sd",
+               "ebitda_growth_pct")
+    kit: dict[str, Any] = {
+        "version": 1,
+        "inputs": INPUT_SPEC,
+        "policy": asdict(transmission or TransmissionConfig()),
+        "satellites": {**{k: sat[k] for k in need},
+                       "hy_per_baa": sat.get("hy_per_baa", 4.0),
+                       "ig_per_baa": sat.get("ig_per_baa", 1.0),
+                       "rates_vol_d_vix": sat.get("rates_vol_d_vix", 0.0),
+                       "funding_d_vix": sat.get("funding_d_vix", 0.0)},
+        "fair_value": {"coef_logvix": float(r["fv_coef_logvix"]),
+                       "coef_slope": float(r["fv_coef_slope"]),
+                       "coef_rate": float(r["fv_coef_rate"]),
+                       "vix_now": float(r["fv_vix_now"]),
+                       "hy_fair_value": float(r["hy_oas_fairvalue"])},
+        "stance": {
+            "evidence": {"hy_gap_pp": ev.get("hy_oas_fairvalue_gap_pct"),
+                         "loss_chg_pp": ev.get("default_rate_4q_change_pct"),
+                         "rates_vol_bp": ev.get("rates_vol_bp"),
+                         "rates_vol_uncond_bp": ev.get("rates_vol_uncond_bp"),
+                         "funding_z": ev.get("funding_stress_z")},
+            "thresholds": dict(STANCE_THRESHOLDS),
+        },
+        "total_return": {"base_loss_pp": base_loss, "indices": indices},
+        "paths": {
+            "h": list(range(HORIZON_M + 1)),
+            "policy": block_path(payload.get("policy_path"), "point"),
+            "ust10": concept_path("ust_10y"),
+            "hy": fan("hy"), "ig": fan("ig"),
+            "corp_loss": concept_path("default_rate"),
+            "card_loss": concept_path("consumer_loss_rate"),
+            "sofr": block_path(floating, "base_rate"),
+        },
+        "floating": ({k: fl_cfg[k] for k in fl_keys}
+                     if all(k in fl_cfg for k in fl_keys) else None),
+    }
+
+    # Presets = the scenario library; checks = the authoritative engine's answers.
+    presets, checks = [], []
+    for sc in SCENARIO_LIBRARY:
+        if sc.rate_bp or sc.spread_bp or sc.loss_pp:
+            continue                                  # desk-unit overlays aren't kit inputs
+        m = sc.macro
+        inputs = {**default_inputs(),
+                  **({} if m is None else
+                     {"core_pce_pp": m.core_pce_pp, "unrate_pp": m.unrate_pp, "vix": m.vix,
+                      "sloos": m.sloos, "term_premium_bp": m.term_premium_bp,
+                      "policy_bp": m.policy_bp}),
+                  "vol_mult": sc.vol_mult, "funding_z": sc.funding_z,
+                  "ebitda_pct": sc.ebitda_pct}
+        presets.append({"name": sc.name, "label": sc.label, "inputs": inputs})
+        si = scenario_impact(store, sc, tr_config=tr_cfg, transmission_config=transmission)
+        checks.append({
+            "name": sc.name, "inputs": inputs,
+            "expected": {"stance": si.stance.stance, "score": si.stance.score,
+                         **{f"{tag}_total_return": d["total_return"]
+                            for tag, d in si.total_return.indices.items()}},
+        })
+    kit["presets"], kit["checks"] = presets, checks
+    return kit
