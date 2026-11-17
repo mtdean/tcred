@@ -106,6 +106,20 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1093/rfs/hhn098"},
         "notebook": _NB_BASE + "10_funding_stress.ipynb",
     },
+    "soft_data": {
+        "label": "Beige Book Credit Stress",
+        "explanation": (
+            "Dictionary scoring of each Beige Book full report: credit-deterioration "
+            "terms (delinquencies, charge-offs, tightening standards, weak loan demand, "
+            "layoffs) minus easing terms, per 10k words, z-scored since 2001. Its 4q change "
+            "leads charge-offs (corr +0.35) and feeds default_cycle_soft with SLOOS "
+            "tightening; the level is coincident (recession AUC 0.90). Misfired in 2020 "
+            "(stress without losses under fiscal support)."
+        ),
+        "paper": {"cite": "Balke & Petersen (2002, JMCB); Loughran & McDonald (2011, JF)",
+                  "link": "https://doi.org/10.1353/mcb.2002.0034"},
+        "notebook": None,
+    },
     "floating_rate": {
         "label": "Floating-Rate Coverage",
         "explanation": (
@@ -137,6 +151,39 @@ def floating_rate_block(store: ForecastStore) -> dict | None:
     return {
         "curve_source": "pensford" if src >= 0.5 else "treasury_fwd+pensford_spot",
         "path": path,
+    }
+
+
+def soft_data_block(n_releases: int = 64) -> dict | None:
+    """Beige Book credit-stress / tone history (last `n_releases`), the latest
+    release's top stress terms, and verbatim stress quotes. Reads the local text
+    cache only (no network); None when nothing is cached."""
+    from macrobot.data.beigebook import BeigeBookSource
+    from macrobot.models.credit.beige_book import (
+        STRESS_LABELS,
+        BeigeBookCreditModel,
+        score_text,
+        stress_sentences,
+    )
+
+    rel = BeigeBookSource().releases(refresh_index=False)
+    if len(rel) < 8:
+        return None
+    m = BeigeBookCreditModel().fit_texts(rel)
+    idx = m.index.tail(n_releases)
+    last_date = max(rel)
+    last = score_text(rel[last_date])
+    return {
+        "source": "Federal Reserve Beige Book (full report)",
+        "latest_release": last_date.isoformat(),
+        "history": [
+            {"date": d.date().isoformat(),
+             "credit_stress_z": float(r["credit_stress_z"]),
+             "tone_z": float(r["tone_z"])}
+            for d, r in idx.iterrows()
+        ],
+        "top_terms": {STRESS_LABELS.get(p, p): c for p, c in last.top_stress.items()},
+        "quotes": stress_sentences(rel[last_date]),
     }
 
 
@@ -420,6 +467,11 @@ def tcred_views_payload(
     fr = floating_rate_block(store)
     if fr is not None:
         payload["floating_rate"] = fr
+
+    # Soft data (Beige Book) behind the default view.
+    sd = soft_data_block()
+    if sd is not None:
+        payload["soft_data"] = sd
     return payload
 
 

@@ -470,14 +470,19 @@ def backtest_credit_spread(
 
 
 def backtest_default_cycle(
-    n_quarters: int = 16, *, return_details: bool = False,
+    n_quarters: int = 16, *, include_soft: bool = True, return_details: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
-    """4q-ahead loss-rate accuracy for default_cycle vs persistence. Forecast =
-    `default_rate_h4` after refitting through the origin; realized = the
-    charge-off rate 4 quarters later; benchmark = the loss rate at the origin
-    (a highly persistent series, so persistence is a tough bar)."""
+    """4q-ahead loss-rate accuracy for default_cycle (and, with `include_soft`,
+    default_cycle_soft: + SLOOS tightening + Beige Book credit stress) vs
+    persistence. Forecast = `default_rate_h4` after refitting through the origin;
+    realized = the charge-off rate 4 quarters later; benchmark = the loss rate at
+    the origin (a highly persistent series, so persistence is a tough bar).
+
+    The Beige Book z-score is normalized on its full history, but as a linear
+    regressor its location/scale are absorbed by the refit coefficients, so the
+    normalization adds no look-ahead; the text itself is never revised."""
     from macrobot.data.fred import FredSource
-    from macrobot.models.credit.default_cycle import DefaultCycleModel
+    from macrobot.models.credit.default_cycle import DefaultCycleModel, DefaultCycleSoftModel
 
     loss = (FredSource().get_series("CORBLACBS").values.astype(float)
             .resample("QE").last().dropna())
@@ -489,18 +494,26 @@ def backtest_default_cycle(
         return float(loss.loc[pd.Timestamp(t) + pd.DateOffset(months=12)
                               + pd.offsets.QuarterEnd(0)])
 
-    def model_fc(t: date) -> float:
-        m = DefaultCycleModel.from_fred(end=t)
-        fc = m.forecast().frame
-        return float(fc[fc["variable"] == "default_rate_h4"]["point"].iloc[0])
+    def model_fc_for(cls: type[DefaultCycleModel]) -> Callable[[date], float]:
+        def model_fc(t: date) -> float:
+            m = cls.from_fred(end=t)
+            fc = m.forecast().frame
+            return float(fc[fc["variable"] == "default_rate_h4"]["point"].iloc[0])
+        return model_fc
 
     def persistence(t: date) -> float:
         return float(loss.loc[pd.Timestamp(t) + pd.offsets.QuarterEnd(0)])
 
+    org = [o.date() for o in origins]
     rows, details = _paired_metrics(
-        "default_rate", "default_cycle", model_fc,
-        "persistence_benchmark", persistence, realized,
-        [o.date() for o in origins], horizon_m=12)
+        "default_rate", "default_cycle", model_fc_for(DefaultCycleModel),
+        "persistence_benchmark", persistence, realized, org, horizon_m=12)
+    if include_soft:
+        s_rows, s_det = _paired_metrics(
+            "default_rate", "default_cycle_soft", model_fc_for(DefaultCycleSoftModel),
+            "persistence_benchmark", persistence, realized, org, horizon_m=12)
+        rows.append(s_rows[0])
+        details.update({k: v for k, v in s_det.items() if "default_cycle_soft" in k})
     metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
     return (metrics, details) if return_details else metrics
 

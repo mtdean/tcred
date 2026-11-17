@@ -541,6 +541,17 @@ def regime_view(
         evidence["default_rate_4q_fcst_pct"] = dr_4q
     if not np.isnan(dr_chg):
         evidence["default_rate_4q_change_pct"] = dr_chg
+    # Soft-data default view: the hazard with SLOOS + Beige Book drivers, and the
+    # Beige Book credit-stress / tone readings themselves (latest release).
+    for key, (mid, var) in {
+        "default_rate_4q_fcst_soft_pct": ("default_cycle_soft", "default_rate_h4"),
+        "bb_credit_stress_z": ("beige_book_credit", "bb_credit_stress_z"),
+        "bb_credit_stress_z_chg": ("beige_book_credit", "bb_credit_stress_z_chg"),
+        "bb_tone_z": ("beige_book_credit", "bb_tone_z"),
+    }.items():
+        val = _terminal(mid, var)
+        if not np.isnan(val):
+            evidence[key] = val
 
     # Volatility — credit is structurally short vol. Surface current rates vol
     # (MOVE proxy) + its persistence, and current HY/IG spread vol (bp p.a.).

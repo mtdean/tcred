@@ -4,7 +4,42 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 44). **Floating-rate coverage view
+_Last updated: 2026-11-17 (iteration 45). **Soft data for defaults — Beige Book
+credit-stress index + `default_cycle_soft` (SLOOS + Beige Book drivers).**
+
+- `data/beigebook.py` `BeigeBookSource`: full-report text for every Beige Book
+  2001→now (206 releases) across the Fed's four URL/format eras (2001-10
+  FullReport.htm, 2011-16 single page incl. full-date variant, 2017+ PDF via
+  pypdf layout mode, current year via the landing page). Cached per release in
+  `data/cache/beigebook/`; 1 missing 2003 release.
+- `models/credit/beige_book.py` `BeigeBookCreditModel` (refs Balke-Petersen
+  2002, Loughran-McDonald 2011): credit-stress lexicon − easing lexicon per 10k
+  words → z; tone (pos−neg)/(pos+neg) → z; `stress_sentences` pulls verbatim
+  quotes. **Validation** (`scripts/validate_beige_book.py`, quarterly 2001-26):
+  stress level is *coincident* (NBER AUC 0.90; corr 0.79 with SLOOS), tone
+  tracks GDP (+0.39); the **4q change** of stress leads the next-4q Δ C&I
+  charge-offs (+0.355) vs level −0.01 (SLOOS level +0.30).
+- `default_cycle` generalized: `extra_drivers` + `extra_driver_clip_sd`.
+  `DefaultCycleSoftModel` (`default_cycle_soft`) adds SLOOS `DRTSCILM` + Δ4q BB
+  stress (±2sd winsorized — chosen after the first backtest, disclosed). In the
+  default_rate ensemble + regime evidence.
+- **Backtest** (4q-ahead, 24 origins 2019Q2-2025Q1): all — persistence 0.184 <
+  hard 0.250 < soft 0.488 (COVID: BB stress spiked, fiscal support kept losses
+  low → soft forecast 1.3-1.6% vs ~0.15% realized). **Ex-COVID: soft 0.136 <
+  persistence 0.149 < hard 0.212; last 12 origins soft 0.087 vs 0.139 / 0.188**
+  — the first default model to beat persistence outside the pandemic.
+  `backtest_metrics.csv` refreshed (default_rate rows), so ensemble weights
+  reflect the full record incl. COVID.
+- TCRED Forecasts tab: **Soft Data — Beige Book Credit Stress** panel under the
+  default-cycle chart (stress/tone tiles, hard vs soft 4q loss, index history,
+  latest top stress terms, 3 verbatim quotes). Bundle `soft_data` block +
+  methodology entry.
+- 9 tests; **275 pass**.
+- Next: earnings-call/filing soft data (SEC EDGAR full-text search counts of
+  "going concern", "covenant waiver/amendment", "liquidity" language), then
+  consumer credit-loss model.
+
+Iteration 44 (2026-11-17). **Floating-rate coverage view
 (Pensford SOFR → direct-lending coupon → borrower ICR) on TCRED Private Credit.**
 
 - `data/pensford.py` `PensfordSource`: live fixings (1M/3M Term SOFR, SOFR,

@@ -146,6 +146,8 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
     ConceptSpec("default_rate", "Credit loss / default rate", "%", (
         ConceptMember("default_cycle", r"default_rate_h\d+", periods_per_year=4,
                       pattern=True),
+        ConceptMember("default_cycle_soft", r"default_rate_h\d+", periods_per_year=4,
+                      pattern=True),
     )),
     ConceptSpec("rates_vol", "Rates volatility (MOVE-proxy)", "bp p.a.", (
         ConceptMember("volatility", r"rates_vol_h\d+", pattern=True),

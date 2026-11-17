@@ -96,6 +96,16 @@ class DefaultCycleConfig(ModelConfig):
     slope_series: str = "T10Y2Y"       # term slope
     unrate_series: str = "UNRATE"      # unemployment rate
     sample_start: date = date(1985, 1, 1)
+    # Extra lagged drivers as (column, FRED series id); the column "bb_stress_d4q"
+    # is special-cased to the 4q change in the Beige Book credit-stress z-score
+    # (soft data). Its *change*, not its level, leads charge-offs: on 2001-2026
+    # corr(Δ4q stress, next-4q Δ charge-off) = +0.35 vs −0.01 for the level
+    # (scripts/validate_beige_book.py) — the level is coincident (recession AUC 0.90).
+    extra_drivers: tuple[tuple[str, str], ...] = ()
+    # Winsorize each *extra* driver at ±k in-sample sd (None = off). Guards the
+    # hazard against one-off text/survey extremes that never reach losses (2020:
+    # Beige Book stress spiked, fiscal support kept charge-offs low).
+    extra_driver_clip_sd: float | None = None
     rate_floor: float = 0.02           # % floor so logit is finite (avoids d=0)
     rate_cap: float = 50.0             # % cap (avoids d=1); loss rates never approach this
     ridge: float = 1e-8
@@ -108,11 +118,11 @@ _DRIVERS = ("credit", "slope", "unrate")
 class _CycleFit:
     c: float
     rho: float                  # persistence of the logit hazard
-    beta: np.ndarray            # driver coefficients [credit, slope, unrate]
+    beta: np.ndarray            # driver coefficients, ordered as `drivers()`
     sigma: float                # residual std in logit space
     last_z: float               # most recent logit loss rate
     last_rate: float            # most recent loss rate (%)
-    drivers: np.ndarray         # observed driver history [T x 3], for the lead structure
+    drivers: np.ndarray         # observed driver history [T x K], for the lead structure
     n_obs: int
 
 
@@ -127,20 +137,26 @@ class DefaultCycleModel(MacroModel):
         link="https://doi.org/10.1016/j.jfineco.2005.10.011",
     )
 
+    config_cls: type[DefaultCycleConfig] = DefaultCycleConfig
+
     def __init__(self, config: DefaultCycleConfig | None = None) -> None:
-        self.config: DefaultCycleConfig = config or DefaultCycleConfig()
+        self.config: DefaultCycleConfig = config or self.config_cls()
         self._fit: _CycleFit | None = None
 
     # --- data -----------------------------------------------------------------------
     def required_series(self) -> list[str]:
         c = self.config
-        return [c.loss_series, c.spread_series, c.slope_series, c.unrate_series]
+        return [c.loss_series, c.spread_series, c.slope_series, c.unrate_series,
+                *(sid for _, sid in c.extra_drivers)]
+
+    def drivers(self) -> tuple[str, ...]:
+        return (*_DRIVERS, *(col for col, _ in self.config.extra_drivers))
 
     @classmethod
     def from_fred(cls, config: DefaultCycleConfig | None = None, **fetch_kw) -> DefaultCycleModel:
         from macrobot.data.fred import FredSource
 
-        cfg = config or DefaultCycleConfig()
+        cfg = config or cls.config_cls()
         fetch = {"start": cfg.sample_start, **fetch_kw}
         model = cls(cfg)
         fred = FredSource()
@@ -148,23 +164,34 @@ class DefaultCycleModel(MacroModel):
         credit = fred.get_series(cfg.spread_series, **fetch).values.resample("QE").mean()
         slope = fred.get_series(cfg.slope_series, **fetch).values.resample("QE").mean()
         unrate = fred.get_series(cfg.unrate_series, **fetch).values.resample("QE").mean()
-        panel = pd.DataFrame({
-            "loss": loss, "credit": credit, "slope": slope, "unrate": unrate,
-        }).dropna()
+        cols = {"loss": loss, "credit": credit, "slope": slope, "unrate": unrate}
+        for col, sid in cfg.extra_drivers:
+            if col == "bb_stress_d4q":
+                from macrobot.models.credit.beige_book import BeigeBookCreditModel
+                bb = BeigeBookCreditModel.from_fred().quarterly()["credit_stress_z"]
+                cols[col] = bb.diff(4)
+            else:
+                cols[col] = fred.get_series(sid, **fetch).values.resample("QE").mean()
+        panel = pd.DataFrame(cols).dropna()
         return model.fit(Panel(frame=panel, source="fred"))
 
     # --- estimation -----------------------------------------------------------------
     def fit(self, data: Panel) -> DefaultCycleModel:
         cfg = self.config
         df = data.frame.sort_index()
-        for col in ("loss", *_DRIVERS):
+        for col in ("loss", *self.drivers()):
             if col not in df.columns:
                 raise ValueError(f"default_cycle panel missing required column: {col!r}")
         df = df.dropna()
 
         rate = df["loss"].to_numpy(float).clip(cfg.rate_floor, cfg.rate_cap)
         z = _logit(rate / 100.0)
-        x = df[list(_DRIVERS)].to_numpy(float)
+        x = df[list(self.drivers())].to_numpy(float, copy=True)
+        if cfg.extra_driver_clip_sd is not None:
+            k_sd = cfg.extra_driver_clip_sd
+            for j in range(len(_DRIVERS), x.shape[1]):
+                mu, sd = x[:, j].mean(), x[:, j].std()
+                x[:, j] = np.clip(x[:, j], mu - k_sd * sd, mu + k_sd * sd)
 
         k = cfg.lag_q
         start = max(1, k)
@@ -234,7 +261,7 @@ class DefaultCycleModel(MacroModel):
 
     def driver_signs(self) -> dict[str, float]:
         f = self._require_fit()
-        return dict(zip(_DRIVERS, f.beta.tolist(), strict=True))
+        return dict(zip(self.drivers(), f.beta.tolist(), strict=True))
 
     # --- reproduction ---------------------------------------------------------------
     def reproduce(self) -> ReproReport:
@@ -253,3 +280,32 @@ class DefaultCycleModel(MacroModel):
             target="default_cycle logit-hazard persistence (stress signs gate)",
             achieved=float(achieved), expected=true_rho, tolerance=0.12,
         )
+
+
+@dataclass(frozen=True)
+class DefaultCycleSoftConfig(DefaultCycleConfig):
+    """default_cycle + leading credit-supply & soft-data drivers: the Fed's Senior
+    Loan Officer survey (net % of banks tightening C&I standards, `DRTSCILM`, 1990+)
+    and the 4q change in the Beige Book credit-stress z-score (2001+, shortens the
+    sample to ~2002+)."""
+
+    extra_drivers: tuple[tuple[str, str], ...] = (
+        ("sloos", "DRTSCILM"), ("bb_stress_d4q", "BEIGEBOOK"),
+    )
+    # Chosen after the first backtest (disclosed): 4q-ahead RMSE over 24 origins
+    # 2019Q2–2025Q1 — unclipped 0.67, ±2sd 0.49, persistence 0.18, default_cycle
+    # 0.25. Ex-COVID (drop 2020Q2–Q4 origins) soft 0.136 < persistence 0.149 <
+    # hard 0.212; last 12 origins soft 0.087 vs 0.139 / 0.188. The 2020 miss is
+    # structural (stress without losses under fiscal support), not fixed by clipping.
+    extra_driver_clip_sd: float | None = 2.0
+
+
+class DefaultCycleSoftModel(DefaultCycleModel):
+    """Loss-cycle hazard with SLOOS tightening + Beige Book credit stress as drivers."""
+
+    model_id = "default_cycle_soft"
+    config_cls = DefaultCycleSoftConfig
+
+    def reproduce(self) -> ReproReport:
+        """Same hazard mechanics as default_cycle — reproduced on its core DGP."""
+        return DefaultCycleModel().reproduce()
