@@ -21,6 +21,7 @@ annualized percent on the way out.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -118,6 +119,19 @@ class ACMModel(MacroModel):
             except Exception:
                 terminal = None
         return model.fit(Panel(frame=grid, source="fred"), terminal_rate=terminal)
+
+    @classmethod
+    def from_treasury(cls, config: ACMConfig | None = None, *, start: date | None = None,
+                      end: date | None = None) -> ACMModel:
+        """Fit on the Gürkaynak-Sack-Wright zero-coupon curve (month-end, exact
+        monthly maturities from the Svensson parameters) — the curve the NY Fed's
+        published ACM term premium is estimated on. `from_fred` instead
+        interpolates a handful of constant-maturity *par* yields."""
+        from macrobot.data.treasury import TreasurySource
+
+        cfg = config or ACMConfig()
+        grid = TreasurySource().zero_curve_grid(cfg.max_maturity, start=start, end=end)
+        return cls(cfg).fit(Panel(frame=grid, source="treasury_gsw"))
 
     # --- estimation ----------------------------------------------------------------
     def fit(self, data: Panel, *, terminal_rate: float | None = None) -> ACMModel:
@@ -374,3 +388,35 @@ class ACMModel(MacroModel):
                 rows.append({"variable": f"tp_{n}m", "horizon": t_step,
                              "point": y - yrn, "lower": np.nan, "upper": np.nan})
         return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
+
+
+@dataclass(frozen=True)
+class ACMZeroCurveConfig(ACMConfig):
+    """ACM on the GSW zero-coupon curve, set up to reproduce the NY Fed's
+    published term premium: OLS factor VAR (as the NY Fed uses) and a sample from
+    1971-09, the first month the 10-year zero yield exists.
+
+    The estimation sample is what moves the term-premium *level*: the same model
+    fit from 1990 puts the 10y term premium ~70bp higher (a low-rate sample has a
+    lower long-run short rate, so more of the yield is labelled premium).
+    Against the NY Fed series, 1990-2026: fit from 1971-09 → corr 0.999, RMSE
+    12bp, bias +10bp; fit from 1961-06 → RMSE 19bp, bias −18bp; fit from 1990 →
+    RMSE 89bp, bias +70bp (`scripts/validate_acm_termpremium.py`)."""
+
+    bias_correct_var: bool = False
+    sample_start: date = date(1971, 9, 1)
+
+
+class ACMZeroCurveModel(ACMModel):
+    """The term-premium decomposition of record: ACM on GSW zeros, long sample."""
+
+    model_id = "acm_gsw"
+
+    @classmethod
+    def from_fred(cls, config: ACMConfig | None = None, **fetch_kw) -> ACMZeroCurveModel:
+        """Live builder (pipeline name): fits on the Fed's GSW curve, not FRED."""
+        cfg = config or ACMZeroCurveConfig()
+        start = fetch_kw.get("start") or getattr(cfg, "sample_start", None)
+        model = cls.from_treasury(cfg, start=start, end=fetch_kw.get("end"))
+        assert isinstance(model, ACMZeroCurveModel)
+        return model

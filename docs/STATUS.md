@@ -4,7 +4,34 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 52). **Spread outlook by rating bucket
+_Last updated: 2026-11-17 (iteration 53). **Treasury zero-coupon source built;
+term premium now reproduces the NY Fed series to 11bp (was 86-93bp).**
+
+- `data/treasury.py` `TreasurySource` (was a stub): the Fed's Gürkaynak-Sack-
+  Wright daily curve (`feds200628.csv`, 1961+), cached with a 12h TTL.
+  `svensson_zero_yields` computes zero yields at any monthly maturity from the
+  published parameters (matches the published SVENY columns to 4 decimals);
+  `zero_curve_grid` returns the month-end 1..N-month grid ACM needs.
+- **Correction:** the ACM term-premium bias vs the NY Fed was *not* the curve.
+  Same model, 1990-2026 comparison: CMT curve fit from 1990 → RMSE 86bp, bias
+  +66; GSW fit from 1990 → RMSE 89, bias +70 (only correlation of changes
+  improved, 0.89 → 0.95); **GSW fit from 1971-09 → corr 0.999, RMSE 12bp, bias
+  +10**; from 1961-06 → RMSE 19, bias −18. The estimation sample sets the
+  level: a low-rate sample has a lower long-run short rate, so more of the
+  yield is labelled premium.
+- `ACMModel.from_treasury`; new `ACMZeroCurveModel` (`acm_gsw`: GSW zeros,
+  1971-09+, OLS VAR as the NY Fed uses), registered. `tp_10y` / `erate_10y`
+  ensemble concepts now use it instead of the CMT-based ACM (which stays for
+  yield forecasts and the scenario engine). `validate_acm_termpremium.py`
+  gained `--curve gsw|cmt` (default gsw, 1971-09): full-sample corr 0.999,
+  RMSE 11bp, bias +7bp over 662 months. Needs `xlrd` (installed in .venv; not
+  in pyproject).
+- Live: 10y term premium **0.72%** (the short-sample CMT fit said 0.96%; a
+  1990-sample fit says 1.56%; NY Fed's latest 0.68%). Expected short rate over
+  10y 4.15%. Ang-Piazzesi still says 1.00% — it has the same short-sample issue.
+- Still a stub: FRED-MD / BLS / BEA sources. **311 pass**.
+
+Iteration 52 (2026-11-17). **Spread outlook by rating bucket
 (BBB / BB / B / CCC).**
 
 - `credit_spread` proxy mode now also forecasts ICE OAS by rating
@@ -1206,8 +1233,8 @@ FRED. **The numpy `.env` holds the FRED key — never commit it (already git-ign
   (2026-05-29)**: against the NY Fed ACM 10y term premium on 1990–2026 (436 monthly
   obs), `corr_level = 0.911`, `corr_change = 0.886`, `RMSE = 93bp`, `bias = +73bp` —
   both series in the expected [-1.3%, +5%] range, ours std 1.38% vs NY Fed 1.20%. The
-  +73bp residual bias is consistent with the FRED-CMT-vs-GSW-zero-coupon
-  methodological gap. (Pre-fix the bias was +780bp — a units bug in the Jensen
+  +73bp residual bias was attributed here to the CMT-vs-GSW curve difference —
+  **that was wrong** (iteration 53): it is the estimation sample. See `acm_gsw`. (Pre-fix the bias was +780bp — a units bug in the Jensen
   convexity recovery; rescaled to dimensionless log-return units, see paper note.)
 - **EBP** (`ebp.py`): recession-risk probit recovers the signal on synthetic data
   (AUC≈0.75, positive EBP coefficient). **Real reproduction (2026-05-29)**: on the

@@ -51,14 +51,21 @@ def load_nyfed_acm(source: str | Path) -> pd.Series:
     return df[NYFED_TP10_COL].astype(float)
 
 
-def fit_macrobot_tp10(start: date | None) -> pd.Series:
-    """Fit the macrobot ACM model from FRED and return the 10y (120m) term premium (%)."""
+def fit_macrobot_tp10(start: date | None, curve: str = "gsw") -> pd.Series:
+    """Fit the macrobot ACM model and return the 10y (120m) term premium (%).
+    `curve`: "gsw" (Fed zero-coupon curve, as the NY Fed uses) or "cmt" (FRED
+    constant-maturity par yields, interpolated)."""
     from macrobot.models.term_structure.acm import ACMConfig, ACMModel
 
-    fetch_kw = {"start": start} if start else {}
     # OLS VAR (bias_correct_var=False): the NY Fed's published series is
     # OLS-based, so the like-for-like reproduction comparison must be too.
-    model = ACMModel.from_fred(ACMConfig(bias_correct_var=False), **fetch_kw)
+    cfg = ACMConfig(bias_correct_var=False)
+    if curve == "gsw":
+        # Default sample 1971-09 (first 10y zero) — the level of the term premium
+        # depends on the sample; see ACMZeroCurveConfig.
+        model = ACMModel.from_treasury(cfg, start=start or date(1971, 9, 1))
+    else:
+        model = ACMModel.from_fred(cfg, **({"start": start} if start else {}))
     tp = model.decomposition()["term_premium"]
     if 120 not in tp.columns:
         raise RuntimeError(f"120m term premium missing; columns: {list(tp.columns)}")
@@ -74,13 +81,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out-dir", default="data/forecasts",
                    help="directory for the CSV/plot outputs")
     p.add_argument("--corr-threshold", type=float, default=0.90)
+    p.add_argument("--curve", choices=("gsw", "cmt"), default="gsw",
+                   help="yield curve to fit on: Fed zero-coupon (gsw) or FRED par CMT (cmt)")
     args = p.parse_args(argv)
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print("Fitting macrobot ACM from FRED ...")
-    model_tp = fit_macrobot_tp10(args.start)
+    print(f"Fitting macrobot ACM on the {args.curve} curve ...")
+    model_tp = fit_macrobot_tp10(args.start, args.curve)
 
     src = args.nyfed_file or NYFED_ACM_URL
     print(f"Loading NY Fed ACM term premium from: {src}")

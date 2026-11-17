@@ -58,7 +58,7 @@ def register_defaults() -> None:
     from macrobot.models.macro.component_inflation import ComponentInflationModel
     from macrobot.models.nowcasting.dfm import DynamicFactorModel
     from macrobot.models.nowcasting.mf_dfm import MixedFrequencyDFM
-    from macrobot.models.term_structure.acm import ACMModel
+    from macrobot.models.term_structure.acm import ACMModel, ACMZeroCurveModel
     from macrobot.models.term_structure.ang_piazzesi import AngPiazzesiMacroFinanceModel
     from macrobot.models.term_structure.breakeven import TIPSBreakevenModel
     from macrobot.models.term_structure.dns import DynamicNelsonSiegelModel
@@ -68,6 +68,7 @@ def register_defaults() -> None:
 
     for cls in (
         ACMModel,
+        ACMZeroCurveModel,
         DynamicNelsonSiegelModel,
         AngPiazzesiMacroFinanceModel,
         MarketForwardsModel,
