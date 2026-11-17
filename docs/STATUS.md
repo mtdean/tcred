@@ -4,7 +4,33 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 45). **Soft data for defaults — Beige Book
+_Last updated: 2026-11-17 (iteration 46). **Consumer credit-loss model (beats
+persistence) on TCRED ABS → Trusts; EDGAR filings-distress soft data (code in,
+history downloading).**
+
+- `models/credit/consumer_credit.py` `ConsumerCreditModel`
+  (`consumer_credit_cycle`, ref Gross-Souleles 2002): the default_cycle logit
+  hazard on **credit-card charge-offs** (`CORCCACBS`; swap to `CORCACBS`),
+  drivers SLOOS card tightening `DRTSCLCC`, T10Y2Y, UNRATE, saving rate
+  `PSAVERT`, lag 2q. Fit 1996+: ρ 0.82, tightening +, saving −; unemployment ≈0
+  (COVID broke the link). **Backtest 4q, 24 origins: 0.950 vs persistence 1.033
+  (BEATS); ex-COVID 0.62 vs 0.98; last 12 0.44 vs 0.99.** Live: 3.82% → 4.04%.
+  New ensemble concept `consumer_loss_rate`, regime evidence, scorecard label,
+  `backtest_consumer_credit` in scripts/backtest.py.
+- `data/edgar_fts.py` `EdgarFullTextSource` (SEC full-text search phrase counts,
+  weekly-summed denominators under the 10k cap, cached, retry/backoff; needs
+  `EDGAR_USER_AGENT` — add to `.env`) + `models/credit/filings_distress.py`
+  `FilingsDistressModel` (**experimental**; going-concern share of 10-K/Qs,
+  forbearance / RSA / Ch.11-petition shares of 8-Ks → log-z composite).
+  `update_forecasts` gained an optional `artifacts()` hook (index history CSV
+  for reporting). Validation script `scripts/validate_filings_distress.py` —
+  **pending the 2001+ history download**.
+- TCRED: **Consumer Credit Loss Forecast** panel on ABS → Trusts (tiles incl.
+  backtest verdict + fan chart; `CreditPathChart` now exported); Forecasts Soft
+  Data panel gained an SEC-filings section (renders once history exists).
+- **282 pass**.
+
+Iteration 45 (2026-11-17). **Soft data for defaults — Beige Book
 credit-stress index + `default_cycle_soft` (SLOOS + Beige Book drivers).**
 
 - `data/beigebook.py` `BeigeBookSource`: full-report text for every Beige Book

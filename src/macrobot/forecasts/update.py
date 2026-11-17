@@ -116,6 +116,15 @@ def update_forecasts(
         store.append(forecast)
         ran.append(model_id)
 
+        # --- derived artifacts (e.g. a soft-data index history) for reporting;
+        # overwritten each run — they are re-derivable views, not stored facts.
+        if hasattr(model, "artifacts"):
+            try:
+                for name, frame in model.artifacts().items():
+                    frame.to_csv(SETTINGS.forecast_dir / f"{name}.csv")
+            except Exception:  # noqa: BLE001 — artifacts are best-effort
+                pass
+
         # --- news decomposition vs the previously stored data vintage
         if hasattr(model, "vintage_frame") and hasattr(model, "news"):
             try:

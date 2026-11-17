@@ -35,9 +35,11 @@ def register_defaults() -> None:
     (needs a user-supplied firm panel) and `nk_small` (pedagogical reference).
     """
     from macrobot.models.credit.beige_book import BeigeBookCreditModel
+    from macrobot.models.credit.consumer_credit import ConsumerCreditModel
     from macrobot.models.credit.credit_spread import CreditSpreadModel
     from macrobot.models.credit.default_cycle import DefaultCycleModel, DefaultCycleSoftModel
     from macrobot.models.credit.ebp import ExcessBondPremiumModel
+    from macrobot.models.credit.filings_distress import FilingsDistressModel
     from macrobot.models.credit.floating_rate import FloatingRateCreditModel
     from macrobot.models.credit.funding_stress import FundingStressModel
     from macrobot.models.credit.gdp_at_risk import GDPatRiskModel
@@ -68,7 +70,9 @@ def register_defaults() -> None:
         CreditSpreadModel,
         DefaultCycleModel,
         DefaultCycleSoftModel,
+        ConsumerCreditModel,
         BeigeBookCreditModel,
+        FilingsDistressModel,
         VolatilityModel,
         FundingStressModel,
         FloatingRateCreditModel,

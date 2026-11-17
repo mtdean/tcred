@@ -548,6 +548,12 @@ def regime_view(
         "bb_credit_stress_z": ("beige_book_credit", "bb_credit_stress_z"),
         "bb_credit_stress_z_chg": ("beige_book_credit", "bb_credit_stress_z_chg"),
         "bb_tone_z": ("beige_book_credit", "bb_tone_z"),
+        "consumer_loss_pct": ("consumer_credit_cycle", "default_rate_h0"),
+        "consumer_loss_4q_fcst_pct": ("consumer_credit_cycle", "default_rate_h4"),
+        "consumer_loss_4q_change_pct": ("consumer_credit_cycle", "default_rate_4q_change"),
+        "fd_composite_z": ("filings_distress", "fd_composite_z"),
+        "fd_composite_z_chg4q": ("filings_distress", "fd_composite_z_chg4q"),
+        "fd_going_concern_share": ("filings_distress", "fd_going_concern_share"),
     }.items():
         val = _terminal(mid, var)
         if not np.isnan(val):
@@ -998,6 +1004,7 @@ _SKILL_LABELS: dict[str, str] = {
     "unemployment": "Unemployment",
     "rates_vol": "Rates volatility",
     "default_rate": "Default / loss rate",
+    "consumer_loss_rate": "Card charge-offs (4q)",
     "funding_spread": "Funding spread",
     "hy_oas": "HY OAS (12m)",
     "ig_oas": "IG OAS (12m)",

@@ -77,3 +77,13 @@ def test_registered_in_defaults():
 
     register_defaults()
     assert REGISTRY.get("default_cycle") is DefaultCycleModel
+
+
+def test_consumer_credit_model_config_and_repro():
+    from macrobot.models.credit.consumer_credit import ConsumerCreditModel
+
+    m = ConsumerCreditModel()
+    assert m.model_id == "consumer_credit_cycle"
+    assert m.config.loss_series == "CORCCACBS"
+    assert m.drivers() == ("credit", "slope", "unrate", "saving")
+    assert m.reproduce().passed

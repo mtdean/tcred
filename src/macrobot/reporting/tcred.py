@@ -120,6 +120,19 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1353/mcb.2002.0034"},
         "notebook": None,
     },
+    "filings_distress": {
+        "label": "Filings Distress (EDGAR)",
+        "explanation": (
+            "Share of SEC filings using distress language: 'going concern' in "
+            "10-K/10-Qs; 'forbearance agreement', 'restructuring support agreement' "
+            "and Chapter 11 'voluntary petition' in 8-Ks. Log-shares z-scored since "
+            "2001; composite = mean z. Management's own words — the free proxy for "
+            "stressed earnings-call commentary."
+        ),
+        "paper": {"cite": "Mayew, Sethuraman & Venkatachalam (2015, TAR)",
+                  "link": "https://doi.org/10.2308/accr-51018"},
+        "notebook": None,
+    },
     "floating_rate": {
         "label": "Floating-Rate Coverage",
         "explanation": (
@@ -184,7 +197,22 @@ def soft_data_block(n_releases: int = 64) -> dict | None:
         ],
         "top_terms": {STRESS_LABELS.get(p, p): c for p, c in last.top_stress.items()},
         "quotes": stress_sentences(rel[last_date]),
+        "filings": _filings_history(),
     }
+
+
+def _filings_history() -> list[dict] | None:
+    """EDGAR filings-distress history from the artifact the update run wrote."""
+    from macrobot.config import SETTINGS
+
+    path = SETTINGS.forecast_dir / "filings_distress_index.csv"
+    if not path.exists():
+        return None
+    df = pd.read_csv(path, index_col=0, parse_dates=True)
+    cols = [c for c in df.columns if c.endswith("_z") or c == "going_concern_share"]
+    return [{"date": d.date().isoformat(),
+             **{c: (None if not np.isfinite(v) else float(v)) for c, v in r[cols].items()}}
+            for d, r in df.iterrows()]
 
 
 def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:

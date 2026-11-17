@@ -518,6 +518,38 @@ def backtest_default_cycle(
     return (metrics, details) if return_details else metrics
 
 
+def backtest_consumer_credit(
+    n_quarters: int = 24, *, return_details: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """4q-ahead credit-card charge-off accuracy for consumer_credit_cycle vs
+    persistence (same design as `backtest_default_cycle`)."""
+    from macrobot.data.fred import FredSource
+    from macrobot.models.credit.consumer_credit import ConsumerCreditConfig, ConsumerCreditModel
+
+    loss = (FredSource().get_series(ConsumerCreditConfig().loss_series).values
+            .astype(float).resample("QE").last().dropna())
+    origins = pd.date_range(end=loss.index.max() - pd.DateOffset(months=12),
+                            periods=n_quarters, freq="QE")
+
+    def realized(t: date) -> float:
+        return float(loss.loc[pd.Timestamp(t) + pd.DateOffset(months=12)
+                              + pd.offsets.QuarterEnd(0)])
+
+    def model_fc(t: date) -> float:
+        fc = ConsumerCreditModel.from_fred(end=t).forecast().frame
+        return float(fc[fc["variable"] == "default_rate_h4"]["point"].iloc[0])
+
+    def persistence(t: date) -> float:
+        return float(loss.loc[pd.Timestamp(t) + pd.offsets.QuarterEnd(0)])
+
+    rows, details = _paired_metrics(
+        "consumer_loss_rate", "consumer_credit_cycle", model_fc,
+        "persistence_benchmark", persistence, realized,
+        [o.date() for o in origins], horizon_m=12)
+    metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
+    return (metrics, details) if return_details else metrics
+
+
 def backtest_funding_stress(
     n_months: int = 18, *, return_details: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:

@@ -31,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from macrobot.backtest import (
         CALIBRATION_COLUMNS,
+        backtest_consumer_credit,
         backtest_credit_spread,
         backtest_default_cycle,
         backtest_funding_stress,
@@ -75,6 +76,10 @@ def main(argv: list[str] | None = None) -> int:
     dcyc = backtest_default_cycle(args.quarters)
     print(dcyc.round(4).to_string(index=False))
 
+    print("\nConsumer credit (card charge-off) 4q-ahead backtest over 24 origins …")
+    ccyc = backtest_consumer_credit(24)
+    print(ccyc.round(4).to_string(index=False))
+
     print(f"\nFunding-stress 12m-ahead backtest over {args.months} monthly origins …")
     fund = backtest_funding_stress(args.months)
     print(fund.round(4).to_string(index=False))
@@ -83,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     rvol = backtest_rates_vol(24, horizon_m=1)
     print(rvol.round(4).to_string(index=False))
 
-    credit = pd.concat([cspr, dcyc, fund, rvol], ignore_index=True)
+    credit = pd.concat([cspr, dcyc, ccyc, fund, rvol], ignore_index=True)
     underpowered = credit[credit["n"] < MIN_CREDIT_N]
     if not underpowered.empty:
         bad = sorted(set(underpowered["concept"]))
