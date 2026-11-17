@@ -106,6 +106,7 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
         # stance level (horizon 0), informative next to the model paths.
         ConceptMember("smets_wouters_2007", "robs", scale=4.0, periods_per_year=4),
         ConceptMember("wu_xia_shadow_rate", "shadow_rate"),
+        ConceptMember("policy_path", r"policy_rate_h\d+", pattern=True),
     )),
     ConceptSpec("gdp_growth", "Real GDP growth", "%/q", (
         # SW's dy is *per-capita* growth (≈0.1-0.2pp below total in recent data);

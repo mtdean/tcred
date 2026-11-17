@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
         backtest_funding_stress,
         backtest_gdp_nowcast,
         backtest_inflation_nowcast,
+        backtest_policy_path,
         backtest_rates_vol,
         backtest_unemployment,
         backtest_y10,
@@ -85,6 +86,10 @@ def main(argv: list[str] | None = None) -> int:
     cpce = backtest_core_pce(24)
     print(cpce.round(4).to_string(index=False))
 
+    print("\nPolicy rate 12m-ahead (bias-corrected market path vs no-change) …")
+    ppol = backtest_policy_path((4,))
+    print(ppol.round(4).to_string(index=False))
+
     print(f"\nFunding-stress 12m-ahead backtest over {args.months} monthly origins …")
     fund = backtest_funding_stress(args.months)
     print(fund.round(4).to_string(index=False))
@@ -93,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     rvol = backtest_rates_vol(24, horizon_m=1)
     print(rvol.round(4).to_string(index=False))
 
-    credit = pd.concat([cspr, dcyc, ccyc, cpce, fund, rvol], ignore_index=True)
+    credit = pd.concat([cspr, dcyc, ccyc, cpce, ppol, fund, rvol], ignore_index=True)
     underpowered = credit[credit["n"] < MIN_CREDIT_N]
     if not underpowered.empty:
         bad = sorted(set(underpowered["concept"]))

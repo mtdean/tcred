@@ -106,6 +106,21 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1093/rfs/hhn098"},
         "notebook": _NB_BASE + "10_funding_stress.ipynb",
     },
+    "policy_path": {
+        "label": "Policy Path",
+        "explanation": (
+            "Fed funds path from 3-month Treasury forwards, anchored to the current "
+            "funds rate and corrected for forwards' historical over-prediction "
+            "(median error −0.2 to −0.5pp). Band = 16-84% of the method's own past "
+            "errors. Backtest 2000-25: RMSE 0.40 / 0.72 / 1.36pp at 3/6/12m vs "
+            "no-change 0.46 / 0.84 / 1.52. The Taylor rule (core PCE, unemployment "
+            "gap, estimated smoothing) loses to no-change as a forecast, so it is "
+            "shown only as a gauge of how easy or tight policy is."
+        ),
+        "paper": {"cite": "Gürkaynak, Sack & Swanson (2007, JBES); Taylor (1993)",
+                  "link": "https://doi.org/10.1198/073500106000000387"},
+        "notebook": None,
+    },
     "spread_outlook": {
         "label": "Spread Outlook",
         "explanation": (
@@ -181,6 +196,34 @@ def floating_rate_block(store: ForecastStore) -> dict | None:
     return {
         "curve_source": "pensford" if src >= 0.5 else "treasury_fwd+pensford_spot",
         "path": path,
+    }
+
+
+def policy_path_block(store: ForecastStore) -> dict | None:
+    """Bias-corrected market funds path with its error band, the raw forward
+    path, and the Taylor-rule gauge, from the latest `policy_path` run."""
+    df = store.latest("policy_path")
+    if df.empty:
+        return None
+    r = df.drop_duplicates("variable", keep="last").set_index("variable")
+
+    def pt(var: str) -> float | None:
+        return float(r.loc[var, "point"]) if var in r.index else None
+
+    path, h = [], 0
+    while f"policy_rate_h{h}" in r.index:
+        row = r.loc[f"policy_rate_h{h}"]
+        path.append({"h": h, "point": float(row["point"]), "lo": float(row["lower"]),
+                     "hi": float(row["upper"]), "raw": pt(f"market_raw_h{h}"),
+                     "rule": pt(f"rule_rate_h{h}") if h else float(row["point"])})
+        h += 1
+    if not path:
+        return None
+    return {
+        "path": path, "rule_prescription": pt("rule_prescription"),
+        "rule_gap": pt("rule_gap"), "market_minus_rule_12m": pt("market_minus_rule_12m"),
+        "core_pce_yoy": pt("rule_input_core_pce_yoy"), "ugap": pt("rule_input_ugap"),
+        "lr_inflation": pt("rule_coef_lr_inflation"), "rho": pt("rule_coef_rho"),
     }
 
 
@@ -554,6 +597,11 @@ def tcred_views_payload(
     fr = floating_rate_block(store)
     if fr is not None:
         payload["floating_rate"] = fr
+
+    # Front-end policy path (bias-corrected market path + Taylor-rule gauge).
+    pp = policy_path_block(store)
+    if pp is not None:
+        payload["policy_path"] = pp
 
     # Spread distribution forecast (median path + calibrated fan + move odds).
     so = spread_outlook_block(store)

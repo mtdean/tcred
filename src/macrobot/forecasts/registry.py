@@ -63,6 +63,7 @@ def register_defaults() -> None:
     from macrobot.models.term_structure.breakeven import TIPSBreakevenModel
     from macrobot.models.term_structure.dns import DynamicNelsonSiegelModel
     from macrobot.models.term_structure.market_forwards import MarketForwardsModel
+    from macrobot.models.term_structure.policy_path import PolicyPathModel
     from macrobot.models.term_structure.shadow_rate import WuXiaShadowRateModel
 
     for cls in (
@@ -70,6 +71,7 @@ def register_defaults() -> None:
         DynamicNelsonSiegelModel,
         AngPiazzesiMacroFinanceModel,
         MarketForwardsModel,
+        PolicyPathModel,
         TIPSBreakevenModel,
         WuXiaShadowRateModel,
         ExcessBondPremiumModel,

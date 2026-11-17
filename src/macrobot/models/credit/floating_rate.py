@@ -97,8 +97,9 @@ class FloatingRateCreditModel(MacroModel):
         end: date | None = None,
     ) -> FloatingRateCreditModel:
         """Live builder (name kept for the update pipeline): Pensford forward-curve
-        file if present; otherwise Treasury-implied 3m forwards from FRED, shifted so
-        h=0 equals the live Pensford 1M Term SOFR fixing (removes the bill–SOFR basis)."""
+        file if present; otherwise Treasury-implied 3m forwards from FRED, de-biased
+        with `policy_path`'s median forward error and shifted so h=0 equals the live
+        Pensford 1M Term SOFR fixing (removes the bill–SOFR basis)."""
         from macrobot.data.pensford import PensfordSource
 
         cfg = config or FloatingRateConfig()
@@ -125,6 +126,12 @@ class FloatingRateCreditModel(MacroModel):
         curve.index = [int(c) for c in curve.index]
         path = pd.Series({h: MarketForwardsModel.forward(curve, h, 3)
                           for h in range(cfg.path_months + 1)})
+        # Forwards over-predict the short rate (term premium): remove the median
+        # historical error per horizon, as `policy_path` does for the funds rate.
+        from macrobot.models.term_structure.policy_path import PolicyPathModel
+
+        policy = PolicyPathModel.from_fred()
+        path = path + pd.Series({h: policy.bias(h) for h in path.index})
         live = src.live_rates()
         if "TERM_SOFR_1M" in live:
             path = path + (live["TERM_SOFR_1M"][1] - float(path.iloc[0]))

@@ -530,6 +530,72 @@ def backtest_spread_density(
     return pd.DataFrame(rows)
 
 
+def backtest_policy_path(
+    horizons_q: tuple[int, ...] = (4,), *, first_origin: str = "2000-03-31",
+) -> pd.DataFrame:
+    """Funds-rate accuracy h quarters ahead, quarterly origins: the
+    bias-corrected market path (`policy_path`; bias = median of forward errors
+    already realized at the origin), raw forwards, the estimated inertial Taylor
+    rule with inputs held flat, and no-change. Rule inputs are final-vintage
+    (pseudo real-time); curves and the funds rate are never revised. One metrics
+    row per (horizon, model) under concept `policy_rate_{3h}m`, common origins."""
+    from macrobot.data.base import Panel
+    from macrobot.data.curves import cmt_panel_to_grid
+    from macrobot.data.fred import FredSource
+    from macrobot.models.term_structure.market_forwards import CMT_TO_MONTHS_LONG
+    from macrobot.models.term_structure.policy_path import (
+        PolicyPathConfig,
+        PolicyPathModel,
+        market_path_errors,
+    )
+
+    cfg = PolicyPathConfig()
+    fred = FredSource()
+
+    def g(sid: str) -> pd.Series:
+        return fred.get_series(sid).values.astype(float)
+
+    this_q = pd.Timestamp(date.today()).to_period("Q").start_time
+    ff = g(cfg.funds_series).resample("QE").mean()
+    ff = ff[ff.index < this_q]                                   # completed quarters
+    macro = pd.DataFrame({
+        "ff": ff,
+        "pi": g(cfg.inflation_series).resample("QE").mean().pct_change(4) * 100.0,
+        "ugap": g(cfg.unrate_series).resample("QE").mean()
+                - g(cfg.nairu_series).resample("QE").mean(),
+    }).dropna()
+    macro = macro[macro.index >= pd.Timestamp(cfg.rule_start)]
+    grid_q = cmt_panel_to_grid(fred.get_panel(list(CMT_TO_MONTHS_LONG)).frame,
+                               id_to_months=CMT_TO_MONTHS_LONG, max_maturity=36,
+                               ).resample("QE").last()
+    grid_q = grid_q[(grid_q.index >= pd.Timestamp(cfg.error_start)) & (grid_q.index < this_q)]
+    err = market_path_errors(grid_q, ff, horizons_q=tuple(sorted(set(horizons_q))))
+
+    rows: list[dict] = []
+    for h in horizons_q:
+        e = err[h].dropna()
+        per: dict[str, list[dict]] = {k: [] for k in
+                                      ("policy_path", "market_forwards_raw",
+                                       "taylor_rule", "random_walk")}
+        for t in e.index[e.index >= first_origin]:
+            known = e[e.index <= t - pd.offsets.QuarterEnd(h)]   # realized by the origin
+            hist = macro.loc[:t]
+            if len(known) < 20 or len(hist) < 24:
+                continue
+            actual = float(ff.shift(-h).loc[t])
+            raw_fc = actual - float(e.loc[t])
+            rule = PolicyPathModel(cfg).fit(Panel(frame=hist, source="fred")).rule_path(h)[-1]
+            for mid, fc in (("policy_path", raw_fc + float(known.median())),
+                            ("market_forwards_raw", raw_fc), ("taylor_rule", rule),
+                            ("random_walk", float(ff.loc[t]))):
+                per[mid].append({"eval_date": t.date(), "forecast": fc, "actual": actual,
+                                 "error": fc - actual})
+        for mid, recs in per.items():
+            rows.append(summarize(pd.DataFrame(recs), concept=f"policy_rate_{3 * h}m",
+                                  model_id=mid, horizon_m=3 * h, design="pseudo"))
+    return pd.DataFrame(rows, columns=METRICS_COLUMNS)
+
+
 def backtest_default_cycle(
     n_quarters: int = 16, *, include_soft: bool = True, return_details: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:

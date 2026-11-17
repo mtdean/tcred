@@ -4,7 +4,31 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 50). **Stale-cache bug fixed (dashboard was
+_Last updated: 2026-11-17 (iteration 51). **Front-end policy-path model —
+bias-corrected market path beats no-change; Taylor rule kept as a gauge.**
+
+- `models/term_structure/policy_path.py` `PolicyPathModel` (`policy_path`, refs
+  Gürkaynak-Sack-Swanson 2007; Taylor 1993): fed funds path = 3m Treasury
+  forwards anchored to current funds (DFF) + **median historical forward error
+  per horizon** (forwards over-predict: −0.17 / −0.18 / −0.46pp at 1/2/4q);
+  band = 16/84% of those errors; raw path kept (`market_raw_h*`). Inertial
+  Taylor rule (core PCE y/y, CBO unemployment gap; ρ 0.92, LR inflation 1.71)
+  → `rule_prescription`, `rule_gap`, rule path.
+- **`backtest_policy_path`** (quarterly origins 2000-25, bias from errors
+  realized by each origin; RMSE 3/6/12m): policy_path 0.40 / 0.72 / 1.36 vs
+  no-change 0.46 / 0.84 / 1.52, raw forwards 0.47 / 0.77 / 1.43, rule 0.49 /
+  0.89 / 1.55. By MAE the path only ties no-change at 6-12m (1.05 vs 1.01) —
+  the gain is in large moves. Nominal-90% error band covered 79-84%.
+- Live: funds 3.88% → 4.03% in 12m (68% 2.34-4.96; raw forwards 4.50%). Rule
+  prescription 5.33% → policy 145bp easy vs the rule.
+- `floating_rate_credit` fallback path is now de-biased the same way
+  (`PolicyPathModel.bias`): coupon 9.25% → 9.41% at 12m (was 9.68%).
+- Ensemble `policy_rate` gains the member; scorecard concept
+  `policy_rate_12m` = BEATS. TCRED Forecasts: **Policy Path** panel (5 tiles +
+  path / band / raw forwards / rule). **306 pass**.
+- Remaining follow-ups: Treasury / FRED-MD data sources, rating buckets.
+
+Iteration 50 (2026-11-17). **Stale-cache bug fixed (dashboard was
 on June data); spread forecast rebuilt as a calibrated distribution; scenario
 stance nets out fair value.**
 
