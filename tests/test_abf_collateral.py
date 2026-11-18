@@ -149,3 +149,77 @@ def test_segment_tables_parse_from_a_workbook(tmp_path):
     assert f.loc["2025-03-31", "HHDC_AGE_CC_ALL"] == 6.8
     assert list(f["HHDC_ST_NEW90_TX"].dropna()) == [3.1, 3.2, 3.3]
     assert f.loc["2024-09-30", "HHDC_ST_NEW90_US"] == 2.4
+
+
+def test_wrong_signed_unemployment_term_is_dropped():
+    frame = _panel()
+    frame["d_prime"] = -0.3 * frame["d_u"] + np.random.default_rng(5).normal(0, 0.05, len(frame))
+    spec = AssetClassSpec("p", "P", "loss", "d_prime", ("d_u",), "m", "fred:X")
+    m = ABFCollateralModel(ABFCollateralConfig(
+        classes=(spec,), nonnegative_prefixes=("d_u",))).fit(Panel(frame=frame, source="s"))
+    assert m.fits["p"].coefs["d_u"] == 0.0 and not m.usable("p")
+
+
+# --- Philadelphia Fed Consumer Credit Explorer -----------------------------------------
+
+_CCE_PAGE = '''<script>FRBP.extend({data: {
+  "regionalDataEndpoint": "/-/media/cce/2026-data/",
+  "regions": [{"facets": [
+    {"name": "United States", "filename": "us_1_United-States.json", "id": "us_1"},
+    {"name": "Texas", "filename": "state_48_Texas.json", "id": "state_48"},
+    {"name": "Austin", "filename": "msa_12420_Austin.json", "id": "msa_12420"}]}]}});</script>'''
+
+
+def _cce_records():
+    rows = []
+    for qtr, v in (("2025-03-01", 10.0), ("2025-06-01", 10.5)):
+        rows.append({"geoid": "48", "bin": "all", "class": "all", "qtr": qtr,
+                     "records_n": 5, "auto_dpd90": v, "mort_dpd90": v / 5})
+        rows.append({"geoid": "48", "bin": "riskscore", "class": "nonprime", "qtr": qtr,
+                     "records_n": 2, "auto_dpd90": v * 2.5})
+        rows.append({"geoid": "48", "bin": "race/ethnicity", "class": "Majority Black",
+                     "qtr": qtr, "auto_dpd90": 99.0})
+    return rows
+
+
+def test_cce_index_and_region_parse():
+    from macrobot.data.phil_cce import parse_index, parse_region
+
+    idx = parse_index(_CCE_PAGE)
+    assert idx["endpoint"] == "/-/media/cce/2026-data/"
+    assert idx["files"] == {"US": "us_1_United-States.json", "TX": "state_48_Texas.json"}
+    f = parse_region(_cce_records(), "TX")
+    assert f.loc["2025-06-30", "CCE_TX_ALL_AUTO_DPD90"] == 10.5
+    assert f.loc["2025-03-31", "CCE_TX_ALL_MORT_DPD90"] == 2.0
+    assert f.loc["2025-03-31", "CCE_TX_SCORE_NONPRIME_AUTO_DPD90"] == 25.0
+    assert not any("RECORDS_N" in c for c in f.columns) and f.shape[1] == 3
+
+
+def test_cce_source_caches_and_survives_a_failed_refresh(tmp_path):
+    import json
+
+    from macrobot.data.phil_cce import PAGE, PhilFedCCESource
+
+    calls = []
+
+    class Src(PhilFedCCESource):
+        fail = False
+
+        def _get(self, url):
+            calls.append(url)
+            if self.fail:
+                raise OSError("down")
+            return (_CCE_PAGE if url == PAGE else json.dumps(_cce_records())).encode()
+
+    src = Src(cache_dir=tmp_path, pause_seconds=0.0)
+    s = src.get_series("CCE_TX_SCORE_NONPRIME_AUTO_DPD90")
+    assert list(s.values) == [25.0, 26.25] and s.meta["score_model_break"] == "2025-04-01"
+    assert calls[-1].endswith("/-/media/cce/2026-data/state_48_Texas.json")
+    n = len(calls)
+    Src(cache_dir=tmp_path).get_series("CCE_TX_ALL_AUTO_DPD90")     # fresh cache → no network
+    assert len(calls) == n
+    stale = Src(cache_dir=tmp_path, cache_ttl_hours=0.0)
+    stale.fail = True
+    assert list(stale.get_series("CCE_TX_ALL_AUTO_DPD90").values) == [10.0, 10.5]
+    with pytest.raises(KeyError):
+        src.region("ZZ")

@@ -156,6 +156,9 @@ class ABFCollateralConfig(ModelConfig):
     # Loss-equation regressors with these prefixes are price levels: a positive
     # coefficient (prices fall → losses fall) is dropped and the equation refit.
     nonpositive_prefixes: tuple[str, ...] = ()
+    # … and with these prefixes are unemployment: a negative coefficient
+    # (unemployment rises → losses fall) is dropped the same way.
+    nonnegative_prefixes: tuple[str, ...] = ()
 
 
 @dataclass
@@ -263,10 +266,12 @@ class ABFCollateralModel(MacroModel):
             while True:
                 X = np.column_stack([np.ones(len(sub)), sub[regs].to_numpy(float)])
                 b, *_ = np.linalg.lstsq(X, y, rcond=None)
+                neg, pos = self.config.nonpositive_prefixes, self.config.nonnegative_prefixes
                 wrong = [r for r, v in zip(regs, b[1:], strict=True)
-                         if spec.kind == "loss" and v > 0
-                         and r.startswith(self.config.nonpositive_prefixes)]
-                if not wrong or not self.config.nonpositive_prefixes:
+                         if spec.kind == "loss"
+                         and ((neg and v > 0 and r.startswith(neg))
+                              or (pos and v < 0 and r.startswith(pos)))]
+                if not wrong:
                     break
                 regs = [r for r in regs if r not in wrong]
             resid = y - X @ b

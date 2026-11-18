@@ -52,13 +52,13 @@ variable — never commit it. Raw pulls cache to `data/cache/` (git-ignored).
 | Source | Series | Cut | Access |
 |---|---|---|---|
 | NY Fed Household Debt and Credit report (`data/nyfed_hhdc.py`) | `HHDC_AGE_<PRODUCT>_<BAND>` flow into 90+ by age band, 2000+; `HHDC_ST_NEW90_<ST>`, `HHDC_ST_DQ90_<ST>`, `HHDC_ST_MTGDQ90_<ST>`, 2003+ | age × product; 11 states | quarterly workbook, no key |
-| FRED | `<ST>UR` state unemployment, `<ST>STHPI` FHFA state home prices | state drivers | API |
+| Philadelphia Fed Consumer Credit Explorer (`data/phil_cce.py`) | `CCE_<GEO>_<SEGMENT>_<MEASURE>`: share of borrowers severely delinquent by product (`*_DPD90`), score mix (`SUBPRIME_P`), collections (`COLLECT_P`); segments ALL, AGE_*, SCORE_PRIME / SCORE_NONPRIME, INC_LOWMOD / INC_MIDUP (2014+) | US + 50 states + DC (metro files exist, not mapped) | public JSON per geography, 2005+, no key; score model break 2025Q2 |
+| FRED | `<ST>UR` state unemployment, `<ST>STHPI` FHFA state home prices | state drivers (all 51) | API |
 
 **Candidates, surveyed 2026-11-18 (web search; download formats not yet tested unless noted):**
 
 | Source | What it adds | Cut | Role |
 |---|---|---|---|
-| Philadelphia Fed Consumer Credit Explorer (philadelphiafed.org/cce) | Delinquency by product from the same NY Fed panel, by age, credit score, neighbourhood income; score model changed to VantageScore 4.0 in 2025Q2 | state, metro | target (score, income, all states) |
 | Philadelphia Fed Large Bank Credit Card and Mortgage Data (FR Y-14M; also on FRED, e.g. `RCCCBSCOREPCT10`, `RCCCOCOMPCTSCORELT660`) | Card and mortgage balances, originations and performance by credit score; ~4/5 of bank card balances | score; 2012+ | target (cards by score) |
 | CFPB Consumer Credit Trends (CSV per chart; github.com/cfpb/consumer-credit-trends-data) | Origination volumes for mortgage, card, auto, student by score band, neighbourhood income, age | score, income, age | explanatory (credit supply / mix) |
 | CFPB Mortgage Performance Trends / FHFA NMDB aggregate statistics | 30-89 and 90+ day mortgage delinquency, monthly from 2008 | state, metro, county | target (mortgage, all states) |

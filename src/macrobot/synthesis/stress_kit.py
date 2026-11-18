@@ -495,10 +495,14 @@ def _abf_block(store: ForecastStore) -> dict | None:
 
 
 def _consumer_block(store: ForecastStore) -> dict | None:
-    """Age-band and state satellites from the latest `consumer_segments` run."""
+    """Age, score, income and state satellites from the latest `consumer_segments` run."""
     from macrobot.models.credit.consumer_segments import (
         AGE_BANDS,
         AGE_PRODUCTS,
+        CCE_PRODUCTS,
+        INCOME_BANDS,
+        SCORE_BANDS,
+        STATE_MEASURES,
         STATES,
         ConsumerSegmentConfig,
     )
@@ -507,18 +511,50 @@ def _consumer_block(store: ForecastStore) -> dict | None:
     classes = _class_rows(store, "consumer_segments", "seg", cfg.classes)
     if not classes:
         return None
+    have = {c["key"] for c in classes}
     # current level of each state's unemployment rate (drivers carry no level)
     df = store.latest("consumer_segments")
     r = df.drop_duplicates("variable", keep="last").set_index("variable")["point"]
+
+    def opts(pairs) -> list[dict]:
+        return [{"key": k, "label": lab} for k, lab in pairs]
+
+    flow = "flow of balances into 90+ days late (NY Fed)"
+    stock = "share of borrowers with severely delinquent debt (Philadelphia Fed)"
+    cce_rows = opts((k, v[0]) for k, v in CCE_PRODUCTS.items())
+    grids = [
+        {"key": "age", "title": "By borrower age", "measure": flow, "prefix": "age",
+         "rows": opts((k.lower(), v[0]) for k, v in AGE_PRODUCTS.items()),
+         "cols": opts((k.lower(), f"Age {lab}") for k, lab in AGE_BANDS), "note": ""},
+        {"key": "score", "title": "By credit score", "measure": stock, "prefix": "score",
+         "rows": cce_rows, "cols": opts((k, v[0]) for k, v in SCORE_BANDS.items()),
+         "note": "A score already reflects delinquency, so the prime band hardly moves; "
+                 "the cycle shows up in nonprime performance and in migration to subprime."},
+        {"key": "inc", "title": "By neighbourhood income", "measure": stock, "prefix": "inc",
+         "rows": cce_rows, "cols": opts((k, v[0]) for k, v in INCOME_BANDS.items()),
+         "note": "Census-tract income, not the borrower's. History starts in 2014 and has "
+                 "no recession outside the excluded pandemic quarters: weak evidence."},
+    ]
+    grids = [g for g in grids
+             if any(f"{g['prefix']}_{row['key']}_{col['key']}" in have
+                    for row in g["rows"] for col in g["cols"])]
+    suffix = {m: "" if m == "flow" else f"_{m}" for m in STATE_MEASURES}
+    states = []
+    for code, name in STATES.items():
+        lc = code.lower()
+        measures = [m for m in STATE_MEASURES if f"st_{lc}{suffix[m]}" in have]
+        if measures:
+            states.append({"code": code, "name": name, "measures": measures,
+                           "unrate": (float(r[f"seg_st_{lc}_u_level"])
+                                      if f"seg_st_{lc}_u_level" in r else None)})
     return {
         "classes": classes,
-        "age": {"bands": [{"key": k.lower(), "label": lab} for k, lab in AGE_BANDS],
-                "products": [{"key": k.lower(), "label": lab}
-                             for k, (lab, _) in AGE_PRODUCTS.items()]},
-        "states": [{"code": code, "name": name,
-                    "unrate": (float(r[f"seg_st_{code.lower()}_u_level"])
-                               if f"seg_st_{code.lower()}_u_level" in r else None)}
-                   for code, name in STATES.items()],
+        "grids": grids,
+        "mix": [k for k in ("mix_subprime",) if k in have],
+        "state_measures": [{"key": m, "label": v[0], "measure": v[1], "suffix": suffix[m]}
+                           for m, v in STATE_MEASURES.items()
+                           if any(m in st["measures"] for st in states)],
+        "states": states,
         "regional_inputs": [
             {"key": "unrate_pp", "label": "Extra state unemployment", "unit": "pp",
              "min": -1.0, "max": 6.0, "step": 0.25, "default": 0.0},

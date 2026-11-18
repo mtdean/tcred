@@ -72,7 +72,11 @@ def _store(tmp_path) -> ForecastStore:
             ("st_tx", {"u_tx": 0.3, "h_tx": 0.0}, 0.24, 3.5),
             ("st_ca", {"u_ca": 0.6, "h_ca": -0.04}, 0.39, 1.9),
             ("age_cc_1829", {"d_u": 0.3}, 0.03, 9.8), ("age_cc_4049", {"d_u": 0.96}, 0.4, 7.3),
-            ("age_mortgage_4049", {"d_u": 0.75, "p_hpi": -0.006}, 0.49, 1.6)):
+            ("age_mortgage_4049", {"d_u": 0.75, "p_hpi": -0.006}, 0.49, 1.6),
+            ("st_tx_auto", {"u_tx": 0.5, "p_car": 0.0}, 0.41, 12.3),
+            ("score_auto_nonprime", {"d_u": 0.75, "p_car": 0.0}, 0.4, 26.5),
+            ("score_auto_prime", {"d_u": 0.0, "p_car": 0.0}, 0.0, 0.7),
+            ("mix_subprime", {"d_u": 0.26}, 0.12, 15.8)):
         seg += [(f"seg_{key}_{reg}", 0, b) for reg, b in coefs.items()]
         seg += [(f"seg_{key}_t_{reg}", 0, 3.0) for reg in coefs]
         seg += [(f"seg_{key}_r2", 0, r2), (f"seg_{key}_n", 0, 90.0),
@@ -388,3 +392,19 @@ def test_consumer_checks_ship_with_the_kit(kit):
         assert chk["expected_consumer"] == {k: pytest.approx(v["delta"])
                                             for k, v in ref.items()}
     assert {s["code"] for s in kit["consumer"]["states"]} >= {"TX", "CA"}
+
+
+def test_consumer_block_describes_grids_and_state_measures(kit):
+    c = kit["consumer"]
+    assert [g["key"] for g in c["grids"]] == ["age", "score"]      # no income rows in fixture
+    score = next(g for g in c["grids"] if g["key"] == "score")
+    assert {col["key"] for col in score["cols"]} == {"prime", "nonprime"}
+    tx = next(s for s in c["states"] if s["code"] == "TX")
+    assert tx["measures"] == ["auto", "flow"] and tx["unrate"] == pytest.approx(4.4)
+    assert {m["key"]: m["suffix"] for m in c["state_measures"]} == {"auto": "_auto", "flow": ""}
+    assert c["mix"] == ["mix_subprime"]
+    res = stress_response(kit, {"unrate_pp": 2.0})["consumer"]
+    assert res["st_tx_auto"]["delta"] == pytest.approx(0.5 * 0.9 * 2.0)
+    assert res["score_auto_nonprime"]["delta"] == pytest.approx(1.5)
+    assert res["score_auto_prime"]["delta"] == 0.0
+    assert res["mix_subprime"]["stressed"] == pytest.approx(15.8 + 0.52)

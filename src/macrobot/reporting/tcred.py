@@ -142,9 +142,11 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
             "the same kind of regression per asset class on bank charge-off rates and "
             "NY Fed delinquency flows — aggregates, not securitized pools, and no "
             "deal structure. Consumer segments: the same regression by borrower age "
-            "band and for eleven states (NY Fed Consumer Credit Panel); a state "
-            "follows the national shock through its own unemployment and home-price "
-            "betas and can take a local shock on top."
+            "band, credit score band, neighbourhood income and state (NY Fed Consumer "
+            "Credit Panel, state / score / income cuts via the Philadelphia Fed "
+            "Consumer Credit Explorer); a state follows the national shock through "
+            "its own unemployment and home-price betas and can take a local shock "
+            "on top. The income cut starts in 2014 and is weak evidence."
         ),
         "paper": {"cite": "Hirtle, Kovner, Vickery & Bhanot (2016, JBF) — CLASS model",
                   "link": "https://doi.org/10.1016/j.jbankfin.2015.09.021"},
