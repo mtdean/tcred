@@ -44,3 +44,34 @@ variable — never commit it. Raw pulls cache to `data/cache/` (git-ignored).
 - Every loader returns the same `Series` / `Panel` containers (see `data/base.py`).
 - Frequency alignment and transforms are centralized in `data/transforms.py`.
 - Each stored forecast records the **data vintage** it was produced from.
+
+## Consumer segmentation (age / geography / credit score / income)
+
+**In use** — `consumer_segments` model:
+
+| Source | Series | Cut | Access |
+|---|---|---|---|
+| NY Fed Household Debt and Credit report (`data/nyfed_hhdc.py`) | `HHDC_AGE_<PRODUCT>_<BAND>` flow into 90+ by age band, 2000+; `HHDC_ST_NEW90_<ST>`, `HHDC_ST_DQ90_<ST>`, `HHDC_ST_MTGDQ90_<ST>`, 2003+ | age × product; 11 states | quarterly workbook, no key |
+| FRED | `<ST>UR` state unemployment, `<ST>STHPI` FHFA state home prices | state drivers | API |
+
+**Candidates, surveyed 2026-11-18 (web search; download formats not yet tested unless noted):**
+
+| Source | What it adds | Cut | Role |
+|---|---|---|---|
+| Philadelphia Fed Consumer Credit Explorer (philadelphiafed.org/cce) | Delinquency by product from the same NY Fed panel, by age, credit score, neighbourhood income; score model changed to VantageScore 4.0 in 2025Q2 | state, metro | target (score, income, all states) |
+| Philadelphia Fed Large Bank Credit Card and Mortgage Data (FR Y-14M; also on FRED, e.g. `RCCCBSCOREPCT10`, `RCCCOCOMPCTSCORELT660`) | Card and mortgage balances, originations and performance by credit score; ~4/5 of bank card balances | score; 2012+ | target (cards by score) |
+| CFPB Consumer Credit Trends (CSV per chart; github.com/cfpb/consumer-credit-trends-data) | Origination volumes for mortgage, card, auto, student by score band, neighbourhood income, age | score, income, age | explanatory (credit supply / mix) |
+| CFPB Mortgage Performance Trends / FHFA NMDB aggregate statistics | 30-89 and 90+ day mortgage delinquency, monthly from 2008 | state, metro, county | target (mortgage, all states) |
+| NY Fed Survey of Consumer Expectations (+ Credit Access Survey) | Expected probability of missing a debt payment, job-loss and income expectations, credit applications and rejections; microdata released after an embargo | age, income, education, region | explanatory (leading) |
+| Urban Institute Debt in America | Share with debt in collections, delinquency by product, median score | county; annual | cross-section target |
+| Opportunity Insights credit access data | Credit score and delinquency by county | county | cross-section |
+| SEC Form ABS-EE (EDGAR) | Loan-level auto ABS tapes: score, state, income, LTV, term, monthly performance; 2017+ | loan level | target (auto, all cuts) |
+| Fannie Mae / Freddie Mac loan-level performance files | Score × LTV × DTI × state × vintage, monthly performance | loan level; registration required | target (mortgage) |
+| LendingClub historical loan files (through 2020; no longer published) | Unsecured personal loans with score, income, DTI, state, outcome | loan level | target (personal loans; dated) |
+| HMDA | Mortgage originations with borrower income and tract | loan level; annual | explanatory |
+| BLS / FRED | Unemployment by age band (`LNS14000036`, `LNS14000089`, …), county unemployment (LAUS), county wages (QCEW) | age, county | explanatory |
+| Atlanta Fed Wage Growth Tracker | Wage growth by age and wage quartile | age, income | explanatory |
+| Fed Distributional Financial Accounts | Assets and liabilities by income and wealth percentile, quarterly | income | explanatory (buffers) |
+| US Courts bankruptcy filings (F-2 / F-5A tables) | Chapter 7 and 13 filings | district, county; quarterly | target |
+| Dept. of Education FSA Data Center | Federal student portfolio by status, age and state | age, state | target (student) |
+| EIA state gasoline prices; Zillow rents (ZORI) | Cost-of-living pressure | state, metro | explanatory |

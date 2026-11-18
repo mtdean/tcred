@@ -95,3 +95,57 @@ def test_household_debt_report_parses_and_serves_from_cache(tmp_path):
     auto = src.get_series("HHDC_NEW90_AUTO")
     assert list(auto.values) == [2.2, 2.3] and auto.source == "nyfed_hhdc"
     assert "reporting_gap" in src.get_series("HHDC_NEW90_STUDENT").meta
+
+
+# --- consumer segments ---------------------------------------------------------------------
+
+def test_consumer_segment_reproduction():
+    from macrobot.models.credit.consumer_segments import ConsumerSegmentModel
+
+    assert ConsumerSegmentModel().reproduce().passed
+
+
+def test_wrong_signed_price_term_is_dropped_and_refit():
+    frame = _panel()
+    rng = np.random.default_rng(3)
+    frame["h_x"] = -2.0 * frame["d_u"] + rng.normal(0, 0.5, len(frame))
+    frame["d_loss"] = 0.5 * frame["d_u"] + 0.05 * frame["h_x"] + rng.normal(0, 0.05, len(frame))
+    spec = AssetClassSpec("x", "X", "loss", "d_loss", ("d_u", "h_x"), "m", "fred:X")
+    free = ABFCollateralModel(ABFCollateralConfig(classes=(spec,))).fit(
+        Panel(frame=frame, source="s"))
+    assert free.fits["x"].coefs["h_x"] > 0                   # prices fall → losses fall
+    held = ABFCollateralModel(ABFCollateralConfig(
+        classes=(spec,), nonpositive_prefixes=("h_",))).fit(Panel(frame=frame, source="s"))
+    assert held.fits["x"].coefs["h_x"] == 0.0
+    assert held.fits["x"].coefs["d_u"] == pytest.approx(0.4, abs=0.05)   # refit on Δu alone
+    assert "abf_x_h_x" in set(held.forecast().frame["variable"])
+
+
+def test_segment_tables_parse_from_a_workbook(tmp_path):
+    import openpyxl
+
+    from macrobot.data.nyfed_hhdc import parse_segments
+
+    wb = openpyxl.Workbook()
+    age = wb.active
+    age.title = "Page 27 Data"
+    age.append(["Transition into Serious Delinquency (90+) for Credit Cards by Age"])
+    age.append(["Percent"])
+    age.append([None, "18-29", "30-39", "70+", "all"])
+    age.append(["24:Q4", 9.0, 7.0, 5.0, 6.5])
+    age.append(["25:Q1", 9.5, 7.2, 5.1, 6.8])
+    st = wb.create_sheet("Page 38 Data")
+    st.append(["Quarterly Transition Rates into 90+ Days Late by State* "])
+    st.append(["Percent"])
+    st.append([None, "24:Q3", "24:Q4", "25:Q1"])
+    st.append(["TX", 3.1, 3.2, 3.3])
+    st.append(["US", 2.4, 2.5, 2.6])
+    st.append(["Source: New York Fed Consumer Credit Panel/Equifax"])
+    path = tmp_path / "HHD_C_Report_2025Q1.xlsx"
+    wb.save(path)
+    f = parse_segments(path)
+    assert f.loc["2025-03-31", "HHDC_AGE_CC_1829"] == 9.5
+    assert f.loc["2024-12-31", "HHDC_AGE_CC_70P"] == 5.0
+    assert f.loc["2025-03-31", "HHDC_AGE_CC_ALL"] == 6.8
+    assert list(f["HHDC_ST_NEW90_TX"].dropna()) == [3.1, 3.2, 3.3]
+    assert f.loc["2024-09-30", "HHDC_ST_NEW90_US"] == 2.4

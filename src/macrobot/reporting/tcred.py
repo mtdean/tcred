@@ -141,7 +141,10 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
             "funding links to spreads are loose (t-stats 1.4-1.7). ABF collateral: "
             "the same kind of regression per asset class on bank charge-off rates and "
             "NY Fed delinquency flows — aggregates, not securitized pools, and no "
-            "deal structure."
+            "deal structure. Consumer segments: the same regression by borrower age "
+            "band and for eleven states (NY Fed Consumer Credit Panel); a state "
+            "follows the national shock through its own unemployment and home-price "
+            "betas and can take a local shock on top."
         ),
         "paper": {"cite": "Hirtle, Kovner, Vickery & Bhanot (2016, JBF) — CLASS model",
                   "link": "https://doi.org/10.1016/j.jbankfin.2015.09.021"},

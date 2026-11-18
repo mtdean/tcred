@@ -11,6 +11,17 @@ student loans** in particular. Two tables are read from the report workbook:
 
 `<TYPE>` ∈ AUTO, CC, MORTGAGE, HELOC, STUDENT, OTHER, ALL.
 
+Segment tables from the same workbook (`parse_segments`):
+
+- *Transition into serious delinquency (90+) by age* (2000+), overall and for
+  mortgages, auto loans, credit cards and student loans —
+  `HHDC_AGE_<PRODUCT>_<BAND>`, PRODUCT ∈ ALL, MORTGAGE, AUTO, CC, STUDENT and
+  BAND ∈ 1829, 3039, 4049, 5059, 6069, 70P (student: 1829, 3039, 4049, 50P),
+  plus ALL;
+- by state (2003+; the report covers eleven large states and the US):
+  transition into 90+ `HHDC_ST_NEW90_<ST>`, share of balance 90+ late
+  `HHDC_ST_DQ90_<ST>`, share of mortgage debt 90+ late `HHDC_ST_MTGDQ90_<ST>`.
+
 The workbook is published per quarter (`HHD_C_Report_<YYYY>Q<n>.xlsx`); the
 newest available one is downloaded and cached under
 `data/cache/nyfed_hhdc/`, refreshed after `cache_ttl_hours`. A failed refresh
@@ -44,6 +55,19 @@ TABLES: dict[str, tuple[str, str]] = {
 }
 TYPE_ALIASES = {"STUDENT LOAN": "STUDENT", "TOTAL": "ALL"}
 STUDENT_PAUSE = (date(2020, 4, 1), date(2024, 12, 31))
+# title fragment → product tag, for the "… by Age" transition sheets (first match wins)
+AGE_TABLES: tuple[tuple[str, str], ...] = (
+    ("for mortgages by age", "MORTGAGE"), ("for auto loans by age", "AUTO"),
+    ("for credit cards by age", "CC"), ("for student loans by age", "STUDENT"),
+    ("transition into serious delinquency (90+) by age", "ALL"),
+)
+# title fragment → series-id prefix, for the state × quarter sheets
+STATE_TABLES: tuple[tuple[str, str], ...] = (
+    ("transition rates into 90+ days late by state", "HHDC_ST_NEW90"),
+    ("percent of balance 90+ days late by state", "HHDC_ST_DQ90"),
+    ("percent of mortgage debt 90+ days late by state", "HHDC_ST_MTGDQ90"),
+)
+STATES = ("AZ", "CA", "FL", "IL", "MI", "NJ", "NV", "NY", "OH", "PA", "TX")
 
 
 def _quarter_end(label: str) -> pd.Timestamp | None:
@@ -88,6 +112,59 @@ def parse_report(path: Path) -> pd.DataFrame:
     if not out:
         raise ValueError(f"No Household Debt and Credit tables found in {path.name}.")
     return pd.DataFrame(out).sort_index()
+
+
+def _band(label: str) -> str:
+    """'18-29' → '1829', '70+' → '70P', 'all' → 'ALL'."""
+    return label.strip().upper().replace("-", "").replace("+", "P")
+
+
+def parse_segments(path: Path) -> pd.DataFrame:
+    """Quarter-end × series-id frame of the age and state tables (percent)."""
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    data: dict[str, dict[pd.Timestamp, float]] = {}
+    for name in wb.sheetnames:
+        if not name.endswith("Data"):
+            continue
+        rows = list(wb[name].iter_rows(values_only=True))
+        title = str(rows[0][0] or "").strip().lower() if rows else ""
+        product = next((p for frag, p in AGE_TABLES if frag in title), None)
+        prefix = next((p for frag, p in STATE_TABLES if frag in title), None)
+        if product is not None:                      # rows = quarters, columns = age bands
+            header_i = next((i for i, r in enumerate(rows[:10])
+                             if sum(isinstance(c, str) and c[:1].isdigit()
+                                    for c in r[1:8]) >= 3), None)
+            if header_i is None:
+                continue
+            bands = [(j, _band(c)) for j, c in enumerate(rows[header_i][:9])
+                     if j > 0 and isinstance(c, str) and (c[:1].isdigit() or c == "all")]
+            for r in rows[header_i + 1:]:
+                ts = _quarter_end(r[0]) if isinstance(r[0], str) else None
+                if ts is None:
+                    continue
+                for j, band in bands:
+                    if isinstance(r[j], (int, float)):
+                        data.setdefault(f"HHDC_AGE_{product}_{band}", {})[ts] = float(r[j])
+        elif prefix is not None:                     # rows = states, columns = quarters
+            header_i = next((i for i, r in enumerate(rows[:10])
+                             if sum(_quarter_end(c) is not None for c in r[1:6]
+                                    if isinstance(c, str)) >= 3), None)
+            if header_i is None:
+                continue
+            quarters = [(j, _quarter_end(c)) for j, c in enumerate(rows[header_i])
+                        if isinstance(c, str) and _quarter_end(c) is not None]
+            for r in rows[header_i + 1:]:
+                if not isinstance(r[0], str) or len(r[0].strip()) > 3:
+                    continue
+                code = {"ALL": "US"}.get(r[0].strip().upper(), r[0].strip().upper())
+                for j, ts in quarters:
+                    if j < len(r) and isinstance(r[j], (int, float)):
+                        data.setdefault(f"{prefix}_{code}", {})[ts] = float(r[j])
+    if not data:
+        raise ValueError(f"No age or state tables found in {path.name}.")
+    return pd.DataFrame({k: pd.Series(v).sort_index() for k, v in data.items()}).sort_index()
 
 
 class NYFedHouseholdDebtSource(DataSource):
@@ -146,7 +223,12 @@ class NYFedHouseholdDebtSource(DataSource):
         newest = self.latest_file()
         if newest is None:
             raise FileNotFoundError("No Household Debt and Credit workbook could be fetched.")
-        self._frame = parse_report(newest)
+        frame = parse_report(newest)
+        try:
+            frame = frame.join(parse_segments(newest), how="outer")
+        except ValueError:
+            pass                       # an older workbook without the segment sheets
+        self._frame = frame
         return self._frame
 
     # --- DataSource interface ---------------------------------------------------------

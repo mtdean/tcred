@@ -153,6 +153,9 @@ class ABFCollateralConfig(ModelConfig):
     # Below this R² an equation is reported but not used to shock anything.
     min_r2: float = 0.05
     not_modelled: tuple[tuple[str, str], ...] = field(default=NOT_MODELLED)
+    # Loss-equation regressors with these prefixes are price levels: a positive
+    # coefficient (prices fall → losses fall) is dropped and the equation refit.
+    nonpositive_prefixes: tuple[str, ...] = ()
 
 
 @dataclass
@@ -170,6 +173,7 @@ class ABFCollateralModel(MacroModel):
     """OLS loss / collateral-value satellites by ABF asset class."""
 
     model_id = "abf_collateral"
+    prefix = "abf"                 # stored variables are `<prefix>_<key>_…`
     paper = PAPER
     config: ABFCollateralConfig
 
@@ -213,22 +217,32 @@ class ABFCollateralModel(MacroModel):
                 s.index = s.index + pd.offsets.QuarterEnd(0)
             else:
                 s = q(sid, "last" if spec.kind == "loss" else "mean")
-            s = s.dropna()
-            if s.empty:
-                continue
-            levels[spec.key] = (float(s.iloc[-1]), s.index[-1])
-            in_sample = s[s.index >= pd.Timestamp(cfg.sample_start)]
-            if spec.exclude is not None:
-                lo, hi = (pd.Timestamp(d) for d in spec.exclude)
-                in_sample = in_sample[(in_sample.index < lo) | (in_sample.index > hi)]
-            means[spec.key] = float(in_sample.mean())
-            frame[spec.target] = (s.diff(4) if spec.kind == "loss"
-                                  else np.log(s).diff(4) * 100.0)
+            cls._add_target(frame, spec, s, cfg, levels, means)
         frame = frame[frame.index >= pd.Timestamp(cfg.sample_start)]
         model = cls(cfg)
         model._levels = levels
         model._means = means
         return model.fit(Panel(frame=frame, source="fred+nyfed"))
+
+    @staticmethod
+    def _add_target(frame: pd.DataFrame, spec: AssetClassSpec, s: pd.Series,
+                    cfg: ABFCollateralConfig,
+                    levels: dict[str, tuple[float, pd.Timestamp]],
+                    means: dict[str, float], *, pct: bool | None = None) -> None:
+        """Record a level series' latest reading and in-sample mean, and add its
+        4-quarter change to `frame` (pp for losses, log-% for drivers; `pct`
+        overrides the default for a driver that is itself a rate)."""
+        s = s.dropna()
+        if s.empty:
+            return
+        levels[spec.key] = (float(s.iloc[-1]), s.index[-1])
+        in_sample = s[s.index >= pd.Timestamp(cfg.sample_start)]
+        if spec.exclude is not None:
+            lo, hi = (pd.Timestamp(d) for d in spec.exclude)
+            in_sample = in_sample[(in_sample.index < lo) | (in_sample.index > hi)]
+        means[spec.key] = float(in_sample.mean())
+        as_pct = spec.kind == "driver" if pct is None else pct
+        frame[spec.target] = np.log(s).diff(4) * 100.0 if as_pct else s.diff(4)
 
     def fit(self, data: Panel) -> ABFCollateralModel:
         df = data.frame
@@ -244,18 +258,29 @@ class ABFCollateralModel(MacroModel):
             sub = sub.dropna()
             if len(sub) < self.config.min_obs:
                 continue
-            X = np.column_stack([np.ones(len(sub)), sub[list(spec.regressors)].to_numpy(float)])
             y = sub[spec.target].to_numpy(float)
-            b, *_ = np.linalg.lstsq(X, y, rcond=None)
+            regs = list(spec.regressors)
+            while True:
+                X = np.column_stack([np.ones(len(sub)), sub[regs].to_numpy(float)])
+                b, *_ = np.linalg.lstsq(X, y, rcond=None)
+                wrong = [r for r, v in zip(regs, b[1:], strict=True)
+                         if spec.kind == "loss" and v > 0
+                         and r.startswith(self.config.nonpositive_prefixes)]
+                if not wrong or not self.config.nonpositive_prefixes:
+                    break
+                regs = [r for r in regs if r not in wrong]
             resid = y - X @ b
             dof = max(len(y) - len(b), 1)
             se = np.sqrt(np.diag(np.linalg.pinv(X.T @ X)) * (resid @ resid) / dof)
-            names = ("const", *spec.regressors)
+            coefs = dict(zip(("const", *regs), (float(v) for v in b), strict=True))
+            tstats = {n: float(v / s) if s > 0 else float("nan")
+                      for n, v, s in zip(("const", *regs), b, se, strict=True)}
+            for r in spec.regressors:                 # dropped → no effect, no t-stat
+                coefs.setdefault(r, 0.0)
+                tstats.setdefault(r, 0.0)
             level, level_date = self._levels.get(spec.key, (float("nan"), None))
             self.fits[spec.key] = ClassFit(
-                coefs={n: float(v) for n, v in zip(names, b, strict=True)},
-                tstats={n: float(v / s) if s > 0 else float("nan")
-                        for n, v, s in zip(names, b, se, strict=True)},
+                coefs=coefs, tstats=tstats,
                 r2=float(1 - resid.var() / y.var()) if y.var() > 0 else 0.0,
                 n=len(sub), level=level, level_date=level_date,
                 mean=self._means.get(spec.key, float("nan")))
@@ -265,7 +290,7 @@ class ABFCollateralModel(MacroModel):
         return key in self.fits and self.fits[key].r2 >= self.config.min_r2
 
     def forecast(self, horizon: int = 12) -> Forecast:
-        """Per class: `abf_<key>_<regressor>` elasticities, `_t_<regressor>`,
+        """Per class: `<prefix>_<key>_<regressor>` elasticities, `_t_<regressor>`,
         `_r2`, `_n`, `_level` (latest), `_mean` (sample average), `_usable`."""
         if not self.fits:
             raise RuntimeError("Model is not fitted. Call fit() or from_fred() first.")
@@ -277,14 +302,14 @@ class ABFCollateralModel(MacroModel):
 
         for key, f in self.fits.items():
             for name, v in f.coefs.items():
-                add(f"abf_{key}_{name}", v)
+                add(f"{self.prefix}_{key}_{name}", v)
                 if name != "const":
-                    add(f"abf_{key}_t_{name}", f.tstats[name])
-            add(f"abf_{key}_r2", f.r2)
-            add(f"abf_{key}_n", float(f.n))
-            add(f"abf_{key}_level", f.level)
-            add(f"abf_{key}_mean", f.mean)
-            add(f"abf_{key}_usable", 1.0 if self.usable(key) else 0.0)
+                    add(f"{self.prefix}_{key}_t_{name}", f.tstats[name])
+            add(f"{self.prefix}_{key}_r2", f.r2)
+            add(f"{self.prefix}_{key}_n", float(f.n))
+            add(f"{self.prefix}_{key}_level", f.level)
+            add(f"{self.prefix}_{key}_mean", f.mean)
+            add(f"{self.prefix}_{key}_usable", 1.0 if self.usable(key) else 0.0)
         vintage = max((f.level_date for f in self.fits.values() if f.level_date is not None),
                       default=None)
         return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows),

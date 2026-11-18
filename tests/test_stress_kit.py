@@ -65,6 +65,20 @@ def _store(tmp_path) -> ForecastStore:
                 (f"abf_{key}_mean", 0, 4.0 if key == "cards" else 0.4),
                 (f"abf_{key}_usable", 0, float(r2 >= 0.05))]
     s.append(_fc("abf_collateral", abf))
+    seg = []
+    for key, coefs, r2, level in (
+            ("st_tx_u", {"d_u": 0.9}, 0.85, 4.4), ("st_tx_hpi", {"p_hpi": 0.4}, 0.35, 500.0),
+            ("st_ca_u", {"d_u": 1.3}, 0.9, 5.1), ("st_ca_hpi", {"p_hpi": 1.5}, 0.9, 900.0),
+            ("st_tx", {"u_tx": 0.3, "h_tx": 0.0}, 0.24, 3.5),
+            ("st_ca", {"u_ca": 0.6, "h_ca": -0.04}, 0.39, 1.9),
+            ("age_cc_1829", {"d_u": 0.3}, 0.03, 9.8), ("age_cc_4049", {"d_u": 0.96}, 0.4, 7.3),
+            ("age_mortgage_4049", {"d_u": 0.75, "p_hpi": -0.006}, 0.49, 1.6)):
+        seg += [(f"seg_{key}_{reg}", 0, b) for reg, b in coefs.items()]
+        seg += [(f"seg_{key}_t_{reg}", 0, 3.0) for reg in coefs]
+        seg += [(f"seg_{key}_r2", 0, r2), (f"seg_{key}_n", 0, 90.0),
+                (f"seg_{key}_level", 0, level), (f"seg_{key}_mean", 0, level),
+                (f"seg_{key}_usable", 0, float(r2 >= 0.05))]
+    s.append(_fc("consumer_segments", seg))
     s.append(_fc("policy_path", [(f"policy_rate_h{h}", h, 3.9 + 0.01 * h) for h in range(13)]))
     fl = [(v, h, x) for h in range(37) for v, x in (("base_rate", 4.0 + 0.01 * h),
                                                      ("coupon", 9.25 + 0.01 * h))]
@@ -334,3 +348,43 @@ def test_playbook_leaves_unmodelled_classes_unranked(kit):
         hit = [s for s in r["structures"] if spec[s["key"]]["asset_class"] == dead]
         assert hit and all(s["pick"] is None and not s["modelled"] for s in hit)
         assert r["structures"][-1]["modelled"] is False     # sorted to the bottom
+
+
+# --- consumer segments -------------------------------------------------------------------
+
+def test_consumer_segments_follow_the_national_shock(kit):
+    base = stress_response(kit)["consumer"]
+    assert all(v["delta"] == 0.0 for v in base.values())
+    res = stress_response(kit, {"unrate_pp": 2.0})
+    c, d_u = res["consumer"], res["deltas"]["d_unrate_pp"]
+    assert c["st_tx_u"]["delta"] == pytest.approx(0.9 * d_u)       # state cyclical beta
+    assert c["st_ca_u"]["delta"] > c["st_tx_u"]["delta"]
+    hpi = res["abf"]["hpi"]["delta"]                               # national home prices
+    assert c["st_ca_hpi"]["delta"] == pytest.approx(1.5 * hpi)
+    assert c["st_ca"]["delta"] == pytest.approx(0.6 * 1.3 * d_u - 0.04 * 1.5 * hpi)
+    assert c["st_ca"]["stressed"] == pytest.approx(1.9 + c["st_ca"]["delta"])
+    assert c["age_cc_4049"]["delta"] == pytest.approx(0.96 * d_u)
+    assert c["age_cc_1829"]["delta"] == 0.0                        # unusable → no shock
+    assert c["age_mortgage_4049"]["delta"] == pytest.approx(0.75 * d_u - 0.006 * hpi)
+
+
+def test_regional_shock_hits_only_that_state(kit):
+    nat = stress_response(kit, {"unrate_pp": 1.0})["consumer"]
+    reg = stress_response(kit, {"unrate_pp": 1.0},
+                          regional={"CA": {"unrate_pp": 2.0, "hpi_pct": -10.0}})["consumer"]
+    assert reg["st_ca_u"]["delta"] == pytest.approx(nat["st_ca_u"]["delta"] + 2.0)
+    assert reg["st_ca"]["delta"] == pytest.approx(
+        nat["st_ca"]["delta"] + 0.6 * 2.0 + 0.04 * 10.0)
+    for k in ("st_tx", "st_tx_u", "age_cc_4049", "age_mortgage_4049"):
+        assert reg[k]["delta"] == pytest.approx(nat[k]["delta"])
+    solo = stress_response(kit, regional={"TX": {"unrate_pp": 3.0}})
+    assert solo["consumer"]["st_tx"]["delta"] == pytest.approx(0.9)
+    assert solo["abf"]["cards"]["delta"] == 0.0                    # national views untouched
+
+
+def test_consumer_checks_ship_with_the_kit(kit):
+    for chk in kit["checks"]:
+        ref = stress_response(kit, chk["inputs"])["consumer"]
+        assert chk["expected_consumer"] == {k: pytest.approx(v["delta"])
+                                            for k, v in ref.items()}
+    assert {s["code"] for s in kit["consumer"]["states"]} >= {"TX", "CA"}

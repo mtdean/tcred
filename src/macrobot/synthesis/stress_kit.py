@@ -95,9 +95,33 @@ def _norm_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
+def _run_classes(classes: list[dict], reg: dict[str, float],
+                 extra: dict[str, float]) -> dict[str, dict[str, float | None]]:
+    """Evaluate satellite equations, drivers first: a driver's total move
+    (equation + `extra` overlay) is written into `reg` so later equations see
+    it; equations marked not usable apply no shock."""
+    out: dict[str, dict[str, float | None]] = {}
+    for c in sorted(classes, key=lambda c: c["kind"] != "driver"):
+        d = (sum(b * reg.get(r, 0.0) for r, b in c["coefs"].items())
+             if c["usable"] else 0.0)
+        if c["kind"] == "driver":
+            d += extra.get(c["target"], 0.0)
+            reg[c["target"]] = d
+            out[c["key"]] = {"delta": d, "stressed": None}
+        else:
+            lvl = c.get("level")
+            out[c["key"]] = {"delta": d,
+                             "stressed": None if lvl is None else max(lvl + d, 0.0)}
+    return out
+
+
 def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
-                    phase_months: int = 6) -> dict:
-    """The credit views under `inputs` (missing keys = defaults), from the kit alone."""
+                    phase_months: int = 6,
+                    regional: dict[str, dict[str, float]] | None = None) -> dict:
+    """The credit views under `inputs` (missing keys = defaults), from the kit alone.
+
+    `regional` adds a local shock on top of what the national scenario implies:
+    `{"TX": {"unrate_pp": 2.0, "hpi_pct": -10.0}}` (consumer segments only)."""
     x = {**default_inputs(), **(inputs or {})}
     pol, sat, fv = kit["policy"], kit["satellites"], kit["fair_value"]
 
@@ -234,23 +258,25 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
     # 7) ABF collateral: drivers first, then losses on the total driver moves
     abf_out: dict[str, dict[str, float | None]] = {}
     abf = kit.get("abf")
+    reg = {"d_u": d_u, "d_vix": x["vix"], "sloos_card": x["sloos"], "sloos_ci": x["sloos"]}
     if abf:
-        reg = {"d_u": d_u, "d_vix": x["vix"], "sloos_card": x["sloos"], "sloos_ci": x["sloos"]}
         extra: dict[str, float] = {}
         for key, targets in ABF_OVERLAYS.items():
             for t in targets:
                 extra[t] = extra.get(t, 0.0) + x[key]
-        for c in sorted(abf["classes"], key=lambda c: c["kind"] != "driver"):
-            d = (sum(b * reg.get(r, 0.0) for r, b in c["coefs"].items())
-                 if c["usable"] else 0.0)
-            if c["kind"] == "driver":
-                d += extra.get(c["target"], 0.0)
-                reg[c["target"]] = d
-                abf_out[c["key"]] = {"delta": d, "stressed": None}
-            else:
-                lvl = c.get("level")
-                abf_out[c["key"]] = {
-                    "delta": d, "stressed": None if lvl is None else max(lvl + d, 0.0)}
+        abf_out = _run_classes(abf["classes"], reg, extra)
+
+    # 8) consumer segments: same equations by age band and state; they read the
+    #    national home-price and used-car moves left in `reg` by the ABF drivers
+    consumer_out: dict[str, dict[str, float | None]] = {}
+    consumer = kit.get("consumer")
+    if consumer:
+        local: dict[str, float] = {}
+        for code, shock in (regional or {}).items():
+            lc = code.lower()
+            local[f"u_{lc}"] = float(shock.get("unrate_pp", 0.0))
+            local[f"h_{lc}"] = float(shock.get("hpi_pct", 0.0))
+        consumer_out = _run_classes(consumer["classes"], reg, local)
 
     abf_structures = (structure_response(abf["structures"], abf["classes"], abf_out)
                       if abf and abf.get("structures") else [])
@@ -258,6 +284,7 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
     return {
         "abf": abf_out,
         "abf_structures": abf_structures,
+        "consumer": consumer_out,
         "deltas": {"d_policy_bp": d_policy, "d_2y_bp": d_2y, "d_10y_bp": d_10y,
                    "d_slope_bp": d_slope, "d_unrate_pp": d_u, "d_baa_pp": d_baa,
                    "d_hy_oas_pp": d_hy, "d_ig_oas_pp": d_ig, "d_corp_loss_pp": d_corp,
@@ -410,6 +437,11 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
         })
     kit["presets"], kit["checks"] = presets, checks
     kit["abf"] = _abf_block(store)
+    kit["consumer"] = _consumer_block(store)
+    if kit["consumer"]:
+        for chk in checks:
+            ref = stress_response(kit, chk["inputs"])
+            chk["expected_consumer"] = {k: v["delta"] for k, v in ref["consumer"].items()}
     if kit["abf"]:
         # ABF answers have no second engine; ship the reference's own so the
         # client mirror is still checked.
@@ -422,22 +454,21 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
     return kit
 
 
-def _abf_block(store: ForecastStore) -> dict | None:
-    """Asset-class satellites from the latest `abf_collateral` run."""
-    from macrobot.models.credit.abf_collateral import ABFCollateralConfig
-
-    df = store.latest("abf_collateral")
+def _class_rows(store: ForecastStore, model_id: str, prefix: str,
+                specs: tuple) -> list[dict]:
+    """Fitted satellite equations of `model_id` as plain dicts (kit form)."""
+    df = store.latest(model_id)
     if df.empty:
-        return None
+        return []
     r = df.drop_duplicates("variable", keep="last").set_index("variable")["point"]
-    cfg = ABFCollateralConfig()
-    classes = []
-    for spec in cfg.classes:
-        pre = f"abf_{spec.key}_"
+    rows = []
+    for spec in specs:
+        pre = f"{prefix}_{spec.key}_"
         if f"{pre}r2" not in r or any(f"{pre}{reg}" not in r for reg in spec.regressors):
             continue
         level = float(r.get(f"{pre}level", float("nan")))
-        classes.append({
+        mean = float(r.get(f"{pre}mean", float("nan")))
+        rows.append({
             "key": spec.key, "label": spec.label, "kind": spec.kind, "target": spec.target,
             "measure": spec.measure, "source": spec.source, "relevance": spec.relevance,
             "coefs": {reg: float(r[f"{pre}{reg}"]) for reg in spec.regressors},
@@ -446,10 +477,52 @@ def _abf_block(store: ForecastStore) -> dict | None:
             "r2": float(r[f"{pre}r2"]), "n": int(r.get(f"{pre}n", 0)),
             "usable": bool(r.get(f"{pre}usable", 1.0) >= 0.5),
             "level": level if spec.kind == "loss" and np.isfinite(level) else None,
-            "mean": (float(r[f"{pre}mean"]) if spec.kind == "loss" and f"{pre}mean" in r
-                     and np.isfinite(r[f"{pre}mean"]) else None),
+            "mean": mean if spec.kind == "loss" and np.isfinite(mean) else None,
         })
+    return rows
+
+
+def _abf_block(store: ForecastStore) -> dict | None:
+    """Asset-class satellites from the latest `abf_collateral` run."""
+    from macrobot.models.credit.abf_collateral import ABFCollateralConfig
+
+    cfg = ABFCollateralConfig()
+    classes = _class_rows(store, "abf_collateral", "abf", cfg.classes)
     if not classes:
         return None
     return {"classes": classes, "structures": structures_block(),
             "not_modelled": [{"label": a, "reason": b} for a, b in cfg.not_modelled]}
+
+
+def _consumer_block(store: ForecastStore) -> dict | None:
+    """Age-band and state satellites from the latest `consumer_segments` run."""
+    from macrobot.models.credit.consumer_segments import (
+        AGE_BANDS,
+        AGE_PRODUCTS,
+        STATES,
+        ConsumerSegmentConfig,
+    )
+
+    cfg = ConsumerSegmentConfig()
+    classes = _class_rows(store, "consumer_segments", "seg", cfg.classes)
+    if not classes:
+        return None
+    # current level of each state's unemployment rate (drivers carry no level)
+    df = store.latest("consumer_segments")
+    r = df.drop_duplicates("variable", keep="last").set_index("variable")["point"]
+    return {
+        "classes": classes,
+        "age": {"bands": [{"key": k.lower(), "label": lab} for k, lab in AGE_BANDS],
+                "products": [{"key": k.lower(), "label": lab}
+                             for k, (lab, _) in AGE_PRODUCTS.items()]},
+        "states": [{"code": code, "name": name,
+                    "unrate": (float(r[f"seg_st_{code.lower()}_u_level"])
+                               if f"seg_st_{code.lower()}_u_level" in r else None)}
+                   for code, name in STATES.items()],
+        "regional_inputs": [
+            {"key": "unrate_pp", "label": "Extra state unemployment", "unit": "pp",
+             "min": -1.0, "max": 6.0, "step": 0.25, "default": 0.0},
+            {"key": "hpi_pct", "label": "Extra state home prices", "unit": "%",
+             "min": -30.0, "max": 15.0, "step": 1.0, "default": 0.0}],
+        "not_modelled": [{"label": a, "reason": b} for a, b in cfg.not_modelled],
+    }
