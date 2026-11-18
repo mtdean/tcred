@@ -225,7 +225,12 @@ class ConsumerSegmentModel(ABFCollateralModel):
             provider, sid = spec.source.split(":", 1)
             if provider in ("nyfed", "cce"):
                 src = hhdc if provider == "nyfed" else cce
-                s = src.get_series(sid, **fetch).values.astype(float)
+                try:
+                    s = src.get_series(sid, **fetch).values.astype(float)
+                except Exception:
+                    if provider == "cce" and sid.startswith("CCE_M"):
+                        continue          # a listed metro whose file is not published
+                    raise
                 s.index = s.index + pd.offsets.QuarterEnd(0)
             else:
                 s = q(sid)
@@ -257,3 +262,70 @@ class ConsumerSegmentModel(ABFCollateralModel):
         err = max(abs(self.fits[k].coefs[r] - b) for k, t in true.items() for r, b in t.items())
         return ReproReport(target="consumer segment elasticity recovery",
                            achieved=float(err), expected=0.0, tolerance=0.05)
+
+
+# --- metro areas -------------------------------------------------------------------------
+
+# Metro measures: key → (label, measure, field, extra regressors)
+METRO_MEASURES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
+    "mort": ("Mortgages", "share of mortgage borrowers severely delinquent", "MORT",
+             ("p_hpi",)),
+    "auto": ("Auto loans", "share of auto borrowers severely delinquent", "AUTO", ()),
+}
+
+
+def metro_specs(metros: dict[str, str]) -> tuple[AssetClassSpec, ...]:
+    """One equation per metro and measure, on the *national* scenario variables
+    (a reduced-form metro beta; there is no metro-level driver chain)."""
+    return tuple(
+        AssetClassSpec(f"{code.lower()}_{mkey}", name, "loss", f"d_{code.lower()}_{mkey}",
+                       ("d_u", *extra), measure, f"cce:CCE_{code}_ALL_{field_}_DPD90")
+        for code, name in metros.items()
+        for mkey, (_, measure, field_, extra) in METRO_MEASURES.items())
+
+
+@dataclass(frozen=True)
+class ConsumerMetroConfig(ConsumerSegmentConfig):
+    # Filled from the Consumer Credit Explorer's metro list by `from_fred`.
+    classes: tuple[AssetClassSpec, ...] = ()
+    not_modelled: tuple[tuple[str, str], ...] = ()
+
+
+class ConsumerMetroModel(ConsumerSegmentModel):
+    """Mortgage and auto delinquency betas to the national cycle for every
+    metro area in the Philadelphia Fed Consumer Credit Explorer (2005+).
+
+    Same satellites as `ConsumerSegmentModel` (see the module docstring for the
+    method, sample and references), in reduced form: Δdq(metro) ~ Δu(national)
+    (+ national %ΔHPI for mortgages). Small metros are noisy; an equation below
+    `min_r2` applies no shock.
+
+    Reproduction target (offline): recover known elasticities on a synthetic
+    change-regression DGP (max |b̂ − b| ≤ 0.05).
+    """
+
+    model_id = "consumer_metros"
+    prefix = "metro"
+    config: ConsumerMetroConfig
+
+    def __init__(self, config: ConsumerMetroConfig | None = None) -> None:
+        ABFCollateralModel.__init__(self, config or ConsumerMetroConfig())
+
+    @classmethod
+    def from_fred(cls, config: ConsumerMetroConfig | None = None, *,  # type: ignore[override]
+                  start: date | None = None, end: date | None = None,
+                  ) -> ConsumerMetroModel:
+        from dataclasses import replace
+
+        from macrobot.data.phil_cce import PhilFedCCESource
+
+        cfg = config or ConsumerMetroConfig()
+        if not cfg.classes:
+            cfg = replace(cfg, classes=metro_specs(PhilFedCCESource().metros()))
+        return super().from_fred(cfg, start=start, end=end)  # type: ignore[return-value]
+
+    def reproduce(self) -> ReproReport:
+        from dataclasses import replace
+
+        demo = replace(self.config, classes=metro_specs({"M1": "One", "M2": "Two"}))
+        return ConsumerSegmentModel(demo).reproduce()

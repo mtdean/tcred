@@ -121,6 +121,24 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1198/073500106000000387"},
         "notebook": None,
     },
+    "consumer_watch": {
+        "label": "Consumer Watch",
+        "explanation": (
+            "Household expectations (NY Fed Survey of Consumer Expectations) and "
+            "large-bank card-book readings (FR Y-14M aggregates). Each indicator's "
+            "year-on-year change is tested against the card charge-off rate 1-4 "
+            "quarters later, beyond charge-offs' own momentum; it is called leading "
+            "when it adds at least 10% of explained variance with the expected sign. "
+            "Stress is each indicator against its own history. The sample is about "
+            "forty quarters with one loss upswing (2022-24), pandemic quarters left "
+            "out — thin evidence."
+        ),
+        "paper": {"cite": "Armantier, Topa, van der Klaauw & Zafar (2017, FRBNY EPR); "
+                          "Stock & Watson (2003, JEL)",
+                  "link": "https://www.newyorkfed.org/research/epr/2017/"
+                          "epr_2017_survey-consumer-expectations_armantier"},
+        "notebook": None,
+    },
     "stress_lab": {
         "label": "Stress Lab",
         "explanation": (
@@ -308,6 +326,68 @@ def spread_outlook_block(store: ForecastStore) -> dict | None:
             "tighten_bp": tighten, "prob_tighten": pt(names["tighten"]),
         }
     return out if out["indices"] else None
+
+
+def consumer_watch_block(store: ForecastStore) -> dict | None:
+    """Leading consumer-credit indicators (level, own-history z, whether each
+    has led card charge-offs) and SCE expectations by respondent group, from
+    the latest `consumer_early_warning` run."""
+    from macrobot.models.credit.consumer_early_warning import (
+        SEGMENT_TOPICS,
+        SEGMENTS,
+        EarlyWarningConfig,
+    )
+
+    df = store.latest("consumer_early_warning")
+    if df.empty:
+        return None
+    cfg = EarlyWarningConfig()
+    r = df[df["horizon"] == 0].drop_duplicates("variable", keep="last") \
+        .set_index("variable")["point"]
+
+    def num(key: str) -> float | None:
+        v = r.get(key)
+        return None if v is None or not np.isfinite(v) else float(v)
+
+    indicators = []
+    for ind in cfg.indicators:
+        pre = f"ew_{ind.key}_"
+        if f"{pre}level" not in r:
+            continue
+        hist = df[df["variable"] == f"{pre}hist"].drop_duplicates("horizon", keep="last") \
+            .sort_values("horizon")["point"]
+        indicators.append({
+            "key": ind.key, "label": ind.label, "group": ind.group, "unit": ind.unit,
+            "sign": ind.sign, "level": num(f"{pre}level"), "z": num(f"{pre}z"),
+            "chg4q": num(f"{pre}chg4q"), "lead_q": int(r[f"{pre}lead"]),
+            "corr": num(f"{pre}corr"), "incr_r2": num(f"{pre}incr_r2"),
+            "n": int(r[f"{pre}n"]), "leading": bool(r[f"{pre}leading"] >= 0.5),
+            "implied": num(f"{pre}implied"), "history": [float(v) for v in hist],
+        })
+    if not indicators:
+        return None
+    cells = {}
+    for topic in SEGMENT_TOPICS:
+        for seg in ("ALL", *SEGMENTS):
+            pre = f"ew_seg_{topic}_{seg}_"
+            if f"{pre}level" in r:
+                cells[f"{topic}_{seg}"] = {"level": num(f"{pre}level"), "z": num(f"{pre}z"),
+                                           "chg12": num(f"{pre}chg12")}
+    vintage = df["vintage"].dropna().max() if "vintage" in df.columns else None
+    return {
+        "as_of": None if vintage is None or pd.isna(vintage) else str(vintage)[:10],
+        "target": {"label": cfg.target_label, "level": num("ew_target_level"),
+                   "chg4q": num("ew_target_chg4q")},
+        "composite_z": num("ew_composite_z"),
+        "implied_median": num("ew_implied_median"),
+        "min_incr_r2": cfg.min_incr_r2,
+        "indicators": indicators,
+        "segments": {
+            "topics": [{"key": k, "label": v} for k, v in SEGMENT_TOPICS.items()],
+            "groups": [{"key": k, "label": v} for k, v in SEGMENTS.items()],
+            "cells": cells,
+        },
+    }
 
 
 def soft_data_block(n_releases: int = 64) -> dict | None:
@@ -657,6 +737,11 @@ def tcred_views_payload(
     sd = soft_data_block()
     if sd is not None:
         payload["soft_data"] = sd
+
+    # Consumer early warning: leading indicators and expectations by group.
+    cw = consumer_watch_block(store)
+    if cw is not None:
+        payload["consumer_watch"] = cw
 
     # Interactive stress kit: baselines + coefficients so the dashboard can
     # re-run the credit views under a user-set macro shock (built last — it

@@ -52,17 +52,17 @@ variable — never commit it. Raw pulls cache to `data/cache/` (git-ignored).
 | Source | Series | Cut | Access |
 |---|---|---|---|
 | NY Fed Household Debt and Credit report (`data/nyfed_hhdc.py`) | `HHDC_AGE_<PRODUCT>_<BAND>` flow into 90+ by age band, 2000+; `HHDC_ST_NEW90_<ST>`, `HHDC_ST_DQ90_<ST>`, `HHDC_ST_MTGDQ90_<ST>`, 2003+ | age × product; 11 states | quarterly workbook, no key |
-| Philadelphia Fed Consumer Credit Explorer (`data/phil_cce.py`) | `CCE_<GEO>_<SEGMENT>_<MEASURE>`: share of borrowers severely delinquent by product (`*_DPD90`), score mix (`SUBPRIME_P`), collections (`COLLECT_P`); segments ALL, AGE_*, SCORE_PRIME / SCORE_NONPRIME, INC_LOWMOD / INC_MIDUP (2014+) | US + 50 states + DC (metro files exist, not mapped) | public JSON per geography, 2005+, no key; score model break 2025Q2 |
+| Philadelphia Fed Consumer Credit Explorer (`data/phil_cce.py`) | `CCE_<GEO>_<SEGMENT>_<MEASURE>`: share of borrowers severely delinquent by product (`*_DPD90`), score mix (`SUBPRIME_P`), collections (`COLLECT_P`); segments ALL, AGE_*, SCORE_PRIME / SCORE_NONPRIME, INC_LOWMOD / INC_MIDUP (2014+) | US + 50 states + DC + 386 metros (`M<cbsa>`) | public JSON per geography, 2005+, no key; score model break 2025Q2 |
+| NY Fed Survey of Consumer Expectations (`data/nyfed_sce.py`) | `SCE_<TOPIC>_<SEG>`: DELINQ, JOBLOSS, UNEMP, HHINC by age / income / education / region; `SCE_CREDIT_HARDER_ALL`, `SCE_FIN_WORSE_ALL` | monthly, 2013-06+ | chart-data workbook, no key |
+| FRED release 447 (Philadelphia Fed FR Y-14M large-bank card and mortgage data) | `RCCCBBALDPD30P`, `RCCCBSHRMIN`, `RCCCBACTIVEUTILPCT90`, `RCCCBSCOREPCT10`, `RCCCBPCTCLDEC`, `RCCCOACTPCTSCORELT660`, `RCCCBNCOPCT` | national, quarterly 2012Q3+; no delinquency by score band | API |
 | FRED | `<ST>UR` state unemployment, `<ST>STHPI` FHFA state home prices | state drivers (all 51) | API |
 
 **Candidates, surveyed 2026-11-18 (web search; download formats not yet tested unless noted):**
 
 | Source | What it adds | Cut | Role |
 |---|---|---|---|
-| Philadelphia Fed Large Bank Credit Card and Mortgage Data (FR Y-14M; also on FRED, e.g. `RCCCBSCOREPCT10`, `RCCCOCOMPCTSCORELT660`) | Card and mortgage balances, originations and performance by credit score; ~4/5 of bank card balances | score; 2012+ | target (cards by score) |
 | CFPB Consumer Credit Trends (CSV per chart; github.com/cfpb/consumer-credit-trends-data) | Origination volumes for mortgage, card, auto, student by score band, neighbourhood income, age | score, income, age | explanatory (credit supply / mix) |
 | CFPB Mortgage Performance Trends / FHFA NMDB aggregate statistics | 30-89 and 90+ day mortgage delinquency, monthly from 2008 | state, metro, county | target (mortgage, all states) |
-| NY Fed Survey of Consumer Expectations (+ Credit Access Survey) | Expected probability of missing a debt payment, job-loss and income expectations, credit applications and rejections; microdata released after an embargo | age, income, education, region | explanatory (leading) |
 | Urban Institute Debt in America | Share with debt in collections, delinquency by product, median score | county; annual | cross-section target |
 | Opportunity Insights credit access data | Credit score and delinquency by county | county | cross-section |
 | SEC Form ABS-EE (EDGAR) | Loan-level auto ABS tapes: score, state, income, LTV, term, monthly performance; 2017+ | loan level | target (auto, all cuts) |

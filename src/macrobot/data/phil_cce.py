@@ -12,15 +12,16 @@ borrowers with severely delinquent debt** (90+ days past due or worse), for
 - neighbourhood income: low-and-moderate / middle-and-upper tracts, 2014+
   (`INC_LOWMOD`, `INC_MIDUP`).
 
-Series ids are `CCE_<GEO>_<SEGMENT>_<MEASURE>`: GEO is `US` or a two-letter
-state code; MEASURE is the tool's field name upper-cased, e.g. `CARD_DPD90`,
+Series ids are `CCE_<GEO>_<SEGMENT>_<MEASURE>`: GEO is `US`, a two-letter
+state code, or `M<cbsa>` for a metro area (e.g. `M12420`, Austin); MEASURE is
+the tool's field name upper-cased, e.g. `CARD_DPD90`,
 `AUTO_DPD90`, `MORT_DPD90`, `STUD_DPD90`, `TOTDEBT_DPD90`, `COLLECT_P`,
 `SUBPRIME_P`. Example: `CCE_TX_SCORE_NONPRIME_AUTO_DPD90`.
 
 The tool's page lists one JSON file per geography; this source reads that
 list, downloads the files it is asked for and caches them under
 `data/cache/phil_cce/` (refreshed after `cache_ttl_hours`; a failed refresh
-serves the cached copy). Metro files exist too and are not mapped here yet.
+serves the cached copy). `metros()` lists the metro codes and names.
 
 Caveats carried in `Series.meta`:
 - the delinquency measure is a *stock* share of borrowers, not a flow of
@@ -70,19 +71,27 @@ _SKIP = {"bin", "class", "geoid", "name", "qtr", "quarter_label", "records_n", "
 
 
 def parse_index(html: str) -> dict:
-    """The tool's data endpoint and its per-geography file list, from the page."""
+    """The tool's data endpoint, per-geography file list and display names."""
     m = re.search(r'"regionalDataEndpoint"\s*:\s*"([^"]+)"', html)
     if m is None:
         raise ValueError("Consumer Credit Explorer page has no data endpoint.")
     files: dict[str, str] = {}
-    for name, gid in re.findall(r'"filename"\s*:\s*"([^"]+)"\s*,\s*"id"\s*:\s*"([^"]+)"', html):
+    names: dict[str, str] = {}
+    for name, fname, gid in re.findall(
+            r'"name"\s*:\s*"([^"]+)"\s*,\s*"filename"\s*:\s*"([^"]+)"\s*,'
+            r'\s*"id"\s*:\s*"([^"]+)"', html):
         if gid == "us_1":
-            files["US"] = name
+            geo = "US"
         elif gid.startswith("state_") and gid[6:] in STATE_FIPS:
-            files[STATE_FIPS[gid[6:]]] = name
+            geo = STATE_FIPS[gid[6:]]
+        elif gid.startswith("cbsa_") and gid[5:].isdigit():
+            geo = f"M{gid[5:]}"
+        else:
+            continue
+        files[geo], names[geo] = fname, name
     if "US" not in files:
         raise ValueError("Consumer Credit Explorer page lists no national file.")
-    return {"endpoint": m.group(1), "files": files}
+    return {"endpoint": m.group(1), "files": files, "names": names}
 
 
 def parse_region(records: list[dict], geo: str) -> pd.DataFrame:
@@ -129,7 +138,8 @@ class PhilFedCCESource(DataSource):
     def index(self) -> dict:
         if self._index is None:
             path = self.cache_dir / "index.json"
-            if not self._fresh(path):
+            stale = not self._fresh(path) or "names" not in json.loads(path.read_text())
+            if stale:
                 try:
                     path.write_text(json.dumps(parse_index(self._get(PAGE).decode("utf-8",
                                                                                   "ignore"))))
@@ -138,6 +148,15 @@ class PhilFedCCESource(DataSource):
                         raise
             self._index = json.loads(path.read_text())
         return self._index
+
+    def metros(self) -> dict[str, str]:
+        """Metro code (`M<cbsa>`) → name, from the tool's file list."""
+        return {g: n for g, n in self.index().get("names", {}).items() if g.startswith("M")}
+
+    def cached_names(self) -> dict[str, str]:
+        """Geography names from the cached file list only — never the network."""
+        path = self.cache_dir / "index.json"
+        return json.loads(path.read_text()).get("names", {}) if path.exists() else {}
 
     def region(self, geo: str) -> pd.DataFrame:
         geo = geo.upper()

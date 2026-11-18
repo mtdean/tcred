@@ -52,6 +52,7 @@ from macrobot.synthesis.abf_structures import structure_response, structures_blo
 from macrobot.synthesis.transmission import TransmissionConfig, _satellites
 
 HORIZON_M = 12
+CHECK_METROS = 12          # metros whose answers ship in the kit's engine checks
 
 INPUT_SPEC: list[dict[str, Any]] = [
     {"key": "core_pce_pp", "label": "Core inflation surprise", "unit": "pp",
@@ -277,6 +278,12 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
             local[f"u_{lc}"] = float(shock.get("unrate_pp", 0.0))
             local[f"h_{lc}"] = float(shock.get("hpi_pct", 0.0))
         consumer_out = _run_classes(consumer["classes"], reg, local)
+    # metro areas: reduced-form betas to the national unemployment and home-price moves
+    metro_out: dict[str, dict[str, float]] = {}
+    for row in ((consumer or {}).get("metros") or {}).get("rows", []):
+        metro_out[row["code"]] = {
+            m: (v["b_u"] * d_u + v["b_hpi"] * reg.get("p_hpi", 0.0)) if v["usable"] else 0.0
+            for m, v in row["measures"].items()}
 
     abf_structures = (structure_response(abf["structures"], abf["classes"], abf_out)
                       if abf and abf.get("structures") else [])
@@ -285,6 +292,7 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
         "abf": abf_out,
         "abf_structures": abf_structures,
         "consumer": consumer_out,
+        "metros": metro_out,
         "deltas": {"d_policy_bp": d_policy, "d_2y_bp": d_2y, "d_10y_bp": d_10y,
                    "d_slope_bp": d_slope, "d_unrate_pp": d_u, "d_baa_pp": d_baa,
                    "d_hy_oas_pp": d_hy, "d_ig_oas_pp": d_ig, "d_corp_loss_pp": d_corp,
@@ -442,6 +450,9 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
         for chk in checks:
             ref = stress_response(kit, chk["inputs"])
             chk["expected_consumer"] = {k: v["delta"] for k, v in ref["consumer"].items()}
+            chk["expected_metros"] = {
+                f"{code}:{m}": d for code, ms in list(ref["metros"].items())[:CHECK_METROS]
+                for m, d in ms.items()}
     if kit["abf"]:
         # ABF answers have no second engine; ship the reference's own so the
         # client mirror is still checked.
@@ -549,6 +560,7 @@ def _consumer_block(store: ForecastStore) -> dict | None:
                                       if f"seg_st_{lc}_u_level" in r else None)})
     return {
         "classes": classes,
+        "metros": _metro_block(store),
         "grids": grids,
         "mix": [k for k in ("mix_subprime",) if k in have],
         "state_measures": [{"key": m, "label": v[0], "measure": v[1], "suffix": suffix[m]}
@@ -562,3 +574,45 @@ def _consumer_block(store: ForecastStore) -> dict | None:
              "min": -30.0, "max": 15.0, "step": 1.0, "default": 0.0}],
         "not_modelled": [{"label": a, "reason": b} for a, b in cfg.not_modelled],
     }
+
+
+def _metro_block(store: ForecastStore) -> dict | None:
+    """Metro mortgage / auto betas from the latest `consumer_metros` run, in a
+    compact form (one row per metro) — there are several hundred of them."""
+    import re
+
+    from macrobot.data.phil_cce import PhilFedCCESource
+    from macrobot.models.credit.consumer_segments import METRO_MEASURES
+
+    df = store.latest("consumer_metros")
+    if df.empty:
+        return None
+    r = df.drop_duplicates("variable", keep="last").set_index("variable")["point"]
+    try:
+        names = PhilFedCCESource().cached_names()
+    except Exception:
+        names = {}
+    codes = sorted({m.group(1) for v in r.index
+                    if (m := re.match(r"metro_(m\d+)_[a-z]+_r2$", v))})
+    rows = []
+    for code in codes:
+        measures = {}
+        for mkey in METRO_MEASURES:
+            pre = f"metro_{code}_{mkey}_"
+            if f"{pre}r2" not in r or f"{pre}d_u" not in r:
+                continue
+            level = float(r.get(f"{pre}level", float("nan")))
+            if not np.isfinite(level):
+                continue
+            measures[mkey] = {"level": level, "b_u": float(r[f"{pre}d_u"]),
+                              "b_hpi": float(r.get(f"{pre}p_hpi", 0.0)),
+                              "r2": float(r[f"{pre}r2"]),
+                              "usable": bool(r.get(f"{pre}usable", 1.0) >= 0.5)}
+        if measures:
+            rows.append({"code": code.upper(), "name": names.get(code.upper(), code.upper()),
+                         "measures": measures})
+    if not rows:
+        return None
+    return {"measures": [{"key": k, "label": v[0], "measure": v[1]}
+                         for k, v in METRO_MEASURES.items()],
+            "rows": rows}

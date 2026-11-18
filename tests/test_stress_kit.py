@@ -83,6 +83,14 @@ def _store(tmp_path) -> ForecastStore:
                 (f"seg_{key}_level", 0, level), (f"seg_{key}_mean", 0, level),
                 (f"seg_{key}_usable", 0, float(r2 >= 0.05))]
     s.append(_fc("consumer_segments", seg))
+    metro = []
+    for key, b_u, b_hpi, r2 in (("m100_mort", 0.6, -0.02, 0.5), ("m100_auto", 0.3, None, 0.3),
+                                ("m200_auto", 0.4, None, 0.01)):
+        metro += [(f"metro_{key}_d_u", 0, b_u), (f"metro_{key}_r2", 0, r2),
+                  (f"metro_{key}_level", 0, 2.0), (f"metro_{key}_usable", 0, float(r2 >= 0.05))]
+        if b_hpi is not None:
+            metro.append((f"metro_{key}_p_hpi", 0, b_hpi))
+    s.append(_fc("consumer_metros", metro))
     s.append(_fc("policy_path", [(f"policy_rate_h{h}", h, 3.9 + 0.01 * h) for h in range(13)]))
     fl = [(v, h, x) for h in range(37) for v, x in (("base_rate", 4.0 + 0.01 * h),
                                                      ("coupon", 9.25 + 0.01 * h))]
@@ -408,3 +416,39 @@ def test_consumer_block_describes_grids_and_state_measures(kit):
     assert res["score_auto_nonprime"]["delta"] == pytest.approx(1.5)
     assert res["score_auto_prime"]["delta"] == 0.0
     assert res["mix_subprime"]["stressed"] == pytest.approx(15.8 + 0.52)
+
+
+def test_metros_follow_national_unemployment_and_home_prices(kit):
+    rows = {r["code"]: r for r in kit["consumer"]["metros"]["rows"]}
+    assert set(rows) == {"M100", "M200"} and set(rows["M100"]["measures"]) == {"mort", "auto"}
+    res = stress_response(kit, {"unrate_pp": 2.0, "hpi_pct": -10.0})
+    d_u, hpi = res["deltas"]["d_unrate_pp"], res["abf"]["hpi"]["delta"]
+    assert res["metros"]["M100"]["mort"] == pytest.approx(0.6 * d_u - 0.02 * hpi)
+    assert res["metros"]["M100"]["auto"] == pytest.approx(0.3 * d_u)
+    assert res["metros"]["M200"]["auto"] == 0.0                    # unusable → no shock
+    assert all(v == 0.0 for m in stress_response(kit)["metros"].values() for v in m.values())
+    assert "M100:mort" in kit["checks"][0]["expected_metros"]
+
+
+def test_consumer_watch_block(tmp_path):
+    from macrobot.reporting.tcred import consumer_watch_block
+
+    s = ForecastStore(tmp_path / "w.parquet")
+    assert consumer_watch_block(s) is None
+    rows = [("ew_card_dpd30_level", 0, 3.0), ("ew_card_dpd30_z", 0, 0.7),
+            ("ew_card_dpd30_chg4q", 0, -0.1), ("ew_card_dpd30_lead", 0, 4.0),
+            ("ew_card_dpd30_corr", 0, 0.55), ("ew_card_dpd30_incr_r2", 0, 0.48),
+            ("ew_card_dpd30_n", 0, 41.0), ("ew_card_dpd30_leading", 0, 1.0),
+            ("ew_card_dpd30_implied", 0, 0.17), ("ew_card_dpd30_coef", 0, 0.9),
+            ("ew_card_dpd30_hist", 0, 3.0), ("ew_card_dpd30_hist", -1, 3.3),
+            ("ew_card_dpd30_hist", -2, 3.4), ("ew_composite_z", 0, 1.2),
+            ("ew_implied_median", 0, 0.17), ("ew_target_level", 0, 3.8),
+            ("ew_target_chg4q", 0, -0.4), ("ew_seg_DELINQ_AGE_U40_level", 0, 17.0),
+            ("ew_seg_DELINQ_AGE_U40_z", 0, 0.1), ("ew_seg_DELINQ_AGE_U40_chg12", 0, -1.6)]
+    s.append(_fc("consumer_early_warning", rows))
+    b = json.loads(json.dumps(consumer_watch_block(s)))
+    ind = b["indicators"][0]
+    assert ind["key"] == "card_dpd30" and ind["leading"] and ind["lead_q"] == 4
+    assert ind["history"] == [3.4, 3.3, 3.0]                       # oldest → newest
+    assert b["composite_z"] == 1.2 and b["target"]["level"] == 3.8
+    assert b["segments"]["cells"]["DELINQ_AGE_U40"]["chg12"] == -1.6
