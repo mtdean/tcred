@@ -120,7 +120,7 @@ class EarlyWarningConfig(ModelConfig):
     target_label: str = "Card charge-off rate"
     sample_start: date = date(2012, 1, 1)
     exclude: tuple[date, date] | None = PANDEMIC
-    max_lead: int = 4
+    max_lead: int = 8
     min_incr_r2: float = 0.10
     min_obs: int = 24
     history_quarters: int = 32

@@ -126,7 +126,7 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
         "explanation": (
             "Household expectations (NY Fed Survey of Consumer Expectations) and "
             "large-bank card-book readings (FR Y-14M aggregates). Each indicator's "
-            "year-on-year change is tested against the card charge-off rate 1-4 "
+            "year-on-year change is tested against the card charge-off rate 1-8 "
             "quarters later, beyond charge-offs' own momentum; it is called leading "
             "when it adds at least 10% of explained variance with the expected sign. "
             "Stress is each indicator against its own history. The sample is about "
