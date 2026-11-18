@@ -247,3 +247,90 @@ def test_pdp_dscr_falls_with_unhedged_prices(kit):
     assert bb["stressed"] == pytest.approx(1.35 * (1 - 0.25 * 0.40 / 0.65))
     assert bb["status"] == "at risk"                      # below the 1.25× cash trap
     assert all("expected_structures" in c for c in kit["checks"])
+
+
+# --- regime playbook ---------------------------------------------------------------------
+
+def _marks():
+    from macrobot.synthesis.abf_playbook import SpreadMark
+    from macrobot.synthesis.abf_structures import GENERIC_STRUCTURES
+
+    return [SpreadMark(s.key, t.rating, 100.0 * (i + 1), "floating" if s.key == "auto_subprime"
+                       else "fixed")
+            for s in GENERIC_STRUCTURES for i, t in enumerate(s.tranches)]
+
+
+def test_playbook_baseline_ranks_on_spread_alone(kit):
+    from macrobot.synthesis.abf_playbook import build_playbook
+
+    pb = build_playbook(kit, _marks())
+    base = next(r for r in pb["regimes"] if r["name"] == "baseline")
+    for s in base["structures"]:
+        if not s["modelled"]:
+            continue
+        top = max(s["tranches"], key=lambda t: t["spread_bp"])
+        assert s["pick"] == top["rating"]                  # nothing stressed → widest spread
+        assert s["score"] == pytest.approx(top["spread_bp"] / pb["floor_used_pp"])
+    scores = [s["score"] for s in base["structures"] if s["modelled"]]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_playbook_never_picks_an_at_risk_tranche(kit):
+    from macrobot.synthesis.abf_playbook import build_playbook
+
+    pb = build_playbook(kit, _marks())
+    rec = next(r for r in pb["regimes"] if r["name"] == "recession")
+    seen_avoid = False
+    for s in rec["structures"]:
+        by = {t["rating"]: t for t in s["tranches"]}
+        seen_avoid |= any(t["avoid"] for t in s["tranches"])
+        if s["pick"] is not None:
+            assert not by[s["pick"]]["avoid"]
+            used_pp = max(by[s["pick"]]["used"], 0.0) * 100.0
+            assert s["score"] == pytest.approx(
+                by[s["pick"]]["spread_bp"] / max(used_pp, pb["floor_used_pp"]))
+    assert seen_avoid                                       # the recession does bite somewhere
+
+
+def test_playbook_rate_flags(kit):
+    from macrobot.synthesis.abf_playbook import build_playbook
+
+    pb = build_playbook(kit, _marks())
+    shock = next(r for r in pb["regimes"] if r["name"] == "rate_shock")
+    by = {s["key"]: s for s in shock["structures"]}
+    assert by["auto_prime"]["rate_mark_pct"] == pytest.approx(
+        -by["auto_prime"]["wal_years"] * shock["d_10y_bp"] / 100.0)
+    assert by["auto_prime"]["rate_mark_pct"] < 0            # fixed loses when the 10y rises
+    assert by["auto_subprime"]["rate_mark_pct"] is None           # floating carries no price mark
+    assert by["auto_subprime"]["coupon_change_bp"] == pytest.approx(shock["d_policy_bp"])
+
+
+def test_spread_file_covers_every_generic_tranche():
+    from macrobot.synthesis.abf_playbook import load_spreads
+    from macrobot.synthesis.abf_structures import GENERIC_STRUCTURES
+
+    have = {(m.structure, m.rating) for m in load_spreads()}
+    want = {(s.key, t.rating) for s in GENERIC_STRUCTURES for t in s.tranches}
+    assert want <= have
+
+
+def test_spread_file_rejects_bad_coupon(tmp_path):
+    from macrobot.synthesis.abf_playbook import load_spreads
+
+    p = tmp_path / "s.csv"
+    p.write_text("# c\nstructure,rating,spread_bp,coupon\nbsl_clo,AAA,120,variable\n")
+    with pytest.raises(ValueError):
+        load_spreads(p)
+
+
+def test_playbook_leaves_unmodelled_classes_unranked(kit):
+    from macrobot.synthesis.abf_playbook import build_playbook
+
+    kit["abf"]["classes"][0]["usable"] = False
+    dead = kit["abf"]["classes"][0]["key"]
+    pb = build_playbook(kit, _marks())
+    spec = {s["key"]: s for s in kit["abf"]["structures"]["structures"]}
+    for r in pb["regimes"]:
+        hit = [s for s in r["structures"] if spec[s["key"]]["asset_class"] == dead]
+        assert hit and all(s["pick"] is None and not s["modelled"] for s in hit)
+        assert r["structures"][-1]["modelled"] is False     # sorted to the bottom

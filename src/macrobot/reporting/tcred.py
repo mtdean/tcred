@@ -135,7 +135,8 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
             "ranges: spreads keep their baseline proportional 16-84% width; the "
             "10-year shows ±1σ of rates volatility. Borrower EBITDA falls about 2.5% "
             "per point of unemployment (aggregate nonfinancial corporates; levered "
-            "mid-market borrowers are more cyclical — use the extra-EBITDA slider). These are average historical "
+            "mid-market borrowers are more cyclical — use the extra-EBITDA slider). "
+            "These are average historical "
             "sensitivities, not a forecast of any one episode; the rates-vol and "
             "funding links to spreads are loose (t-stats 1.4-1.7). ABF collateral: "
             "the same kind of regression per asset class on bank charge-off rates and "
@@ -660,6 +661,12 @@ def tcred_views_payload(
     kit = build_stress_kit(store, payload)
     if kit is not None:
         payload["stress_kit"] = kit
+        # Regime playbook: desk spread marks against the cushion each regime uses.
+        from macrobot.synthesis.abf_playbook import build_playbook, load_spreads
+
+        playbook = build_playbook(kit, load_spreads())
+        if playbook is not None:
+            payload["abf_playbook"] = playbook
     return payload
 
 

@@ -1,0 +1,56 @@
+# Desk marks for the ABF regime playbook. One row per structure and rating.
+# structure = key in macrobot.synthesis.abf_structures.GENERIC_STRUCTURES.
+# spread_bp = new-issue spread over the benchmark. coupon = fixed | floating.
+# source = generic rows are seeded indicative levels, NOT market data: overwrite
+# them with your marks and change source (e.g. desk) and as_of.
+structure,rating,spread_bp,coupon,as_of,source
+card_trust,AAA,45,fixed,2026-11-18,generic
+card_trust,A,85,fixed,2026-11-18,generic
+card_trust,BBB,125,fixed,2026-11-18,generic
+consumer_unsecured,AAA,85,fixed,2026-11-18,generic
+consumer_unsecured,AA,110,fixed,2026-11-18,generic
+consumer_unsecured,A,140,fixed,2026-11-18,generic
+consumer_unsecured,BBB,190,fixed,2026-11-18,generic
+consumer_unsecured,BB,420,fixed,2026-11-18,generic
+auto_prime,AAA,45,fixed,2026-11-18,generic
+auto_prime,AA,70,fixed,2026-11-18,generic
+auto_prime,A,90,fixed,2026-11-18,generic
+auto_prime,BBB,125,fixed,2026-11-18,generic
+auto_prime,BB,300,fixed,2026-11-18,generic
+auto_subprime,AAA,70,fixed,2026-11-18,generic
+auto_subprime,AA,95,fixed,2026-11-18,generic
+auto_subprime,A,125,fixed,2026-11-18,generic
+auto_subprime,BBB,175,fixed,2026-11-18,generic
+auto_subprime,BB,420,fixed,2026-11-18,generic
+student_private,AAA,105,fixed,2026-11-18,generic
+student_private,A,150,fixed,2026-11-18,generic
+student_private,BBB,200,fixed,2026-11-18,generic
+non_qm,AAA,135,fixed,2026-11-18,generic
+non_qm,AA,160,fixed,2026-11-18,generic
+non_qm,A,185,fixed,2026-11-18,generic
+non_qm,BBB,230,fixed,2026-11-18,generic
+non_qm,BB,330,fixed,2026-11-18,generic
+non_qm,B,450,fixed,2026-11-18,generic
+cre_clo,AAA,150,floating,2026-11-18,generic
+cre_clo,AA,195,floating,2026-11-18,generic
+cre_clo,A,235,floating,2026-11-18,generic
+cre_clo,BBB,330,floating,2026-11-18,generic
+cre_clo,BB,600,floating,2026-11-18,generic
+bsl_clo,AAA,125,floating,2026-11-18,generic
+bsl_clo,AA,165,floating,2026-11-18,generic
+bsl_clo,A,195,floating,2026-11-18,generic
+bsl_clo,BBB,290,floating,2026-11-18,generic
+bsl_clo,BB,575,floating,2026-11-18,generic
+mm_clo,AAA,150,floating,2026-11-18,generic
+mm_clo,AA,195,floating,2026-11-18,generic
+mm_clo,A,240,floating,2026-11-18,generic
+mm_clo,BBB,360,floating,2026-11-18,generic
+mm_clo,BB,700,floating,2026-11-18,generic
+equipment,AAA,60,fixed,2026-11-18,generic
+equipment,AA,85,fixed,2026-11-18,generic
+equipment,A,110,fixed,2026-11-18,generic
+equipment,BBB,160,fixed,2026-11-18,generic
+equipment,BB,380,fixed,2026-11-18,generic
+pdp,A,225,fixed,2026-11-18,generic
+pdp,BBB,300,fixed,2026-11-18,generic
+pdp,BB,550,fixed,2026-11-18,generic

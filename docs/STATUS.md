@@ -4,7 +4,9 @@
 > It records what is built, what is verified, how to run it, and what to do next.
 > Update it as work progresses.
 
-_Last updated: 2026-11-17 (iteration 58). **ABF step 2 of 3: generic deal
+_Last updated: 2026-11-18 (iteration 59). **ABF step 3 of 3: regime playbook** — `synthesis/abf_playbook.py` joins the desk spread file `data/desk/abf_spreads.csv` (seeded with placeholder levels tagged `source=generic`; the desk overwrites them) with the tranche headroom each scenario-library regime uses, and ranks the generic structures by spread per point of headroom used (floor 5 points; at-risk/loss tranches never picked; classes with no usable loss equation listed unranked). Fixed/floating rate flag and an extension-risk label per structure. Shipped as `abf_playbook` in the TCRED bundle; TCRED Forecasts → ABF Playbook tab. Spreads do not move with the regime (no public tranche-spread history), so it ranks carry vs cushion, not mark-to-market. 341 tests. Next: segmented consumer models (age / state / credit score) from the NY Fed HHDC workbook already cached.
+
+_Previous: 2026-11-17 (iteration 58). **ABF step 2 of 3: generic deal
 structures — collateral stress → tranche headroom.**
 
 - `synthesis/abf_structures.py`: `GENERIC_STRUCTURES` (11 illustrative deals:
