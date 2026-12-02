@@ -7,13 +7,15 @@
 #   ./scripts/publish_gh_pages.sh --push       # …and push to origin
 #   ./scripts/publish_gh_pages.sh --no-refresh # snapshot whatever the DB has now
 #
-# The first run creates the worktree at /tmp/tcred-gh-pages and an orphan
-# gh-pages branch. Subsequent runs reuse the existing worktree.
+# The worktree lives at ~/.local/share/situation-monitor/gh-pages (override
+# with GH_PAGES_WORKTREE) — not /tmp, whose periodic cleanup deleted the
+# worktree's .git and broke the daily run. A missing worktree is recreated
+# from the existing gh-pages branch, or as an orphan branch on first use.
 
 set -euo pipefail
 
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
-WORKTREE=/tmp/tcred-gh-pages
+WORKTREE=${GH_PAGES_WORKTREE:-$HOME/.local/share/situation-monitor/gh-pages}
 BASE_PATH=/tcred/
 API=http://localhost:8000/api
 PUSH=0
@@ -94,8 +96,21 @@ echo "→ building static frontend (base=$BASE_PATH)"
 )
 
 if [ ! -d "$WORKTREE/.git" ] && [ ! -f "$WORKTREE/.git" ]; then
-  echo "→ creating orphan gh-pages worktree at $WORKTREE"
-  git worktree add --orphan -b gh-pages "$WORKTREE"
+  # Self-heal: drop any stale registration / leftover directory, then attach
+  # the existing branch (local or remote) before falling back to an orphan.
+  rm -rf "$WORKTREE"
+  git worktree prune
+  mkdir -p "$(dirname "$WORKTREE")"
+  if git show-ref --verify --quiet refs/heads/gh-pages; then
+    echo "→ recreating gh-pages worktree at $WORKTREE"
+    git worktree add "$WORKTREE" gh-pages
+  elif git show-ref --verify --quiet refs/remotes/origin/gh-pages; then
+    echo "→ creating gh-pages worktree at $WORKTREE from origin"
+    git worktree add -b gh-pages "$WORKTREE" origin/gh-pages
+  else
+    echo "→ creating orphan gh-pages worktree at $WORKTREE"
+    git worktree add --orphan -b gh-pages "$WORKTREE"
+  fi
 fi
 
 echo "→ syncing dist → $WORKTREE"
