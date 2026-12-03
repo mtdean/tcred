@@ -2,6 +2,11 @@ import axios from 'axios';
 import type {
   Article,
   ArticleContent,
+  ArticleCounts,
+  DatasetFreshness,
+  MoversResponse,
+  PinsResponse,
+  WatchlistHit,
   ArticleListResponse,
   ArticleParams,
   ArticleSearchResponse,
@@ -139,6 +144,30 @@ export const searchArticles = (q: string, daysBack = 365, limit = 50) =>
     params: { q, days_back: daysBack, limit },
   });
 export const markRead = (id: string) => api.post(`/articles/${id}/read`);
+export const setArticleState = (
+  id: string,
+  state: { is_read?: boolean; is_saved?: boolean },
+) => api.post(`/articles/${id}/state`, state);
+export const getArticleCounts = (params: ArticleParams) =>
+  api.get<ArticleCounts>('/articles/counts', { params });
+// Bulk mark-read: explicit ids, or everything matching a feed filter that
+// was fetched at/before `before`.
+export const markArticlesRead = (body: {
+  ids?: string[];
+  min_score?: number;
+  category?: string;
+  source_type?: string;
+  before?: string;
+}) => api.post<{ marked: number }>('/articles/mark-read', body);
+
+// ── Home: what changed / pins / watchlist hits ────────
+export const getMovers = (limit = 10) =>
+  api.get<MoversResponse>('/movers', { params: { limit } });
+export const getPins = () => api.get<PinsResponse>('/pins');
+export const putPins = (series_ids: string[]) =>
+  api.put<PinsResponse>('/pins', { series_ids });
+export const getWatchlistHits = (hours = 72) =>
+  api.get<{ hours: number; hits: WatchlistHit[] }>('/watchlists/hits', { params: { hours } });
 export const triggerRefresh = () => api.post('/articles/refresh');
 export const triggerMarketRefresh = () => api.post<{ rows: number }>('/market/refresh');
 export const triggerFredRefresh = () =>
@@ -392,6 +421,8 @@ export interface FreshnessReport {
   as_of: string;
   series: FreshnessSeries[];
   summary: { fresh: number; stale: number; dead: number; missing: number };
+  // Absent on snapshots published before dataset freshness existed.
+  datasets?: DatasetFreshness[];
   jobs: FreshnessJob[];
 }
 

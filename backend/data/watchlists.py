@@ -226,7 +226,7 @@ def _match_articles(rx: re.Pattern, wl: dict, limit: int) -> list[dict]:
     sql = (
         "SELECT id, feed_name, feed_category, title, snippet, url, "
         "published_at, fetched_at, relevance_score, relevance_tags, "
-        "source_type, publisher "
+        "source_type, publisher, is_read "
         "FROM articles WHERE relevance_score >= ? AND duplicate_of IS NULL"
     )
     params: list = [wl.get("min_score") or 3]
@@ -347,3 +347,111 @@ def run_watchlist(
             "total": len(articles) + len(edgar) + len(regulatory),
         },
     }
+
+
+# ── New hits (Home panel + morning brief) ──────────────────────────────────
+
+def recent_hits(
+    hours: int = 72,
+    per_watchlist: int = 8,
+    unread_only: bool = True,
+) -> list[dict]:
+    """What's new for each watchlist in the last `hours`.
+
+    Low-noise by construction: junk-tier publishers and matches the Claude
+    entity check rejected are dropped, and (by default) so are articles
+    already read — so the Home panel empties as the user works through it.
+    Watchlists with nothing new are omitted.
+    """
+    from datetime import timedelta
+
+    cutoff_dt = datetime.now(timezone.utc) - timedelta(hours=hours)
+    cutoff = cutoff_dt.isoformat()
+    cutoff_day = cutoff_dt.date().isoformat()
+
+    out: list[dict] = []
+    for wl in list_watchlists():
+        result = run_watchlist(wl["id"])
+        if result is None:
+            continue
+        m = result["matches"]
+
+        articles = []
+        for a in m["articles"]:
+            if (a.get("published_at") or a.get("fetched_at") or "") < cutoff:
+                continue
+            if unread_only and a.get("is_read"):
+                continue
+            if a.get("publisher_tier") == "junk":
+                continue
+            if (a.get("verification") or {}).get("verdict") == "reject":
+                continue
+            articles.append(a)
+        # Newest first — run_watchlist orders trusted-publisher-first, which
+        # is right for browsing a full result set but not for "what's new".
+        articles.sort(
+            key=lambda a: a.get("published_at") or a.get("fetched_at") or "",
+            reverse=True,
+        )
+        filings = [f for f in m["edgar_filings"] if (f.get("filed_at") or "")[:10] >= cutoff_day]
+        regs = [r for r in m["regulatory_actions"]
+                if (r.get("publication_date") or "")[:10] >= cutoff_day]
+        total = len(articles) + len(filings) + len(regs)
+        if not total:
+            continue
+        out.append({
+            "watchlist": {"id": wl["id"], "name": wl["name"]},
+            "counts": {
+                "articles": len(articles), "edgar_filings": len(filings),
+                "regulatory_actions": len(regs), "total": total,
+            },
+            "unverified": sum(1 for a in articles if a.get("verification") is None),
+            "articles": articles[:per_watchlist],
+            "edgar_filings": filings[:per_watchlist],
+            "regulatory_actions": regs[:per_watchlist],
+        })
+    out.sort(key=lambda h: h["counts"]["total"], reverse=True)
+    return out
+
+
+def brief_section(hours: int = 24, verify: bool = True, max_titles: int = 3) -> str:
+    """Plain-text watchlist block appended to the morning push. Empty string
+    when no watchlist has anything new (so the push is unchanged).
+
+    With verify=True, new article matches go through the Claude entity check
+    first (data/watchlist_verify — cached per article, so this only spends
+    tokens on matches it hasn't judged) and rejected ones are left out.
+    """
+    hits = recent_hits(hours=hours, unread_only=False)
+    if verify and any(h["unverified"] for h in hits):
+        from data.watchlist_verify import verify_watchlist
+
+        for h in hits:
+            if h["unverified"]:
+                try:
+                    verify_watchlist(h["watchlist"]["id"])
+                except Exception as e:  # noqa: BLE001 — never block the brief
+                    logger.warning("Brief: watchlist verify failed: %s", e)
+        hits = recent_hits(hours=hours, unread_only=False)
+    if not hits:
+        return ""
+
+    lines = ["WATCHLISTS"]
+    for h in hits:
+        c = h["counts"]
+        parts = []
+        if c["articles"]:
+            parts.append(f"{c['articles']} news")
+        if c["edgar_filings"]:
+            parts.append(f"{c['edgar_filings']} filing{'s' if c['edgar_filings'] != 1 else ''}")
+        if c["regulatory_actions"]:
+            parts.append(f"{c['regulatory_actions']} reg")
+        lines.append(f"• {h['watchlist']['name']} — {', '.join(parts)}")
+        titles = [a["title"] for a in h["articles"]]
+        titles += [f"{f['form_type']}: {f['company_name']}" for f in h["edgar_filings"]]
+        titles += [r["title"] for r in h["regulatory_actions"]]
+        for t in titles[:max_titles]:
+            lines.append(f"   - {t[:110]}")
+        if len(titles) > max_titles:
+            lines.append(f"   - +{c['total'] - max_titles} more")
+    return "\n".join(lines)

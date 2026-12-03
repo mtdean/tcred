@@ -155,6 +155,77 @@ def job_freshness() -> list[dict]:
     return out
 
 
+# Non-FRED tables: (key, label, table, date column, owning job, stale-after
+# days). `stale_days` is None for sources that only move when the user acts
+# (KBRA PDFs are dropped in by hand) — those are reported, never flagged.
+_DATASETS = [
+    ("articles", "News articles", "articles", "fetched_at", "feeds", 2),
+    ("edgar_filings", "EDGAR ABS filings", "edgar_filings", "filed_at", "edgar", 7),
+    ("abs_pricing", "ABS new-issue pricing", "abs_pricing", "pricing_date", "edgar", 30),
+    ("abs_new_issues", "ABS 424B5 tranches", "abs_new_issues", "filing_date", "edgar", 30),
+    ("trust_performance", "Trust 10-D performance", "trust_performance", "filed_at", "trust_perf", 45),
+    ("bdc_summary", "BDC filings", "bdc_summary", "filed", "bdc", 120),
+    ("regulatory_actions", "Regulatory actions", "regulatory_actions", "publication_date", "regulatory", 7),
+    ("kbra_presales", "KBRA presales", "kbra_presales", "parsed_at", None, None),
+]
+
+
+def dataset_freshness() -> list[dict]:
+    """Table-level freshness, measured from the DATA (newest record) and from
+    job_runs (last successful pull) — never from the manual-refresh meta
+    stamps, which only say when someone last pressed a button."""
+    today = _today()
+    out: list[dict] = []
+    with db.get_conn() as conn:
+        last_ok = {
+            r["job_id"]: r["at"]
+            for r in conn.execute(
+                "SELECT job_id, MAX(ended_at) AS at FROM job_runs "
+                "WHERE status = 'success' GROUP BY job_id"
+            )
+        }
+        for key, label, table, col, job_id, stale_days in _DATASETS:
+            try:
+                row = conn.execute(
+                    f"SELECT COUNT(*) AS n, MAX({col}) AS latest FROM {table}"
+                ).fetchone()
+            except Exception:  # noqa: BLE001 — table not created yet
+                continue
+            latest = row["latest"]
+            days_since = None
+            if latest:
+                try:
+                    days_since = (today - date.fromisoformat(latest[:10])).days
+                except ValueError:
+                    pass
+            if row["n"] == 0:
+                status = "missing"
+            elif stale_days is not None and days_since is not None and days_since > stale_days:
+                status = "stale"
+            else:
+                status = "fresh"
+            entry = {
+                "key": key, "label": label, "rows": row["n"],
+                "latest_record": latest, "days_since": days_since,
+                "job_id": job_id, "last_pull_ok": last_ok.get(job_id) if job_id else None,
+                "manual": job_id is None, "status": status, "note": None,
+            }
+            if key == "regulatory_actions":
+                unscored = conn.execute(
+                    "SELECT COUNT(*) FROM regulatory_actions WHERE relevance_score IS NULL"
+                ).fetchone()[0]
+                entry["unscored"] = unscored
+                if unscored:
+                    entry["note"] = (
+                        f"{unscored:,} of {row['n']:,} not relevance-scored "
+                        "(scoring is manual — SCORE button on the Regulatory tab)"
+                    )
+            if key == "kbra_presales" and row["n"] == 0:
+                entry["note"] = "No presale PDFs ingested (manual drop-in source)"
+            out.append(entry)
+    return out
+
+
 def freshness_report() -> dict:
     """Full freshness snapshot: per-series rows + summary + last-run-per-job."""
     series = fred_series_freshness()
@@ -162,5 +233,6 @@ def freshness_report() -> dict:
         "as_of": datetime.now(timezone.utc).isoformat(),
         "series": series,
         "summary": _summarize(series),
+        "datasets": dataset_freshness(),
         "jobs": job_freshness(),
     }

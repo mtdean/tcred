@@ -194,6 +194,9 @@ class TestApiAndJobs:
         added: list[str] = []
 
         class FakeScheduler:
+            def __init__(self, **kw):
+                pass
+
             def add_job(self, fn, trigger, id, **kw):
                 added.append(id)
 

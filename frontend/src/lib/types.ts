@@ -12,6 +12,8 @@ export interface Article {
   relevance_score: number | null;
   relevance_tags: string | null;
   is_read: number;
+  // 0/1 — on the "saved for later" list.
+  is_saved?: number;
   source_type: SourceType;
   // Set when the feed shipped a full body: has_full_text is a 0/1 flag,
   // ai_summary the Claude-written 2-3 sentence summary of that body.
@@ -121,8 +123,18 @@ export interface ArticleParams {
   category?: string;
   // Single slug or comma-separated list (e.g. 'wsj,ft,bloomberg').
   source_type?: string;
+  // Triage view: everything, unread only, or the saved-for-later list.
+  view?: ArticleView;
   limit?: number;
   offset?: number;
+}
+
+export type ArticleView = 'all' | 'unread' | 'saved';
+
+export interface ArticleCounts {
+  total: number;
+  unread: number;
+  saved: number;
 }
 
 export interface DigestParams {
@@ -782,4 +794,84 @@ export interface SpreadOutlookIndex {
   prob_widen: number | null;
   tighten_bp: number;
   prob_tighten: number | null;
+}
+
+// ── Home: what changed / pins / watchlist hits ─────────
+// One series' latest print in context. `z` is the latest one-step change in
+// stdevs of that series' own history; `change_kind` says how to phrase it.
+export interface SeriesSummary {
+  series_id: string;
+  label: string;
+  category: string;
+  date: string;
+  value: number;
+  prev_date: string | null;
+  prev_value: number | null;
+  change: number | null;
+  pct_change: number | null;
+  change_kind: 'bp' | 'pct' | 'abs';
+  z: number | null;
+  percentile_5y: number | null;
+  route: string;
+  spark: MetricPoint[];
+  first_seen_at?: string;
+}
+
+export interface MoverEvent {
+  kind: 'abs_deal' | 'trust_10d' | 'bdc_filing';
+  date: string;
+  title: string;
+  detail: string;
+  url: string | null;
+  route: string | null;
+  segment?: string;
+}
+
+export interface MoversResponse {
+  as_of: string;
+  since: string;
+  event_since: string;
+  metrics: SeriesSummary[];
+  events: MoverEvent[];
+}
+
+export interface PinsResponse {
+  series_ids: string[];
+  series: SeriesSummary[];
+}
+
+export interface WatchlistHitArticle {
+  id: string;
+  title: string;
+  url: string;
+  feed_name: string;
+  publisher: string | null;
+  published_at: string | null;
+  fetched_at: string;
+  relevance_score: number | null;
+}
+
+export interface WatchlistHit {
+  watchlist: { id: string; name: string };
+  counts: { articles: number; edgar_filings: number; regulatory_actions: number; total: number };
+  unverified: number;
+  articles: WatchlistHitArticle[];
+  edgar_filings: { accession_no: string; company_name: string; form_type: string; filed_at: string; url: string }[];
+  regulatory_actions: { id: string; agency: string; title: string; publication_date: string; html_url: string }[];
+}
+
+// Table-level freshness, measured from the data itself (newest record) and
+// job_runs (last successful pull).
+export interface DatasetFreshness {
+  key: string;
+  label: string;
+  rows: number;
+  latest_record: string | null;
+  days_since: number | null;
+  job_id: string | null;
+  last_pull_ok: string | null;
+  manual: boolean;
+  status: 'fresh' | 'stale' | 'missing';
+  note: string | null;
+  unscored?: number;
 }

@@ -1,8 +1,10 @@
 // Bottom bar: live feed health, DB row counts, data-freshness rollup.
 
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getFreshness, getStatus } from '../../lib/api';
 import { qk } from '../../lib/queryKeys';
+import DataHealthModal from './DataHealthModal';
 
 export default function StatusBar() {
   const { data, isError, isLoading } = useQuery({
@@ -16,6 +18,8 @@ export default function StatusBar() {
     queryFn: () => getFreshness().then((r) => r.data),
     refetchInterval: 5 * 60_000,
   });
+
+  const [healthOpen, setHealthOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -47,8 +51,11 @@ export default function StatusBar() {
     ? failedJobs.map((j) => `${j.job_id}: ${j.error ?? 'unknown error'}`).join('\n')
     : 'Latest run of every scheduled job succeeded';
 
+  // Series cadence checks + table-level checks (ABS pricing, trust 10-Ds,
+  // BDC…) roll up into one badge; the modal has the breakdown.
   const s = freshness?.summary;
-  const stale = (s?.stale ?? 0) + (s?.missing ?? 0);
+  const staleDatasets = (freshness?.datasets ?? []).filter((d) => d.status === 'stale').length;
+  const stale = (s?.stale ?? 0) + (s?.missing ?? 0) + staleDatasets;
   const dead = s?.dead ?? 0;
   // Color the data badge by the worst current status (dead > stale > clean).
   const dataDotClass = dead > 0 ? 'dot-dead' : stale > 0 ? 'dot-warn' : 'dot-live';
@@ -76,10 +83,14 @@ export default function StatusBar() {
         EDGAR <span className="mono">{edgar_filings.toLocaleString()}</span>
       </span>
       {freshness && (
-        <span title="Per-series staleness across configured FRED series">
+        <button
+          className="statusbar-btn"
+          onClick={() => setHealthOpen(true)}
+          title="Data health — what's stale, what's overdue, when each job last ran"
+        >
           <span className={`dot ${dataDotClass}`} />
           DATA {dataLabel}
-        </span>
+        </button>
       )}
       {(jobs ?? []).length > 0 && (
         <span title={jobsTitle}>
@@ -90,6 +101,7 @@ export default function StatusBar() {
             : 'OK'}
         </span>
       )}
+      <DataHealthModal open={healthOpen} onOpenChange={setHealthOpen} report={freshness} />
     </footer>
   );
 }

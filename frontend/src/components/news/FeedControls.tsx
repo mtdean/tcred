@@ -4,8 +4,10 @@
 // Chip colors match the chips rendered on each ArticleCard so the same hue
 // represents the same publisher / category everywhere on the page.
 
-import { Activity } from 'lucide-react';
-import type { SourceType } from '../../lib/types';
+import { useState } from 'react';
+import { Activity, SlidersHorizontal } from 'lucide-react';
+import type { ArticleCounts, ArticleView, SourceType } from '../../lib/types';
+import { STATIC_MODE_ENABLED } from '../../lib/staticMode';
 import { categoryColor } from '../shared/CategoryChip';
 import { sourceTypeColor } from '../../lib/colors';
 
@@ -48,7 +50,16 @@ interface Props {
   sources: SourceFilter;
   onSources: (s: SourceFilter) => void;
   onOpenHealth: () => void;
+  view: ArticleView;
+  onView: (v: ArticleView) => void;
+  counts?: ArticleCounts;
 }
+
+const VIEW_OPTIONS: readonly { value: ArticleView; label: string }[] = [
+  { value: 'unread', label: 'UNREAD' },
+  { value: 'all', label: 'ALL' },
+  { value: 'saved', label: 'SAVED' },
+] as const;
 
 function Label({ children }: { children: React.ReactNode }) {
   return (
@@ -138,6 +149,9 @@ export default function FeedControls({
   sources,
   onSources,
   onOpenHealth,
+  view,
+  onView,
+  counts,
 }: Props) {
   const toggleSource = (s: SourceType) => {
     const next = new Set(sources);
@@ -155,9 +169,59 @@ export default function FeedControls({
   };
   const allSourcesOn = sources.size === SOURCE_OPTIONS.length;
   const allCategoriesOn = categories.size === CATEGORY_OPTIONS.length;
+  // On phone/tablet the sidebar stacks above the feed; keeping every chip
+  // open there pushed the first article a full screen down. Below 1024px the
+  // score/category/source controls fold behind this toggle (CSS-driven, so
+  // desktop always shows them).
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const nFiltered =
+    Number(!allSourcesOn) + Number(!allCategoriesOn);
 
   return (
     <aside style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Read state lives on the server; a static snapshot has none to show. */}
+      {!STATIC_MODE_ENABLED && (
+        <div>
+          <Label>View</Label>
+          <div style={{ display: 'flex', gap: 4 }}>
+            {VIEW_OPTIONS.map((o) => {
+              const n =
+                o.value === 'unread' ? counts?.unread : o.value === 'saved' ? counts?.saved : undefined;
+              return (
+                <button
+                  key={o.value}
+                  className="btn"
+                  onClick={() => onView(o.value)}
+                  aria-pressed={view === o.value}
+                  style={{
+                    flex: 1,
+                    fontSize: 10,
+                    padding: '4px 4px',
+                    color: view === o.value ? 'var(--text-accent)' : 'var(--text-secondary)',
+                    borderColor: view === o.value ? 'var(--text-accent)' : 'var(--border-bright)',
+                    background: view === o.value ? 'var(--bg-selected)' : 'var(--bg-panel-alt)',
+                  }}
+                >
+                  {o.label}
+                  {n != null && <span className="mono"> {n.toLocaleString()}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <button
+        className="btn filters-toggle"
+        onClick={() => setFiltersOpen((o) => !o)}
+        aria-expanded={filtersOpen}
+      >
+        <SlidersHorizontal size={12} />
+        {filtersOpen ? 'HIDE FILTERS' : 'FILTERS'} · SCORE ≥ {minScore}
+        {nFiltered > 0 && ` · ${nFiltered} ACTIVE`}
+      </button>
+
+      <div className={`filters-extra${filtersOpen ? ' open' : ''}`}>
       <div>
         <Label>Min Score</Label>
         <ScoreToggle value={minScore} onChange={onMinScore} />
@@ -221,6 +285,7 @@ export default function FeedControls({
         <Activity size={12} />
         FEED HEALTH
       </button>
+      </div>
     </aside>
   );
 }

@@ -21,6 +21,11 @@ def get_articles(
         default=None,
         description="Single slug or comma-separated list (e.g. 'wsj,ft,bloomberg').",
     ),
+    view: str = Query(
+        default="all",
+        pattern="^(all|unread|saved)$",
+        description="Triage view: everything, unread only, or saved-for-later.",
+    ),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
     include_duplicates: bool = Query(
@@ -34,45 +39,102 @@ def get_articles(
     Return scored articles filtered by relevance and optional category/source.
     Default: score >= 4 (macro/credit/finance relevant); duplicates hidden.
     """
-    from cache.db import get_conn
+    from cache.db import article_filter_sql, get_conn
     from data.article_dedup import annotate_with_sources
 
+    where, params = article_filter_sql(
+        min_score=min_score, category=category, source_type=source_type,
+        include_duplicates=include_duplicates,
+    )
+    if view == "unread":
+        where += " AND is_read = 0"
+    elif view == "saved":
+        where += " AND is_saved = 1"
+
     with get_conn() as conn:
-        base = """
+        rows = [dict(r) for r in conn.execute(
+            f"""
             SELECT id, feed_name, feed_category, title, snippet, url,
                    published_at, fetched_at, relevance_score, relevance_tags,
-                   is_read, source_type, cluster_id, duplicate_of, ai_summary,
-                   publisher, (content_text IS NOT NULL) AS has_full_text
+                   is_read, is_saved, source_type, cluster_id, duplicate_of,
+                   ai_summary, publisher,
+                   (content_text IS NOT NULL) AS has_full_text
             FROM articles
-            WHERE relevance_score >= ?
-        """
-        params: list = [min_score]
-
-        if not include_duplicates:
-            base += " AND duplicate_of IS NULL"
-
-        if category:
-            cats = [c.strip() for c in category.split(",") if c.strip()]
-            if cats:
-                placeholders = ",".join("?" * len(cats))
-                base += f" AND feed_category IN ({placeholders})"
-                params.extend(cats)
-
-        if source_type:
-            slugs = [s.strip() for s in source_type.split(",") if s.strip()]
-            if slugs:
-                placeholders = ",".join("?" * len(slugs))
-                base += f" AND source_type IN ({placeholders})"
-                params.extend(slugs)
-
-        base += " ORDER BY COALESCE(published_at, fetched_at) DESC LIMIT ? OFFSET ?"
-        params += [limit, offset]
-
-        rows = [dict(r) for r in conn.execute(base, params).fetchall()]
+            WHERE 1=1{where}
+            ORDER BY COALESCE(published_at, fetched_at) DESC LIMIT ? OFFSET ?
+            """,
+            [*params, limit, offset],
+        ).fetchall()]
 
     if not include_duplicates:
         rows = annotate_with_sources(rows)
     return {"items": rows, "offset": offset, "limit": limit}
+
+
+@router.get("/articles/counts")
+def get_article_counts(
+    min_score: int = Query(default=4, ge=1, le=5),
+    category: Optional[str] = Query(default=None),
+    source_type: Optional[str] = Query(default=None),
+):
+    """Unread / saved / total counts for a feed filter combination (drives
+    the News tab's triage header). Saved is counted across ALL filters —
+    it is one list, not a per-filter one."""
+    from cache.db import article_filter_sql, get_conn
+
+    where, params = article_filter_sql(
+        min_score=min_score, category=category, source_type=source_type,
+    )
+    with get_conn() as conn:
+        row = conn.execute(
+            f"SELECT COUNT(*) AS total, "
+            f"COALESCE(SUM(is_read = 0), 0) AS unread "
+            f"FROM articles WHERE 1=1{where}",
+            params,
+        ).fetchone()
+        saved = conn.execute(
+            "SELECT COUNT(*) FROM articles WHERE is_saved = 1"
+        ).fetchone()[0]
+    return {"total": row["total"], "unread": row["unread"], "saved": saved}
+
+
+class ArticleStateBody(BaseModel):
+    is_read: Optional[bool] = None
+    is_saved: Optional[bool] = None
+
+
+@router.post("/articles/{article_id}/state")
+def set_article_state(article_id: str, body: ArticleStateBody):
+    """Set read and/or saved state (either direction) on one article."""
+    from cache.db import set_article_state as _set
+
+    if body.is_read is None and body.is_saved is None:
+        raise HTTPException(status_code=422, detail="is_read or is_saved required")
+    if not _set(article_id, is_read=body.is_read, is_saved=body.is_saved):
+        raise HTTPException(status_code=404, detail="Article not found")
+    return {"id": article_id, **body.model_dump(exclude_none=True)}
+
+
+class MarkReadBody(BaseModel):
+    # Explicit ids, OR a feed filter + cutoff ("everything I could have seen").
+    ids: Optional[list[str]] = Field(default=None, max_length=1000)
+    min_score: int = Field(default=4, ge=1, le=5)
+    category: Optional[str] = None
+    source_type: Optional[str] = None
+    before: Optional[str] = None
+
+
+@router.post("/articles/mark-read")
+def mark_articles_read(body: MarkReadBody):
+    """Bulk mark-read — the News tab's MARK ALL READ. Returns the count."""
+    from cache.db import mark_articles_read as _mark
+
+    if body.ids:
+        return {"marked": _mark(ids=body.ids)}
+    return {"marked": _mark(
+        before=body.before, min_score=body.min_score,
+        category=body.category, source_type=body.source_type,
+    )}
 
 
 @router.get("/articles/search")
@@ -316,7 +378,12 @@ def get_market_history(ticker: str, limit: int = Query(default=252)):
 def get_fred_latest():
     """Most recent value for all FRED series."""
     from data.fred import get_latest_fred_values
-    return get_latest_fred_values()
+    from data.movers import route_for
+    rows = get_latest_fred_values()
+    for r in rows:
+        # Where the series is charted in the app (command palette jump target).
+        r["route"] = route_for(r["series_id"], r["category"])
+    return rows
 
 
 @router.post("/fred/refresh")
@@ -1044,6 +1111,16 @@ def create_watchlist_route(body: WatchlistCreate):
         raise HTTPException(status_code=422, detail=str(e))
 
 
+@router.get("/watchlists/hits")
+def get_watchlist_hits(
+    hours: int = Query(default=72, ge=1, le=720),
+    per_watchlist: int = Query(default=8, ge=1, le=50),
+):
+    """New, unread, non-junk, non-rejected matches per watchlist (Home panel)."""
+    from data.watchlists import recent_hits
+    return {"hours": hours, "hits": recent_hits(hours=hours, per_watchlist=per_watchlist)}
+
+
 @router.get("/watchlists/{watchlist_id}")
 def get_watchlist_route(watchlist_id: str):
     from data.watchlists import get_watchlist
@@ -1138,6 +1215,42 @@ def get_percentiles(
     from data.percentiles import compute_percentiles
     ids = [s.strip() for s in series_ids.split(",") if s.strip()]
     return {"window_days": window_days, "series": compute_percentiles(ids, window_days=window_days)}
+
+
+# ── WHAT CHANGED / PINS ──────────────────────────────────────
+
+@router.get("/movers")
+def get_movers(limit: int = Query(default=10, ge=1, le=40)):
+    """Home "what changed": biggest new prints vs their own history, plus
+    recent ABS pricings / trust 10-Ds / BDC filings."""
+    from data.movers import compute_movers
+    return compute_movers(limit=limit)
+
+
+@router.get("/series/summary")
+def get_series_summary(ids: str = Query(..., description="Comma-separated series ids.")):
+    """Latest / previous / change / sparkline for the given series."""
+    from data.movers import series_summary
+    return {"series": series_summary([s.strip() for s in ids.split(",") if s.strip()])}
+
+
+class PinsBody(BaseModel):
+    series_ids: list[str] = Field(max_length=50)
+
+
+@router.get("/pins")
+def get_pins():
+    """Series pinned to Home (stored server-side so every device agrees)."""
+    from data.movers import get_pins as _get, series_summary
+    ids = _get()
+    return {"series_ids": ids, "series": series_summary(ids)}
+
+
+@router.put("/pins")
+def put_pins(body: PinsBody):
+    from data.movers import series_summary, set_pins
+    ids = set_pins(body.series_ids)
+    return {"series_ids": ids, "series": series_summary(ids)}
 
 
 # ── DATA FRESHNESS ───────────────────────────────────────────

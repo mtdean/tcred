@@ -96,7 +96,7 @@ class TestJobFreshness:
 class TestFreshnessReport:
     def test_top_level_shape(self, fresh_db):
         rep = freshness.freshness_report()
-        assert set(rep) == {"as_of", "series", "summary", "jobs"}
+        assert set(rep) == {"as_of", "series", "summary", "datasets", "jobs"}
         assert all(k in rep["summary"] for k in ("fresh", "stale", "dead", "missing"))
 
 

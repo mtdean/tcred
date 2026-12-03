@@ -5,6 +5,7 @@ Run: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 """
 
 import logging
+from logging.handlers import RotatingFileHandler
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -21,7 +22,11 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s — %(message)s",
     handlers=[
         logging.StreamHandler(),
-        logging.FileHandler("../logs/monitor.log"),
+        # Rotates itself: 5 MB × 3 old files. (The launchd-owned
+        # server.{out,err}.log files are trimmed nightly — data/log_trim.py.)
+        RotatingFileHandler(
+            "../logs/monitor.log", maxBytes=5 * 1024 * 1024, backupCount=3
+        ),
     ],
 )
 logger = logging.getLogger(__name__)

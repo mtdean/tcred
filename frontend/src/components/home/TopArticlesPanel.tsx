@@ -1,7 +1,8 @@
 // Top scored stories for a given category. Reused for CREDIT and MACRO columns.
 
-import { useQuery } from '@tanstack/react-query';
-import { getArticles } from '../../lib/api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getArticles, setArticleState } from '../../lib/api';
+import { STATIC_MODE_ENABLED } from '../../lib/staticMode';
 import { qk } from '../../lib/queryKeys';
 import { fmtRelative } from '../../lib/utils';
 import type { Article } from '../../lib/types';
@@ -20,11 +21,18 @@ interface Props {
   limit?: number;
 }
 
-function Row({ a }: { a: Article }) {
+function Row({ a, onOpen }: { a: Article; onOpen: (a: Article) => void }) {
+  const read = a.is_read === 1;
   return (
     <li style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-        <a href={a.url} target="_blank" rel="noreferrer" style={{ color: 'var(--text-primary)' }}>
+        <a
+          href={a.url}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => onOpen(a)}
+          style={{ color: read ? 'var(--text-dim)' : 'var(--text-primary)' }}
+        >
           {a.title}
         </a>
         <span style={{ flexShrink: 0 }}>
@@ -51,6 +59,21 @@ export default function TopArticlesPanel({
     queryFn: () => getArticles(params).then((r) => r.data),
   });
 
+  // Opening a story from Home counts as reading it — same state the News
+  // tab's unread view uses.
+  const queryClient = useQueryClient();
+  const markRead = useMutation({
+    mutationFn: (id: string) => setArticleState(id, { is_read: true }),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['articles'] });
+      queryClient.invalidateQueries({ queryKey: ['articles-feed'] });
+      queryClient.invalidateQueries({ queryKey: ['article-counts'] });
+    },
+  });
+  const onOpen = (a: Article) => {
+    if (!STATIC_MODE_ENABLED && a.is_read !== 1) markRead.mutate(a.id);
+  };
+
   const items = data?.items ?? [];
 
   return (
@@ -64,7 +87,7 @@ export default function TopArticlesPanel({
       ) : (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {items.map((a) => (
-            <Row key={a.id} a={a} />
+            <Row key={a.id} a={a} onOpen={onOpen} />
           ))}
         </ul>
       )}

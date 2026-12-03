@@ -125,6 +125,10 @@ def run(base: str, out_dir: Path) -> int:
     # Forecasts tab — the page renders entirely from the views payload.
     s.snap("/macro/forecasts")
     s.snap("/macro/forecasts/views")
+    # Home: what-changed strip, pinned tiles, watchlist hits.
+    s.snap("/movers", {"limit": 10})
+    s.snap("/pins")
+    s.snap("/watchlists/hits", {"hours": 72})
 
     # ── FRED history per series ────────────────────────────
     fred_latest = s.fetch("/fred/latest")

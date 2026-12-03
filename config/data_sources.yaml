@@ -885,3 +885,5 @@ daily_brief:
   hour: 7
   minute: 5
   push: true
+  watchlist_hits: true     # append new watchlist matches (last 24h) to the push
+  watchlist_verify: true   # Claude entity check on new matches first (few tokens)

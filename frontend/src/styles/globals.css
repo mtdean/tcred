@@ -395,6 +395,95 @@ a:hover { text-decoration: underline; }
   letter-spacing: 0.04em;
 }
 
+/* ── Command palette (CommandPalette.tsx) ──────────────── */
+.palette-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 200; }
+.palette {
+  position: fixed;
+  top: 12vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(620px, 94vw);
+  max-height: 70dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-bright);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  z-index: 201;
+}
+.palette-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.palette-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: inherit;
+  /* 16px: below this iOS Safari zooms the page when the field focuses. */
+  font-size: 16px;
+}
+.palette-list { overflow-y: auto; padding: 4px 0; flex: 1; min-height: 0; }
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  cursor: pointer;
+  font-size: 13px;
+  border-left: 2px solid transparent;
+}
+.palette-item.active { background: var(--bg-selected); border-left-color: var(--text-accent); }
+.palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-hint { font-size: 10px; flex-shrink: 0; }
+.palette-pin {
+  background: transparent;
+  border: none;
+  padding: 6px;
+  margin: -6px -2px;
+  cursor: pointer;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.palette-footer {
+  display: flex;
+  gap: 14px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+/* News sidebar: the filter groups, and the toggle that folds them away once
+   the sidebar stacks above the feed (see the 1024px block). */
+.filters-extra { display: flex; flex-direction: column; gap: 18px; }
+.filters-toggle { display: none; align-items: center; justify-content: center; gap: 6px; }
+
+/* One line each, always — a wrapped tab or button breaks the bar's height. */
+.tabnav a, .topbar .btn { white-space: nowrap; }
+
+/* StatusBar entries that open something. */
+.statusbar-btn {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.statusbar-btn:hover { color: var(--text-primary); }
+
+/* Wide tables scroll inside their own box instead of widening the page. */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
 /* ── Grid helpers ──────────────────────────────────────── */
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
@@ -430,11 +519,29 @@ a:hover { text-decoration: underline; }
    - 768px: multi-col grids collapse to a single column.
    - 480px: full mobile pass — compact TopBar, smaller paddings, tighter type.
 */
+/* Laptop widths: ten tabs + palette + refresh no longer fit at full size.
+   Tighten the bar and drop the clock before anything has to wrap or clip. */
+@media (max-width: 1500px) {
+  .topbar { gap: 10px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .topbar::-webkit-scrollbar { display: none; }
+  .tabnav { gap: 0; flex-shrink: 0; }
+  .tabnav a { padding: 0 9px; letter-spacing: 0.06em; }
+  .topbar-clock { display: none; }
+}
+
+/* Keyboard-shortcut hints are noise on a device with no keyboard. */
+@media (hover: none) and (pointer: coarse) {
+  .kbd-hint { display: none !important; }
+}
+
 @media (max-width: 1024px) {
   /* Sidebar layouts stack so the main panel gets the full width. */
   .sidebar-grid,
   .sidebar-grid--wide,
   .sidebar-grid--narrow { grid-template-columns: 1fr; }
+
+  .filters-toggle { display: inline-flex; }
+  .filters-extra:not(.open) { display: none; }
 
   /* 4-tile stat rows collapse to 2×2. */
   .stat-grid { grid-template-columns: 1fr 1fr; }
@@ -453,9 +560,12 @@ a:hover { text-decoration: underline; }
   .topbar-spacer { flex-shrink: 0; min-width: 8px; }
   .tabnav { flex-shrink: 0; }
 
-  /* Panel header filters/actions can wrap on narrow viewports. */
+  /* Panel header filters/actions can wrap on narrow viewports — including
+     toggle groups nested one level down (trust panel's CARD/AUTO + metric
+     row pushed its REFRESH button off the right edge on a phone). */
   .panel-header { flex-wrap: wrap; gap: 6px; }
-  .panel-actions { flex-wrap: wrap; }
+  .panel-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .panel-actions > div { flex-wrap: wrap; row-gap: 4px; min-width: 0; }
 
   /* Sub-tab strips behave like the mobile pass — horizontal-swipeable. */
   .subtabs { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
@@ -468,6 +578,62 @@ a:hover { text-decoration: underline; }
   .grid-3 { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: 1fr 1fr; }
   .app-main { padding: 8px; }
+
+  /* Dense tables (BDC monitor, regulatory, EDGAR, trust performance) were
+     wider than a phone and dragged the whole page sideways. A panel body
+     that holds a table now scrolls it horizontally in place, with the first
+     column pinned so you keep track of the row you're reading. */
+  .panel-body:has(.data-table) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .data-table th,
+  .data-table td { padding: 6px 7px; }
+  .data-table th:first-child,
+  .data-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--bg-panel);
+    max-width: 46vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .data-table tbody tr:nth-child(even) td:first-child { background: var(--bg-panel-alt); }
+
+  /* Nothing may push the page itself wider than the screen. */
+  .app-main { overflow-x: hidden; }
+  .panel { min-width: 0; }
+  .panel-body { min-width: 0; }
+
+  /* Panel headers: title + long subtitle stack instead of colliding. */
+  .panel-header > div:first-child { flex-wrap: wrap; row-gap: 2px; min-width: 0; }
+  .panel-subtitle { white-space: normal; }
+
+  /* Status bar: one swipeable row rather than clipped text. */
+  .statusbar {
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: none;
+    padding-bottom: env(safe-area-inset-bottom);
+    height: calc(var(--statusbar-h) + env(safe-area-inset-bottom));
+  }
+  .statusbar::-webkit-scrollbar { display: none; }
+  .statusbar > * { flex-shrink: 0; }
+
+  /* Any form field: 16px stops iOS zooming the page on focus. */
+  input, select, textarea { font-size: 16px !important; }
+
+  /* Palette hugs the top so the on-screen keyboard doesn't cover results. */
+  .palette { top: 8px; max-height: 60dvh; }
+  .palette-item { padding: 10px 12px; }
+}
+
+/* Touch devices of any width: comfortable tap targets. */
+@media (hover: none) and (pointer: coarse) {
+  .btn { min-height: 32px; }
+  .subtabs button { min-height: 36px; }
+  .tabnav a { padding: 0 10px; }
+}
+
+@media (max-width: 768px) {
 
   /* Analyst on phone: content first — the briefing leads, the archive drops
      below it and scrolls inside a capped rail instead of pushing the chat
@@ -521,6 +687,10 @@ a:hover { text-decoration: underline; }
 
   /* Slightly larger tap targets without changing the look much. */
   .btn { padding: 6px 10px; }
+
+  /* The clock and the "NEWS: 3m ago" readout don't earn their width here —
+     the refresh button and the palette do. */
+  .topbar-meta { display: none; }
 
   /* Subtabs are horizontal — let them scroll instead of wrapping. */
   .subtabs { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }

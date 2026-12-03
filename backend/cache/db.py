@@ -401,6 +401,11 @@ def _migrate(conn) -> None:
     """Additive, idempotent migrations for columns added after initial release."""
     _add_column_if_missing(conn, "articles", "is_read", "INTEGER DEFAULT 0")
     _add_column_if_missing(conn, "articles", "source_type", "TEXT DEFAULT 'news'")
+    # Triage state: read_at/saved_at record when, is_saved backs the
+    # "saved for later" list on the News tab.
+    _add_column_if_missing(conn, "articles", "read_at", "TEXT")
+    _add_column_if_missing(conn, "articles", "is_saved", "INTEGER DEFAULT 0")
+    _add_column_if_missing(conn, "articles", "saved_at", "TEXT")
     _add_column_if_missing(conn, "feed_health", "platform", "TEXT")
     _add_column_if_missing(conn, "bdc_summary", "adsh", "TEXT")
     _add_column_if_missing(conn, "bdc_summary", "filed", "TEXT")
@@ -476,6 +481,39 @@ def _migrate(conn) -> None:
         )
         conn.execute("DROP TABLE digests_old")
 
+    _triage_baseline(conn)
+
+
+TRIAGE_BASELINE_KEY = "triage_baseline_at"
+TRIAGE_BASELINE_KEEP_HOURS = 72
+
+
+def _triage_baseline(conn) -> None:
+    """One-time: when the unread inbox was introduced, read state had never
+    been used, so every article ever ingested counted as unread (thousands).
+    Mark everything older than 72h read so the inbox starts at "the last
+    three days". Runs once (guarded by a meta key); the baseline rows all
+    share read_at == the stored timestamp, so it can be undone with
+      UPDATE articles SET is_read = 0, read_at = NULL WHERE read_at = <value>.
+    """
+    if conn.execute(
+        "SELECT 1 FROM meta WHERE key = ?", (TRIAGE_BASELINE_KEY,)
+    ).fetchone():
+        return
+    from datetime import timedelta
+
+    now = datetime.now(timezone.utc)
+    cutoff = (now - timedelta(hours=TRIAGE_BASELINE_KEEP_HOURS)).isoformat()
+    conn.execute(
+        "UPDATE articles SET is_read = 1, read_at = ? "
+        "WHERE is_read = 0 AND fetched_at < ?",
+        (now.isoformat(), cutoff),
+    )
+    conn.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+        (TRIAGE_BASELINE_KEY, now.isoformat()),
+    )
+
 
 def init_db() -> None:
     with get_conn() as conn:
@@ -538,9 +576,79 @@ def get_digests(limit: int = 60) -> list[dict]:
 
 
 def mark_article_read(article_id: str) -> int:
+    return set_article_state(article_id, is_read=True)
+
+
+def set_article_state(
+    article_id: str,
+    is_read: Optional[bool] = None,
+    is_saved: Optional[bool] = None,
+) -> int:
+    """Set read and/or saved state on one article. Returns rows updated."""
+    sets, params = [], []
+    now = datetime.now(timezone.utc).isoformat()
+    if is_read is not None:
+        sets += ["is_read = ?", "read_at = ?"]
+        params += [int(is_read), now if is_read else None]
+    if is_saved is not None:
+        sets += ["is_saved = ?", "saved_at = ?"]
+        params += [int(is_saved), now if is_saved else None]
+    if not sets:
+        return 0
     with get_conn() as conn:
         cur = conn.execute(
-            "UPDATE articles SET is_read = 1 WHERE id = ?", (article_id,)
+            f"UPDATE articles SET {', '.join(sets)} WHERE id = ?",
+            (*params, article_id),
+        )
+        return cur.rowcount
+
+
+def article_filter_sql(
+    min_score: int = 1,
+    category: Optional[str] = None,
+    source_type: Optional[str] = None,
+    include_duplicates: bool = False,
+) -> tuple[str, list]:
+    """Shared WHERE fragment (starting with ' AND ...') for the article feed
+    filters, so the list, the counts and bulk mark-read agree on what a
+    filter combination means. category/source_type are CSV slugs."""
+    sql, params = " AND relevance_score >= ?", [min_score]
+    if not include_duplicates:
+        sql += " AND duplicate_of IS NULL"
+    for column, raw in (("feed_category", category), ("source_type", source_type)):
+        vals = [v.strip() for v in (raw or "").split(",") if v.strip()]
+        if vals:
+            sql += f" AND {column} IN ({','.join('?' * len(vals))})"
+            params.extend(vals)
+    return sql, params
+
+
+def mark_articles_read(
+    ids: Optional[list[str]] = None,
+    before: Optional[str] = None,
+    **filters,
+) -> int:
+    """Bulk mark-read: either an explicit id list, or everything unread that
+    matches the feed filters and was fetched at/before `before` (so articles
+    that arrive after the user pressed the button stay unread)."""
+    now = datetime.now(timezone.utc).isoformat()
+    with get_conn() as conn:
+        if ids:
+            marks = ",".join("?" * len(ids))
+            cur = conn.execute(
+                f"UPDATE articles SET is_read = 1, read_at = ? "
+                f"WHERE is_read = 0 AND id IN ({marks})",
+                (now, *ids),
+            )
+            return cur.rowcount
+        where, params = article_filter_sql(**filters)
+        if before:
+            where += " AND fetched_at <= ?"
+            params.append(before)
+        cur = conn.execute(
+            f"UPDATE articles SET is_read = 1, read_at = ? "
+            f"WHERE is_read = 0{where}",
+            (now, *params),
         )
         return cur.rowcount
 
@@ -559,7 +667,7 @@ def get_article_content(article_id: str) -> Optional[dict]:
         row = conn.execute(
             """SELECT id, feed_name, feed_category, title, snippet, url,
                       published_at, fetched_at, relevance_score, relevance_tags,
-                      is_read, source_type, ai_summary, content_text, publisher
+                      is_read, is_saved, source_type, ai_summary, content_text, publisher
                FROM articles WHERE id = ?""",
             (article_id,),
         ).fetchone()
@@ -587,7 +695,7 @@ def search_articles_fts(
     sql = """
         SELECT a.id, a.feed_name, a.feed_category, a.title, a.snippet, a.url,
                a.published_at, a.fetched_at, a.relevance_score, a.relevance_tags,
-               a.is_read, a.source_type, a.ai_summary, a.publisher,
+               a.is_read, a.is_saved, a.source_type, a.ai_summary, a.publisher,
                (a.content_text IS NOT NULL) AS has_full_text,
                snippet(articles_fts, -1, '[', ']', ' … ', 18) AS match_snippet
         FROM articles_fts f

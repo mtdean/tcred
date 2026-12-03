@@ -68,7 +68,23 @@ def run_morning_brief() -> int:
 
         et = datetime.fromisoformat(result["generated_at"]).astimezone(_ET)
         title = f"TCRED Morning Brief · {et.strftime('%b %-d')}"
-        sent = send_push(title, result["summary"], priority="default")
+        body = result["summary"]
+        if cfg.get("watchlist_hits", True):
+            # Appended to the push only — the app shows the same hits live in
+            # the Home "Watchlist Hits" panel, so the stored digest stays a
+            # pure news summary.
+            try:
+                from data.watchlists import brief_section
+
+                section = brief_section(
+                    hours=24, verify=bool(cfg.get("watchlist_verify", True))
+                )
+            except Exception as e:  # noqa: BLE001 — the brief must still go out
+                logger.warning("Morning brief: watchlist section failed: %s", e)
+                section = ""
+            if section:
+                body = f"{body}\n\n{section}"
+        sent = send_push(title, body, priority="default")
         logger.info(
             "Morning brief: %d articles, push %s",
             result["article_count"], "sent" if sent else "skipped/failed",

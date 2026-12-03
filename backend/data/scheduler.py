@@ -37,12 +37,17 @@ _scheduler: AsyncIOScheduler | None = None
 # ── Job-run recording wrapper ────────────────────────────────────────────────
 # Successful runs (scheduled or manual) stamp these /api/status meta keys,
 # which drive the TopBar "MACRO: …ago" style last-refresh readout.
-REFRESH_META_KEYS = {
-    "feeds": "last_news_refresh",
-    "market": "last_market_refresh",
-    "fred": "last_fred_refresh",
-    "bdc": "last_bdc_refresh",
-    "regulatory": "last_regulatory_refresh",
+# One job can own several stamps: the edgar job also pulls ABS pricing term
+# sheets and 424B5 tranches, whose stamps used to move only on the (parked)
+# manual refresh routes and so read months stale while the data was current.
+REFRESH_META_KEYS: dict[str, tuple[str, ...]] = {
+    "feeds": ("last_news_refresh",),
+    "market": ("last_market_refresh",),
+    "fred": ("last_fred_refresh",),
+    "edgar": ("last_abs_pricing_refresh", "last_abs_424b5_refresh"),
+    "trust_perf": ("last_trust_performance_refresh",),
+    "bdc": ("last_bdc_refresh",),
+    "regulatory": ("last_regulatory_refresh",),
 }
 
 
@@ -58,9 +63,13 @@ def _instrument(job_id: str, fn: Callable, triggered_by: str = "scheduler"):
     def _success(run_id: int, result):
         rows = result if isinstance(result, int) else None
         finish_job_run(run_id, "success", rows_ingested=rows)
-        meta_key = REFRESH_META_KEYS.get(job_id)
-        if meta_key:
+        for meta_key in REFRESH_META_KEYS.get(job_id, ()):
             set_meta(meta_key, datetime.now(timezone.utc).isoformat())
+        if rows:
+            # New data landed — Home's what-changed/pinned tiles must not
+            # keep serving the pre-refresh scan.
+            from data.movers import clear_cache
+            clear_cache()
         return result
 
     def _failure(run_id: int, e: Exception):  # record-and-continue
@@ -195,6 +204,9 @@ def _backup_inner() -> int:
         "Scheduler: DB backup — %s (%.1f MB)",
         result["backup_path"], result["size_bytes"] / 1_048_576,
     )
+    # Nightly is also when the launchd-owned logs get cut back to size.
+    from data.log_trim import trim_logs
+    trim_logs()
     return result["kept"]
 
 
@@ -232,6 +244,16 @@ def _macro_forecasts_inner() -> int:
     return int(result.get("records", 0))
 
 
+def _movers_inner() -> int:
+    """Stamp newly-arrived metric prints so Home's "what changed" knows what
+    is actually new (data/movers.py). Token-free, one GROUP BY."""
+    from data.movers import clear_cache, record_prints
+    n = record_prints()
+    if n:
+        clear_cache()
+    return n
+
+
 def _sifma_inner() -> int:
     """SIFMA: ingest any newly-dropped xlsx files + refresh FRED supplement."""
     from data.sifma import fetch_fred_abs_issuance, ingest_sifma_drops
@@ -260,6 +282,7 @@ _job_trust_perf = _instrument("trust_perf", _trust_perf_inner)
 _job_macro_forecasts = _instrument("macro_forecasts", _macro_forecasts_inner)
 _job_alerts = _instrument("alerts", _alerts_inner)
 _job_daily_brief = _instrument("daily_brief", _daily_brief_inner)
+_job_movers = _instrument("movers", _movers_inner)
 
 
 
@@ -275,7 +298,14 @@ async def start_scheduler():
     if reaped:
         logger.info("Reaped %d orphaned 'running' job run(s)", reaped)
 
-    _scheduler = AsyncIOScheduler()
+    # APScheduler's default misfire grace is 1s: when the top-of-interval
+    # burst kept the executor busy, a job that started 1.8s late was SKIPPED
+    # outright ("Run time of job ... was missed by 0:00:01") — ~190 skipped
+    # runs on a bad day. Give every job two minutes of slack, and collapse a
+    # backlog of missed fires into one run.
+    _scheduler = AsyncIOScheduler(
+        job_defaults={"coalesce": True, "misfire_grace_time": 120}
+    )
 
     # News fetch+classify is the ONLY job that spends Claude tokens. When
     # news_feeds_minutes <= 0 it is disabled entirely and runs only on demand
@@ -420,6 +450,14 @@ async def start_scheduler():
         _job_sifma,
         IntervalTrigger(hours=6),
         id="sifma",
+        max_instances=1,
+        replace_existing=True,
+    )
+
+    _scheduler.add_job(
+        _job_movers,
+        IntervalTrigger(minutes=30),
+        id="movers",
         max_instances=1,
         replace_existing=True,
     )

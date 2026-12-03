@@ -56,6 +56,12 @@ export const qk = {
   percentilesBatch: (ids: string[], windowDays: number) =>
     ['percentiles', windowDays, [...ids].sort().join(',')] as const,
 
+  // Home: what changed / pins / watchlist hits
+  movers: ['movers'] as const,
+  pins: ['pins'] as const,
+  watchlistHits: ['watchlists', 'hits'] as const,
+  articleCounts: (params: Record<string, unknown>) => ['article-counts', params] as const,
+
   // Watchlists
   watchlists: ['watchlists'] as const,
   watchlistResults: (id: string) => ['watchlists', id, 'results'] as const,
