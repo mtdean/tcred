@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Weekday 07:00 local refresh of macrobot forecasts + TCRED bundle.
+     REPO_PATH is substituted by install.sh. If the Mac is asleep at 07:00,
+     launchd runs the job once on wake. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.macrobot.daily-refresh</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>REPO_PATH/scripts/daily_refresh.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>REPO_PATH</string>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
+  <key>StandardOutPath</key>
+  <string>REPO_PATH/logs/launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>REPO_PATH/logs/launchd.err.log</string>
+</dict>
+</plist>

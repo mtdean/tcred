@@ -5,6 +5,25 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from macrobot.config import SETTINGS
+
+
+@pytest.fixture(autouse=True)
+def _isolated_forecast_dir(tmp_path_factory):
+    """Point SETTINGS.forecast_dir at a temp dir for every test.
+
+    Code paths that default to `SETTINGS.forecast_dir` (the TCRED export in
+    `update_forecasts`, the store, vintage snapshots, side CSVs) otherwise read
+    and overwrite the real `data/forecasts/` artifacts during `pytest`.
+    SETTINGS is a frozen dataclass, hence `object.__setattr__`.
+    """
+    original = SETTINGS.forecast_dir
+    object.__setattr__(SETTINGS, "forecast_dir", tmp_path_factory.mktemp("forecasts"))
+    try:
+        yield
+    finally:
+        object.__setattr__(SETTINGS, "forecast_dir", original)
+
 
 def _ns_loadings(maturities: np.ndarray, lam: float = 0.0609) -> np.ndarray:
     """Nelson-Siegel level/slope/curvature loadings (maturities in months)."""
