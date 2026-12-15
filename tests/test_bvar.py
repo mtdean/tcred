@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from macrobot.data.base import Panel
 from macrobot.models.macro.bvar import BVARConfig, BVARMinnesotaModel
@@ -11,12 +12,16 @@ from macrobot.models.macro.bvar import BVARConfig, BVARMinnesotaModel
 def _synthetic_var(T: int = 300, n_vars: int = 4, p: int = 2,
                    seed: int = 42) -> tuple[pd.DataFrame, np.ndarray]:
     """Simulate a stable VAR(p) and return both the data and the true coefficient
-    matrix (n_vars × (1 + n_vars · p), col 0 = intercept = 0)."""
+    matrix (n_vars × (1 + n_vars · p), col 0 = intercept = 0).
+
+    Row sums of the lag matrices are 0.6 (lag 1) + 0.3 (lag 2) = 0.9 < 1, so the
+    process is stationary. (Until 2026-12-15 they summed to 1.125: the series
+    exploded to ~1e10 and moved in lockstep.)"""
     rng = np.random.default_rng(seed)
     # Build a stable transition matrix per lag (diagonal-dominant, decaying with lag)
     A = np.zeros((n_vars, n_vars, p))
     for lag in range(p):
-        A[:, :, lag] = (0.6 / (lag + 1)) * np.eye(n_vars)
+        A[:, :, lag] = (0.45 / (lag + 1)) * np.eye(n_vars)
         # Small cross effects so the model has something to recover
         for i in range(n_vars):
             j = (i + 1) % n_vars
@@ -51,27 +56,58 @@ def test_bvar_recovers_coefficients_on_synthetic_var():
     assert err < cfg.coef_recovery_tol, f"max |coef error| = {err:.3f} too large"
 
 
-def test_bvar_prior_shrinks_when_data_is_short():
-    """With a very tight prior and a short sample, the posterior mean should be
-    pulled *toward* the prior (random walk for own-lag, 0 elsewhere) and away
-    from raw OLS — a basic check that the Minnesota dummy observations bite."""
+@pytest.mark.parametrize("delta", [0.0, 1.0])
+def test_bvar_prior_shrinks_when_data_is_short(delta: float):
+    """With a very tight prior and a short sample, each own first lag should be
+    pulled toward the prior mean δ and away from raw OLS."""
     df, _ = _synthetic_var(T=40)
-    # Loose vs tight prior on the same short sample
-    cfg_loose = BVARConfig(p=2, overall_tightness=10.0,
-                           panel={c: 1 for c in df.columns}, min_obs_per_series=20)
-    cfg_tight = BVARConfig(p=2, overall_tightness=0.01,
-                           panel={c: 1 for c in df.columns}, min_obs_per_series=20)
-    f_loose = BVARMinnesotaModel(cfg_loose).fit(Panel(frame=df, source="synthetic"))._fit
-    f_tight = BVARMinnesotaModel(cfg_tight).fit(Panel(frame=df, source="synthetic"))._fit
-    # Tight prior should keep diagonal of first-lag block closer to the
-    # prior_persistence (= 1.0 by default for own-lag) than the loose one does.
+    common = dict(p=2, panel={c: 1 for c in df.columns}, min_obs_per_series=20,
+                  prior_persistence=delta)
+    f_loose = BVARMinnesotaModel(BVARConfig(overall_tightness=10.0, **common)).fit(
+        Panel(frame=df, source="synthetic"))._fit
+    f_tight = BVARMinnesotaModel(BVARConfig(overall_tightness=0.01, **common)).fit(
+        Panel(frame=df, source="synthetic"))._fit
     n_vars = f_loose.coef.shape[0]
-    own_first_lag_loose = np.array([f_loose.coef[i, 1 + i] for i in range(n_vars)])
-    own_first_lag_tight = np.array([f_tight.coef[i, 1 + i] for i in range(n_vars)])
-    # |tight - 1| should be ≤ |loose - 1| on average (shrinkage toward 1.0)
-    assert (np.abs(own_first_lag_tight - 1.0).mean()
-            < np.abs(own_first_lag_loose - 1.0).mean()), (
-        f"tight {own_first_lag_tight} not closer to 1 than loose {own_first_lag_loose}")
+    own_loose = np.array([f_loose.coef[i, 1 + i] for i in range(n_vars)])
+    own_tight = np.array([f_tight.coef[i, 1 + i] for i in range(n_vars)])
+    assert np.abs(own_tight - delta).mean() < np.abs(own_loose - delta).mean()
+    assert np.abs(own_tight - delta).max() < 0.05
+
+
+def test_bvar_cross_tightness_shrinks_only_cross_lags():
+    """μ must bite: a smaller μ pulls cross-variable coefficients toward 0 while
+    leaving own lags (almost) unchanged. (Before 2026-12-15 μ was ignored.)"""
+    df, _ = _synthetic_var(T=80)
+    common = dict(p=2, overall_tightness=0.2, panel={c: 1 for c in df.columns},
+                  min_obs_per_series=20)
+    loose = BVARMinnesotaModel(BVARConfig(cross_tightness=1.0, **common)).fit(
+        Panel(frame=df, source="synthetic"))._fit.coef
+    tight = BVARMinnesotaModel(BVARConfig(cross_tightness=0.01, **common)).fit(
+        Panel(frame=df, source="synthetic"))._fit.coef
+    n = df.shape[1]
+    own = np.zeros_like(loose, dtype=bool)
+    for lag in range(2):
+        for i in range(n):
+            own[i, 1 + lag * n + i] = True
+    cross = ~own
+    cross[:, 0] = False                                    # intercept
+    assert np.abs(tight[cross]).max() < 0.02
+    assert np.abs(loose[cross]).mean() > 5 * np.abs(tight[cross]).mean()
+
+
+def test_bvar_is_invariant_to_units():
+    """σ_i/σ_j scaling: quoting one series in different units (×100) must give
+    the same forecasts for every series, in that series' own units. (Before
+    2026-12-15 the prior ignored σ, so rescaling changed the fit.)"""
+    df, _ = _synthetic_var(T=60)
+    cfg = BVARConfig(p=2, overall_tightness=0.2, panel={c: 1 for c in df.columns},
+                     min_obs_per_series=20)
+    scaled = df.copy()
+    scaled["x2"] = scaled["x2"] * 100.0
+    a = BVARMinnesotaModel(cfg).fit(Panel(frame=df, source="s"))._forecast_path(4)
+    b = BVARMinnesotaModel(cfg).fit(Panel(frame=scaled, source="s"))._forecast_path(4)
+    b[:, 1] /= 100.0
+    np.testing.assert_allclose(a, b, rtol=1e-6, atol=1e-9)
 
 
 def test_bvar_forecast_shape_and_bands():
