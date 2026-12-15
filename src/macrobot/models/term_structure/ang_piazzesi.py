@@ -43,6 +43,7 @@ delivering interpretability rather than fit improvement.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -138,7 +139,7 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
     paper = PAPER
 
     def __init__(self, config: AngPiazzesiConfig | None = None) -> None:
-        self.config = config or AngPiazzesiConfig()
+        self.config: AngPiazzesiConfig = config or AngPiazzesiConfig()
         self._fit: AngPiazzesiFit | None = None
 
     # --- data ----------------------------------------------------------------------
@@ -162,7 +163,7 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
 
         cfg = config or AngPiazzesiConfig()
         fred = FredSource()
-        fetch_kw: dict[str, object] = {}
+        fetch_kw: dict[str, date | None] = {}
         if start is not None:
             fetch_kw["start"] = start
         if end is not None:
@@ -356,7 +357,10 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
         return self
 
     @staticmethod
-    def _recurse(mu, Phi, Sigma, sigma2, delta0, delta1, lam0, lam1, n_max):
+    def _recurse(
+        mu: np.ndarray, Phi: np.ndarray, Sigma: np.ndarray, sigma2: float,
+        delta0: float, delta1: np.ndarray, lam0: np.ndarray, lam1: np.ndarray, n_max: int,
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Affine recursions; returns A (n_max+1,) and B (n_max+1, K).
         Same form as ACM — see `models/term_structure/acm.py` for derivation."""
         K = len(mu)
@@ -371,7 +375,9 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
         return A, B
 
     @staticmethod
-    def _yields(A, B, X, maturities):
+    def _yields(
+        A: np.ndarray, B: np.ndarray, X: np.ndarray, maturities: Sequence[int] | np.ndarray,
+    ) -> np.ndarray:
         out = np.empty((X.shape[0], len(maturities)))
         for j, n in enumerate(maturities):
             out[:, j] = -(A[n] + X @ B[n]) / n

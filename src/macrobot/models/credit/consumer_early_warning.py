@@ -151,7 +151,7 @@ class ConsumerEarlyWarningModel(MacroModel):
     config: EarlyWarningConfig
 
     def __init__(self, config: EarlyWarningConfig | None = None) -> None:
-        self.config = config or EarlyWarningConfig()
+        self.config: EarlyWarningConfig = config or EarlyWarningConfig()
         self.fits: dict[str, IndicatorFit] = {}
         self.segments: dict[str, dict[str, float]] = {}
         self.target_level = float("nan")

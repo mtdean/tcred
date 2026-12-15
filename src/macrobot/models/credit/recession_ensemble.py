@@ -28,7 +28,7 @@ doesn't refit anything; it just queries each model for its current snapshot
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -87,7 +87,7 @@ class RecessionEnsembleModel(MacroModel):
         ebp: ExcessBondPremiumModel | None = None,
         nfci: NationalFinancialConditionsIndexModel | None = None,
     ) -> None:
-        self.config = config or RecessionEnsembleConfig()
+        self.config: RecessionEnsembleConfig = config or RecessionEnsembleConfig()
         self.sahm = sahm
         self.yc = yc
         self.ebp = ebp
@@ -100,7 +100,7 @@ class RecessionEnsembleModel(MacroModel):
     def from_fred(
         cls,
         config: RecessionEnsembleConfig | None = None,
-        **fetch_kw: object,
+        **fetch_kw: Any,
     ) -> RecessionEnsembleModel:
         """Build every enabled component live via its own `from_fred`, then fit.
 

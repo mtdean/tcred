@@ -57,7 +57,8 @@ def main(argv: list[str] | None = None) -> int:
 
     fc = model.forecast().frame.set_index("variable")["point"]
     print(f"\n  current EBP: {fc['ebp']:+.2f} pp | GZ spread: {fc['gz_spread']:.2f} pp")
-    print(f"  current P(recession within {args.horizon}m): {fc[f'recession_prob_{args.horizon}m']:.1%}")
+    prob = fc[f"recession_prob_{args.horizon}m"]
+    print(f"  current P(recession within {args.horizon}m): {prob:.1%}")
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

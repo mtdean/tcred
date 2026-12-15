@@ -79,7 +79,7 @@ class FloatingRateCreditModel(MacroModel):
     config: FloatingRateConfig
 
     def __init__(self, config: FloatingRateConfig | None = None) -> None:
-        self.config = config or FloatingRateConfig()
+        self.config: FloatingRateConfig = config or FloatingRateConfig()
         self._path: pd.Series | None = None    # index = months ahead (0..N), % p.a.
         self.curve_source: str = "unfitted"
         self.pensford_age_days: int | None = None   # age of the newest on-disk curve

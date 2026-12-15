@@ -22,7 +22,7 @@ if not os.environ.get("FRED_API_KEY"):
             os.environ["FRED_API_KEY"] = line.split("=", 1)[1].strip()
             break
 
-from macrobot.data.fred import FredSource
+from macrobot.data.fred import FredSource  # noqa: E402 (after sys.path setup)
 
 # (series_id, start) — `None` means no start, just whatever FRED returns.
 PAIRS: list[tuple[str, date | None]] = [

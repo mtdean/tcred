@@ -54,7 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     from macrobot.scenarios.report import scenario_to_csv_and_png
 
     print("Fitting SW (calibrated, no data fit) ...")
-    sw = SmetsWoutersModel(); sw.solve()
+    sw = SmetsWoutersModel()
+    sw.solve()
 
     print(f"Fitting ACM from FRED CMT curve, {args.start} → today ...")
     acm = ACMModel.from_fred(

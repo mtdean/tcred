@@ -34,7 +34,8 @@ def test_sw_invert_recovers_pinned_observables():
     """Pin {dy, pinfobs, robs} for 8 quarters; back-solved shocks, after simulate(),
     recreate the pinned cells. With 24 constraints and 56 (=8·7) shock unknowns
     the LS solver matches exactly."""
-    m = SmetsWoutersModel(); m.solve()
+    m = SmetsWoutersModel()
+    m.solve()
     H = 8
     target = pd.DataFrame(np.nan, index=pd.RangeIndex(1, H + 1, name="step"),
                           columns=OBSERVABLES)
@@ -59,7 +60,8 @@ def test_sw_invert_recovers_pinned_observables():
 def test_sw_simulate_signs_under_pure_monetary_tightening():
     """Construct a shock sequence with a single +1·σ monetary innovation and
     confirm the simulated path matches the canonical IRF signs (r↑, y↓, π↓)."""
-    m = SmetsWoutersModel(); m.solve()
+    m = SmetsWoutersModel()
+    m.solve()
     shocks = ShockSequence.zeros(["ea", "eb", "eg", "eqs", "em", "epinf", "ew"], 8)
     shocks.frame.loc[1, "em"] = m.config.sig_em
     f = m.simulate(shocks)
@@ -135,7 +137,8 @@ def test_ccar_severely_adverse_runs_through_sw_acm_ebp(synthetic_curve):
     the floor, ACM term premium at 10y falls between q1 and q3 (flight-to-
     quality), and the 12m recession probability rises into the recession phase.
     """
-    sw = SmetsWoutersModel(); sw.solve()
+    sw = SmetsWoutersModel()
+    sw.solve()
     acm = ACMModel(ACMConfig(n_factors=3, max_maturity=120,
                              report_maturities=(3, 12, 60, 120))).fit(
         Panel(frame=synthetic_curve, source="synthetic"))
@@ -212,7 +215,8 @@ def test_run_ccar_scenario_on_real_fed_path_offline(synthetic_curve):
 
     from macrobot.scenarios.fed_ccar import load_fed_ccar
 
-    sw = SmetsWoutersModel(); sw.solve()
+    sw = SmetsWoutersModel()
+    sw.solve()
     acm = ACMModel(ACMConfig(n_factors=3, max_maturity=120,
                              report_maturities=(3, 12, 60, 120))).fit(
         Panel(frame=synthetic_curve, source="synthetic"))
@@ -270,7 +274,8 @@ def test_scenario_report_summary_columns(synthetic_curve):
     implied shocks."""
     from macrobot.scenarios.report import scenario_summary
 
-    sw = SmetsWoutersModel(); sw.solve()
+    sw = SmetsWoutersModel()
+    sw.solve()
     acm = ACMModel(ACMConfig(n_factors=3, max_maturity=120,
                              report_maturities=(3, 12, 60, 120))).fit(
         Panel(frame=synthetic_curve, source="synthetic"))
@@ -295,7 +300,8 @@ def test_scenario_to_csv_and_png_writes_artifacts(synthetic_curve, tmp_path):
     written iff matplotlib is importable."""
     from macrobot.scenarios.report import scenario_to_csv_and_png
 
-    sw = SmetsWoutersModel(); sw.solve()
+    sw = SmetsWoutersModel()
+    sw.solve()
     acm = ACMModel(ACMConfig(n_factors=3, max_maturity=120,
                              report_maturities=(3, 60, 120))).fit(
         Panel(frame=synthetic_curve, source="synthetic"))
@@ -317,7 +323,8 @@ def test_run_ccar_scenario_persists_to_store(synthetic_curve, tmp_path):
     """If a `ForecastStore` is passed, every model's tagged forecast lands in it."""
     from macrobot.forecasts.store import ForecastStore
 
-    sw = SmetsWoutersModel(); sw.solve()
+    sw = SmetsWoutersModel()
+    sw.solve()
     acm = ACMModel(ACMConfig(n_factors=3, max_maturity=120,
                              report_maturities=(3, 60, 120))).fit(
         Panel(frame=synthetic_curve, source="synthetic"))

@@ -52,7 +52,7 @@ class YCProbitFit:
     beta: np.ndarray                           # [intercept, slope]
     auc: float
     horizon_m: int
-    panel: pd.DataFrame                        # aligned slope + recession + forward-recession target
+    panel: pd.DataFrame                        # slope + recession + forward target
 
 
 class YieldCurveProbitModel(MacroModel):
@@ -62,7 +62,7 @@ class YieldCurveProbitModel(MacroModel):
     paper = PAPER
 
     def __init__(self, config: YCProbitConfig | None = None) -> None:
-        self.config = config or YCProbitConfig()
+        self.config: YCProbitConfig = config or YCProbitConfig()
         self._fit: YCProbitFit | None = None
 
     # --- data ----------------------------------------------------------------------
@@ -81,7 +81,7 @@ class YieldCurveProbitModel(MacroModel):
         from macrobot.data.fred import FredSource
 
         cfg = config or YCProbitConfig()
-        fetch_kw: dict[str, object] = {}
+        fetch_kw: dict[str, date | None] = {}
         if start is not None:
             fetch_kw["start"] = start
         if end is not None:

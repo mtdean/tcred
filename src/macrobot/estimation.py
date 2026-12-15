@@ -7,6 +7,7 @@ ROC AUC. Factor new shared estimators here rather than per-model.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -361,13 +362,13 @@ def log_prior(value: float, dist: str, mean: float, std: float) -> float:
 
 
 def rwmh(
-    log_post,
+    log_post: Callable[[np.ndarray], float],
     x0: np.ndarray,
     prop_cov: np.ndarray,
     *,
     n_iter: int = 10000,
     seed: int = 0,
-):
+) -> tuple[np.ndarray, float]:
     """Random-walk Metropolis-Hastings. Returns (chain, acceptance_rate).
 
     `log_post(x)` returns the log posterior (use -inf for out-of-support). `prop_cov` is the

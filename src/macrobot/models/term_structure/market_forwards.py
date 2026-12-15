@@ -62,7 +62,7 @@ class MarketForwardsModel(MacroModel):
     config: MarketForwardsConfig
 
     def __init__(self, config: MarketForwardsConfig | None = None) -> None:
-        self.config = config or MarketForwardsConfig()
+        self.config: MarketForwardsConfig = config or MarketForwardsConfig()
         self._curve: pd.Series | None = None   # latest zero curve, index = months
 
     # --- data ----------------------------------------------------------------------

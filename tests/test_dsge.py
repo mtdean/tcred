@@ -7,7 +7,10 @@ import pandas as pd
 
 from macrobot.models.dsge import nk_small as nk
 from macrobot.models.dsge.smets_wouters import (
-    SHOCKS, VARS, SmetsWoutersModel, measurement,
+    SHOCKS,
+    VARS,
+    SmetsWoutersModel,
+    measurement,
 )
 from macrobot.solvers.linre import variance_decomposition
 
@@ -50,7 +53,8 @@ def test_sw_monetary_irf_signs_and_reproduce():
 
 
 def test_sw_technology_and_spending_irf_signs():
-    m = SmetsWoutersModel(); m.solve()
+    m = SmetsWoutersModel()
+    m.solve()
     a = m.irf("ea", horizon=12)
     assert a["y"].iloc[0] > 0 and a["pinf"].iloc[0] < 0   # supply shock
     g = m.irf("eg", horizon=12)
@@ -63,7 +67,8 @@ def test_sw_monetary_shock_peak_magnitudes_match_swfig4():
     Allow generous bands so we catch sign/magnitude bugs without breaking on the small
     coefficient drift expected from calibration vs. our reproduction. (Reference: SW2007,
     AER 97(3), Fig. 4, p. 597.)"""
-    m = SmetsWoutersModel(); m.solve()
+    m = SmetsWoutersModel()
+    m.solve()
     mon = m.irf("em", horizon=20)
     # r: positive on impact, peak in [+0.05, +0.30] over q0–8 (annualized FFR % per qtr)
     r_peak = float(mon["r"].iloc[:9].abs().max())
@@ -87,7 +92,8 @@ def test_sw_risk_premium_shock_has_dual_channel_dynamics():
     the Euler and pulls consumption down, and (ii) raises pk and drives investment up via
     the Q channel. Catching only one of the two channels means a coefficient was lost in
     `build_canonical`."""
-    m = SmetsWoutersModel(); m.solve()
+    m = SmetsWoutersModel()
+    m.solve()
     rp = m.irf("eb", horizon=10)
     # Euler channel: positive b → c falls on impact (contractionary on consumption)
     assert rp["c"].iloc[0] < -0.01, (
@@ -102,7 +108,8 @@ def test_sw_risk_premium_shock_has_dual_channel_dynamics():
 
 
 def test_sw_fevd_shares_sum_to_one():
-    m = SmetsWoutersModel(); st = m.solve()
+    m = SmetsWoutersModel()
+    st = m.solve()
     sig = np.array([getattr(m.config, f"sig_{s}") for s in SHOCKS])
     fevd = variance_decomposition(st, sig, horizon=40)
     assert fevd.shape == (len(VARS), len(SHOCKS))
@@ -113,7 +120,8 @@ def test_sw_fevd_shares_sum_to_one():
 
 
 def test_sw_kalman_loglik_finite_on_simulated_data():
-    m = SmetsWoutersModel(); st = m.solve()
+    m = SmetsWoutersModel()
+    st = m.solve()
     n, k = len(VARS), len(SHOCKS)
     P, Q = st.P, st.Q
     rng = np.random.default_rng(0)

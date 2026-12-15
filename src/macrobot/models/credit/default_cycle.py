@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -153,7 +154,9 @@ class DefaultCycleModel(MacroModel):
         return (*_DRIVERS, *(col for col, _ in self.config.extra_drivers))
 
     @classmethod
-    def from_fred(cls, config: DefaultCycleConfig | None = None, **fetch_kw) -> DefaultCycleModel:
+    def from_fred(
+        cls, config: DefaultCycleConfig | None = None, **fetch_kw: Any
+    ) -> DefaultCycleModel:
         from macrobot.data.fred import FredSource
 
         cfg = config or cls.config_cls()

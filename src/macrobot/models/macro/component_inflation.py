@@ -97,7 +97,7 @@ class ComponentInflationModel(MacroModel):
     config: ComponentInflationConfig
 
     def __init__(self, config: ComponentInflationConfig | None = None) -> None:
-        self.config = config or ComponentInflationConfig()
+        self.config: ComponentInflationConfig = config or ComponentInflationConfig()
         self._fits: dict[str, _CompFit] = {}
         self._weights: pd.Series | None = None
         self._agg_sigma: float = float("nan")

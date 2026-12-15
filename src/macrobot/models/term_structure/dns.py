@@ -98,7 +98,7 @@ class DynamicNelsonSiegelModel(MacroModel):
     paper = PAPER
 
     def __init__(self, config: DNSConfig | None = None) -> None:
-        self.config = config or DNSConfig()
+        self.config: DNSConfig = config or DNSConfig()
         self._fit: DNSFit | None = None
 
     # --- data ----------------------------------------------------------------------
@@ -119,7 +119,7 @@ class DynamicNelsonSiegelModel(MacroModel):
         from macrobot.data.fred import FredSource
 
         cfg = config or DNSConfig()
-        fetch_kw: dict[str, object] = {}
+        fetch_kw: dict[str, date | None] = {}
         if start is not None:
             fetch_kw["start"] = start
         if end is not None:

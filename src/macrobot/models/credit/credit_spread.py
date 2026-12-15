@@ -65,6 +65,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -141,7 +142,9 @@ class _SpreadFit:
     n_obs: int
 
 
-def weighted_quantile(x: np.ndarray, w: np.ndarray, taus: Sequence[float]) -> np.ndarray:
+def weighted_quantile(
+    x: np.ndarray, w: np.ndarray, taus: Sequence[float] | np.ndarray,
+) -> np.ndarray:
     """Quantiles of a weighted sample (weights need not sum to 1)."""
     order = np.argsort(x)
     xs, cw = x[order], np.cumsum(w[order])
@@ -202,7 +205,9 @@ class CreditSpreadModel(MacroModel):
                 c.proxy_series]
 
     @classmethod
-    def from_fred(cls, config: CreditSpreadConfig | None = None, **fetch_kw) -> CreditSpreadModel:
+    def from_fred(
+        cls, config: CreditSpreadConfig | None = None, **fetch_kw: Any
+    ) -> CreditSpreadModel:
         from macrobot.data.fred import FredSource
 
         cfg = config or CreditSpreadConfig()

@@ -69,8 +69,10 @@ def ccar_severely_adverse_2026_analog(horizon_q: int = 13) -> Scenario:
          3.30, 3.50, 3.70, 3.85, 3.95],
         dtype=float,
     )
-    y_3m = nan.copy(); y_3m[: min(h, len(base_3m_a))] = base_3m_a[: min(h, len(base_3m_a))]
-    y_120m = nan.copy(); y_120m[: min(h, len(base_10y_a))] = base_10y_a[: min(h, len(base_10y_a))]
+    y_3m = nan.copy()
+    y_3m[: min(h, len(base_3m_a))] = base_3m_a[: min(h, len(base_3m_a))]
+    y_120m = nan.copy()
+    y_120m[: min(h, len(base_10y_a))] = base_10y_a[: min(h, len(base_10y_a))]
 
     # --- BBB OAS-style credit-spread (percentage points) — proxy for EBP in the probit
     base_bbb = np.array(
@@ -78,7 +80,8 @@ def ccar_severely_adverse_2026_analog(horizon_q: int = 13) -> Scenario:
          2.40, 2.20, 2.10, 2.00, 2.00],
         dtype=float,
     )
-    bbb = nan.copy(); bbb[: min(h, len(base_bbb))] = base_bbb[: min(h, len(base_bbb))]
+    bbb = nan.copy()
+    bbb[: min(h, len(base_bbb))] = base_bbb[: min(h, len(base_bbb))]
 
     frame = pd.DataFrame(
         {

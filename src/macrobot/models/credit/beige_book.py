@@ -165,7 +165,7 @@ class BeigeBookCreditModel(MacroModel):
     config: BeigeBookConfig
 
     def __init__(self, config: BeigeBookConfig | None = None) -> None:
-        self.config = config or BeigeBookConfig()
+        self.config: BeigeBookConfig = config or BeigeBookConfig()
         self.index: pd.DataFrame | None = None   # per release: stress, ease, net, tone, z's
 
     def required_series(self) -> list[str]:

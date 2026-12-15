@@ -1,8 +1,6 @@
 """Build docs/notebooks/credit/03_sahm.ipynb."""
 from __future__ import annotations
 
-from datetime import date
-
 from _notebook_helpers import build_and_execute, code, md
 
 START = "1960-01-01"
@@ -56,7 +54,7 @@ always right, but it lags the cycle by a few quarters.
 - `UNRATE` — civilian unemployment rate, monthly.
 - `USREC` — NBER recession indicator (for evaluation, not the signal itself).
 """),
-        code(rf"""
+        code(r"""
 import sys
 from datetime import date
 from pathlib import Path
@@ -74,8 +72,8 @@ from macrobot.models.credit.sahm import SahmConfig, SahmRuleModel
 
 sahm = SahmRuleModel.from_fred(SahmConfig())
 fit = sahm._fit
-print(f"Observations: {{len(fit.panel)}} months "
-      f"({{fit.panel.index.min().date()}} → {{fit.panel.index.max().date()}})")
+print(f"Observations: {len(fit.panel)} months "
+      f"({fit.panel.index.min().date()} → {fit.panel.index.max().date()})")
 """),
         md(r"""
 ## 3. The signal in flight

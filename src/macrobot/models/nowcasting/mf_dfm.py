@@ -153,7 +153,7 @@ class MixedFrequencyDFM(MacroModel):
     config: MFDFMConfig
 
     def __init__(self, config: MFDFMConfig | None = None) -> None:
-        self.config = config or MFDFMConfig()
+        self.config: MFDFMConfig = config or MFDFMConfig()
         self._fit: MFDFMFit | None = None
 
     # --- data ----------------------------------------------------------------------

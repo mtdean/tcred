@@ -506,8 +506,8 @@ def backtest_spread_density(
         for t in origins:
             y = s.loc[:t].to_numpy()
             ls, s0, act = np.log(y), float(y[-1]), float(s.shift(-h).loc[t])
-            q = s0 * np.exp(weighted_quantile(
-                *change_sample(ls, h, analog_frac=frac, analog_weight=weight), taus))
+            x_chg, w_chg = change_sample(ls, h, analog_frac=frac, analog_weight=weight)
+            q = s0 * np.exp(weighted_quantile(x_chg, w_chg, taus))
             q_lvl = s0 + np.quantile(y[h:] - y[:-h], taus)
             mu = y.mean()
             phi = float(np.sum((y[1:] - mu) * (y[:-1] - mu)) / np.sum((y[:-1] - mu) ** 2))

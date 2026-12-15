@@ -150,19 +150,19 @@ def _segment_specs() -> tuple[AssetClassSpec, ...]:
             out.append(AssetClassSpec(key, STATES[code], "loss", f"d_{key}",
                                       (f"u_{lc}", extra.format(lc=lc)), measure,
                                       template.format(code=code)))
-    for prod, (plabel, extra) in AGE_PRODUCTS.items():
+    for prod, (plabel, age_extra) in AGE_PRODUCTS.items():
         for band, blabel in AGE_BANDS:
             out.append(AssetClassSpec(
                 f"age_{prod.lower()}_{band.lower()}", f"{plabel}, {blabel}", "loss",
-                f"d_age_{prod.lower()}_{band.lower()}", ("d_u", *extra),
+                f"d_age_{prod.lower()}_{band.lower()}", ("d_u", *age_extra),
                 f"flow into 90+ days late, {plabel.lower()}",
                 f"nyfed:HHDC_AGE_{prod}_{band}"))
     for prefix, bands in (("score", SCORE_BANDS), ("inc", INCOME_BANDS)):
-        for prod, (plabel, field_, extra) in CCE_PRODUCTS.items():
+        for prod, (plabel, field_, cce_extra) in CCE_PRODUCTS.items():
             for band, (blabel, tag) in bands.items():
                 key = f"{prefix}_{prod}_{band}"
                 out.append(AssetClassSpec(
-                    key, f"{plabel}, {blabel.lower()}", "loss", f"d_{key}", ("d_u", *extra),
+                    key, f"{plabel}, {blabel.lower()}", "loss", f"d_{key}", ("d_u", *cce_extra),
                     "share of borrowers severely delinquent",
                     f"cce:CCE_US_{tag}_{field_}_DPD90"))
     out.append(AssetClassSpec("mix_subprime", "Consumers with a subprime score", "loss",
@@ -216,9 +216,11 @@ class ConsumerSegmentModel(ABFCollateralModel):
         def q(sid: str) -> pd.Series:
             return fred.get_series(sid, **fetch).values.astype(float).resample("QE").mean()
 
-        frame = pd.DataFrame({"d_u": q("UNRATE").diff(4)})
+        # Collect columns, frame once (hundreds of equations); index = UNRATE's.
+        cols: dict[str, pd.Series] = {"d_u": q("UNRATE").diff(4)}
+        base_index = cols["d_u"].index
         for target, sid in NATIONAL.items():
-            frame[target] = np.log(q(sid)).diff(4) * 100.0
+            cols[target] = np.log(q(sid)).diff(4) * 100.0
         levels: dict[str, tuple[float, pd.Timestamp]] = {}
         means: dict[str, float] = {}
         for spec in cfg.classes:
@@ -235,11 +237,13 @@ class ConsumerSegmentModel(ABFCollateralModel):
             else:
                 s = q(sid)
             # a state unemployment *rate* changes in points, not per cent
-            cls._add_target(frame, spec, s, cfg, levels, means,
+            cls._add_target(cols, spec, s, cfg, levels, means,
                             pct=spec.target.startswith("h_"))
-            if "_SCORE_" in sid and spec.target in frame:
+            if "_SCORE_" in sid and spec.target in cols:
                 lo, hi = (pd.Timestamp(d) for d in SCORE_BREAK)
-                frame.loc[(frame.index >= lo) & (frame.index <= hi), spec.target] = np.nan
+                c = cols[spec.target]
+                cols[spec.target] = c.mask((c.index >= lo) & (c.index <= hi))
+        frame = pd.DataFrame(cols).reindex(base_index)
         frame = frame[frame.index >= pd.Timestamp(cfg.sample_start)]
         model = cls(cfg)
         model._levels = levels

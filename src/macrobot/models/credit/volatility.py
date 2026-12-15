@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -95,7 +96,7 @@ class VolatilityModel(MacroModel):
         return [series for _, series, _ in self.config.targets]
 
     @classmethod
-    def from_fred(cls, config: VolatilityConfig | None = None, **fetch_kw) -> VolatilityModel:
+    def from_fred(cls, config: VolatilityConfig | None = None, **fetch_kw: Any) -> VolatilityModel:
         from macrobot.data.fred import FredSource
 
         cfg = config or VolatilityConfig()

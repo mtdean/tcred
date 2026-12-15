@@ -29,6 +29,7 @@ Units: spreads in basis points; composite stress as a z-score.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -95,7 +96,9 @@ class FundingStressModel(MacroModel):
         return out
 
     @classmethod
-    def from_fred(cls, config: FundingStressConfig | None = None, **fetch_kw) -> FundingStressModel:
+    def from_fred(
+        cls, config: FundingStressConfig | None = None, **fetch_kw: Any
+    ) -> FundingStressModel:
         from macrobot.data.fred import FredSource
 
         cfg = config or FundingStressConfig()

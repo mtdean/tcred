@@ -15,7 +15,8 @@ Units: spreads/EBP in percentage points; predictors as provided.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -66,7 +67,7 @@ class ExcessBondPremiumModel(MacroModel):
     )
 
     def __init__(self, config: EBPConfig | None = None) -> None:
-        self.config = config or EBPConfig()
+        self.config: EBPConfig = config or EBPConfig()
         self._fit: EBPFit | None = None
 
     # --- data -----------------------------------------------------------------------
@@ -75,7 +76,7 @@ class ExcessBondPremiumModel(MacroModel):
         return [c.slope_series, c.ffr_series, c.cpi_series, c.recession_series]
 
     @classmethod
-    def from_fred(cls, config: EBPConfig | None = None, **fetch_kw) -> "ExcessBondPremiumModel":
+    def from_fred(cls, config: EBPConfig | None = None, **fetch_kw: Any) -> ExcessBondPremiumModel:
         """Assemble the panel from the Fed EBP CSV + FRED controls + NBER recession, then fit."""
         from macrobot.data.fred import FredSource
 
@@ -99,7 +100,7 @@ class ExcessBondPremiumModel(MacroModel):
         return model.fit(Panel(frame=panel, source="fred+fed"))
 
     # --- estimation -----------------------------------------------------------------
-    def fit(self, data: Panel) -> "ExcessBondPremiumModel":
+    def fit(self, data: Panel) -> ExcessBondPremiumModel:
         cfg = self.config
         df = data.frame.dropna().sort_index()
         for col in (*cfg.predictors, "recession"):
@@ -176,7 +177,7 @@ class ExcessBondPremiumModel(MacroModel):
     def coefficients(self) -> dict[str, float]:
         f = self._require_fit()
         names = ["intercept", *f.predictors]
-        return dict(zip(names, f.beta.tolist()))
+        return dict(zip(names, f.beta.tolist(), strict=True))
 
     def reproduce(self) -> ReproReport:
         """In-sample AUC of the recession probit vs. a literature benchmark.

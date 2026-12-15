@@ -20,8 +20,10 @@ annualized percent on the way out.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -92,7 +94,7 @@ class ACMModel(MacroModel):
     )
 
     def __init__(self, config: ACMConfig | None = None) -> None:
-        self.config = config or ACMConfig()
+        self.config: ACMConfig = config or ACMConfig()
         self._fit: ACMFit | None = None
 
     # --- data ----------------------------------------------------------------------
@@ -100,7 +102,7 @@ class ACMModel(MacroModel):
         return list(self.config.fred_series)
 
     @classmethod
-    def from_fred(cls, config: ACMConfig | None = None, **fetch_kw) -> ACMModel:
+    def from_fred(cls, config: ACMConfig | None = None, **fetch_kw: Any) -> ACMModel:
         """Build, fetch the FRED CMT curve, interpolate to a monthly grid, and fit.
         The terminal-rate anchor is fetched as-of the same window (honors `end=`)."""
         from macrobot.data.curves import cmt_panel_to_grid
@@ -183,7 +185,7 @@ class ACMModel(MacroModel):
         E = rx - Zr @ breg
         sigma2 = float((E**2).sum() / E.size)
 
-        # Recover prices of risk: lambda1 = (b'b)^-1 b'c ; lambda0 = (b'b)^-1 b'(a + .5(B* vecS + s2))
+        # Prices of risk: lambda1 = (b'b)^-1 b'c ; lambda0 = (b'b)^-1 b'(a + .5(B* vecS + s2))
         BtB_inv = np.linalg.pinv(beta.T @ beta)
         lambda1 = BtB_inv @ beta.T @ c                   # K x K
         Bstar = np.array([np.outer(beta[m], beta[m]).flatten() for m in range(beta.shape[0])])
@@ -235,7 +237,10 @@ class ACMModel(MacroModel):
         return self
 
     @staticmethod
-    def _recurse(mu, Phi, Sigma, sigma2, delta0, delta1, lam0, lam1, n_max):
+    def _recurse(
+        mu: np.ndarray, Phi: np.ndarray, Sigma: np.ndarray, sigma2: float,
+        delta0: float, delta1: np.ndarray, lam0: np.ndarray, lam1: np.ndarray, n_max: int,
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Affine recursions; returns A (n_max+1,) and B (n_max+1, K)."""
         K = len(mu)
         A = np.zeros(n_max + 1)
@@ -249,7 +254,9 @@ class ACMModel(MacroModel):
         return A, B
 
     @staticmethod
-    def _yields(A, B, X, maturities):
+    def _yields(
+        A: np.ndarray, B: np.ndarray, X: np.ndarray, maturities: Sequence[int] | np.ndarray,
+    ) -> np.ndarray:
         """Per-month model yields: y^{(n)} = -(A_n + B_n' X)/n."""
         out = np.empty((X.shape[0], len(maturities)))
         for j, n in enumerate(maturities):
@@ -413,7 +420,7 @@ class ACMZeroCurveModel(ACMModel):
     model_id = "acm_gsw"
 
     @classmethod
-    def from_fred(cls, config: ACMConfig | None = None, **fetch_kw) -> ACMZeroCurveModel:
+    def from_fred(cls, config: ACMConfig | None = None, **fetch_kw: Any) -> ACMZeroCurveModel:
         """Live builder (pipeline name): fits on the Fed's GSW curve, not FRED."""
         cfg = config or ACMZeroCurveConfig()
         start = fetch_kw.get("start") or getattr(cfg, "sample_start", None)

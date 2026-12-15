@@ -75,7 +75,7 @@ class DFMConfig(ModelConfig):
     panel: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_PANEL))
     min_obs_per_series: int = 40                    # drop series with fewer non-NaN cells
     factor_var_share_target: float = 0.45           # `reproduce()` lower bound on first-K var share
-    bridge_r2_target: float = 0.30                  # `reproduce()` lower bound on bridge equation R²
+    bridge_r2_target: float = 0.30                  # `reproduce()` lower bound on bridge R²
 
 
 @dataclass
@@ -105,7 +105,7 @@ class DynamicFactorModel(MacroModel):
     paper = PAPER
 
     def __init__(self, config: DFMConfig | None = None) -> None:
-        self.config = config or DFMConfig()
+        self.config: DFMConfig = config or DFMConfig()
         self._fit: DFMFit | None = None
 
     # --- data ----------------------------------------------------------------------

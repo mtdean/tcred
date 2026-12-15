@@ -64,7 +64,7 @@ class SahmRuleModel(MacroModel):
     paper = PAPER
 
     def __init__(self, config: SahmConfig | None = None) -> None:
-        self.config = config or SahmConfig()
+        self.config: SahmConfig = config or SahmConfig()
         self._fit: SahmFit | None = None
 
     # --- data ----------------------------------------------------------------------
@@ -84,7 +84,7 @@ class SahmRuleModel(MacroModel):
         from macrobot.data.fred import FredSource
 
         cfg = config or SahmConfig()
-        fetch_kw: dict[str, object] = {}
+        fetch_kw: dict[str, date | None] = {}
         if start is not None:
             fetch_kw["start"] = start
         if end is not None:

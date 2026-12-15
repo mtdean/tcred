@@ -83,7 +83,7 @@ def _derive_ebp_inputs(
     obs: ObservablePath,
     sw_forecast: pd.DataFrame,
     acm_forecast: pd.DataFrame,
-    ebp_model: "ExcessBondPremiumModel | None" = None,
+    ebp_model: ExcessBondPremiumModel | None = None,
 ) -> ObservablePath:
     """Assemble the EBP probit's input path from the scenario + SW/ACM outputs.
 

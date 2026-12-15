@@ -71,7 +71,7 @@ class GDPatRiskModel(MacroModel):
     config: GDPatRiskConfig
 
     def __init__(self, config: GDPatRiskConfig | None = None) -> None:
-        self.config = config or GDPatRiskConfig()
+        self.config: GDPatRiskConfig = config or GDPatRiskConfig()
         self._fit: GARFit | None = None
 
     # --- data ----------------------------------------------------------------------

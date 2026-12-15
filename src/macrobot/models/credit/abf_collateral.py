@@ -181,7 +181,7 @@ class ABFCollateralModel(MacroModel):
     config: ABFCollateralConfig
 
     def __init__(self, config: ABFCollateralConfig | None = None) -> None:
-        self.config = config or ABFCollateralConfig()
+        self.config: ABFCollateralConfig = config or ABFCollateralConfig()
         self.fits: dict[str, ClassFit] = {}
         self._levels: dict[str, tuple[float, pd.Timestamp]] = {}
         self._means: dict[str, float] = {}
@@ -207,10 +207,13 @@ class ABFCollateralModel(MacroModel):
             s = fred.get_series(sid, **fetch).values.astype(float)
             return getattr(s.resample("QE"), how)()
 
-        frame = pd.DataFrame({
+        # Columns are collected first and framed once (inserting ~20+ columns one
+        # by one fragments the frame); the index is the FRED drivers', as before.
+        cols: dict[str, pd.Series] = {
             "d_u": q("UNRATE").diff(4), "d_vix": q("VIXCLS").diff(4),
             "sloos_card": q("DRTSCLCC"), "sloos_ci": q("DRTSCILM"),
-        })
+        }
+        base_index = pd.DataFrame(cols).index
         levels: dict[str, tuple[float, pd.Timestamp]] = {}
         means: dict[str, float] = {}
         for spec in cfg.classes:
@@ -220,7 +223,8 @@ class ABFCollateralModel(MacroModel):
                 s.index = s.index + pd.offsets.QuarterEnd(0)
             else:
                 s = q(sid, "last" if spec.kind == "loss" else "mean")
-            cls._add_target(frame, spec, s, cfg, levels, means)
+            cls._add_target(cols, spec, s, cfg, levels, means)
+        frame = pd.DataFrame(cols).reindex(base_index)
         frame = frame[frame.index >= pd.Timestamp(cfg.sample_start)]
         model = cls(cfg)
         model._levels = levels
@@ -228,12 +232,12 @@ class ABFCollateralModel(MacroModel):
         return model.fit(Panel(frame=frame, source="fred+nyfed"))
 
     @staticmethod
-    def _add_target(frame: pd.DataFrame, spec: AssetClassSpec, s: pd.Series,
+    def _add_target(cols: dict[str, pd.Series], spec: AssetClassSpec, s: pd.Series,
                     cfg: ABFCollateralConfig,
                     levels: dict[str, tuple[float, pd.Timestamp]],
                     means: dict[str, float], *, pct: bool | None = None) -> None:
         """Record a level series' latest reading and in-sample mean, and add its
-        4-quarter change to `frame` (pp for losses, log-% for drivers; `pct`
+        4-quarter change to `cols` (pp for losses, log-% for drivers; `pct`
         overrides the default for a driver that is itself a rate)."""
         s = s.dropna()
         if s.empty:
@@ -245,7 +249,7 @@ class ABFCollateralModel(MacroModel):
             in_sample = in_sample[(in_sample.index < lo) | (in_sample.index > hi)]
         means[spec.key] = float(in_sample.mean())
         as_pct = spec.kind == "driver" if pct is None else pct
-        frame[spec.target] = np.log(s).diff(4) * 100.0 if as_pct else s.diff(4)
+        cols[spec.target] = np.log(s).diff(4) * 100.0 if as_pct else s.diff(4)
 
     def fit(self, data: Panel) -> ABFCollateralModel:
         df = data.frame

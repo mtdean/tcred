@@ -119,7 +119,7 @@ class PolicyPathModel(MacroModel):
     config: PolicyPathConfig
 
     def __init__(self, config: PolicyPathConfig | None = None) -> None:
-        self.config = config or PolicyPathConfig()
+        self.config: PolicyPathConfig = config or PolicyPathConfig()
         self._rule: _RuleFit | None = None
         self._curve: pd.Series | None = None
         self._funds_now: float = float("nan")

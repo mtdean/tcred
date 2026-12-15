@@ -42,6 +42,7 @@ rates vol, σ(h) = rates vol × √(h/12), scaled by the scenario's vol multiple
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from typing import Any
 
@@ -211,7 +212,9 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
     def market(h: int) -> float:              # share of a market move in place at month h
         return min(h / phase_months, 1.0) if phase_months > 0 else 1.0
 
-    def shifted(base: list[float] | None, delta: float, weight) -> list[float] | None:
+    def shifted(
+        base: list[float] | None, delta: float, weight: Callable[[int], float],
+    ) -> list[float] | None:
         return None if base is None else [b + delta * weight(h) for h, b in zip(P["h"], base,
                                                                                  strict=True)]
 
@@ -423,7 +426,8 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
     }
 
     # Presets = the scenario library; checks = the authoritative engine's answers.
-    presets, checks = [], []
+    presets: list[dict[str, Any]] = []
+    checks: list[dict[str, Any]] = []
     for sc in SCENARIO_LIBRARY:
         if sc.rate_bp or sc.spread_bp or sc.loss_pp:
             continue                                  # desk-unit overlays aren't kit inputs
@@ -527,13 +531,13 @@ def _consumer_block(store: ForecastStore) -> dict | None:
     df = store.latest("consumer_segments")
     r = df.drop_duplicates("variable", keep="last").set_index("variable")["point"]
 
-    def opts(pairs) -> list[dict]:
+    def opts(pairs: Iterable[tuple[str, str]]) -> list[dict]:
         return [{"key": k, "label": lab} for k, lab in pairs]
 
     flow = "flow of balances into 90+ days late (NY Fed)"
     stock = "share of borrowers with severely delinquent debt (Philadelphia Fed)"
     cce_rows = opts((k, v[0]) for k, v in CCE_PRODUCTS.items())
-    grids = [
+    grids: list[dict[str, Any]] = [
         {"key": "age", "title": "By borrower age", "measure": flow, "prefix": "age",
          "rows": opts((k.lower(), v[0]) for k, v in AGE_PRODUCTS.items()),
          "cols": opts((k.lower(), f"Age {lab}") for k, lab in AGE_BANDS), "note": ""},
@@ -550,7 +554,7 @@ def _consumer_block(store: ForecastStore) -> dict | None:
              if any(f"{g['prefix']}_{row['key']}_{col['key']}" in have
                     for row in g["rows"] for col in g["cols"])]
     suffix = {m: "" if m == "flow" else f"_{m}" for m in STATE_MEASURES}
-    states = []
+    states: list[dict[str, Any]] = []
     for code, name in STATES.items():
         lc = code.lower()
         measures = [m for m in STATE_MEASURES if f"st_{lc}{suffix[m]}" in have]

@@ -300,10 +300,11 @@ def spread_outlook_block(store: ForecastStore) -> dict | None:
         # Move thresholds are encoded in the row names, e.g. hy_prob_widen_100bp.
         names = {kind: next((v for v in r.index if v.startswith(f"{tag}_prob_{kind}_")), None)
                  for kind in ("widen", "tighten")}
-        if None in names.values():
+        widen_name, tighten_name = names["widen"], names["tighten"]
+        if widen_name is None or tighten_name is None:
             continue
-        widen = int(names["widen"].rsplit("_", 1)[1].removesuffix("bp"))
-        tighten = int(names["tighten"].rsplit("_", 1)[1].removesuffix("bp"))
+        widen = int(widen_name.rsplit("_", 1)[1].removesuffix("bp"))
+        tighten = int(tighten_name.rsplit("_", 1)[1].removesuffix("bp"))
         path = [{"h": 0, "median": float(r.loc[f"{tag}_oas_h0", "point"]),
                  "p05": None, "p16": None, "p84": None, "p95": None}]
         h = 1
@@ -322,8 +323,8 @@ def spread_outlook_block(store: ForecastStore) -> dict | None:
             "now": path[0]["median"], "path": path,
             "fair_value": pt(f"{tag}_oas_fairvalue"), "gap": pt(f"{tag}_oas_gap"),
             "vol_scale": pt(f"{tag}_vol_scale"),
-            "widen_bp": widen, "prob_widen": pt(names["widen"]),
-            "tighten_bp": tighten, "prob_tighten": pt(names["tighten"]),
+            "widen_bp": widen, "prob_widen": pt(widen_name),
+            "tighten_bp": tighten, "prob_tighten": pt(tighten_name),
         }
     return out if out["indices"] else None
 
@@ -406,7 +407,7 @@ def soft_data_block(n_releases: int = 64) -> dict | None:
     if len(rel) < 8:
         return None
     m = BeigeBookCreditModel().fit_texts(rel)
-    idx = m.index.tail(n_releases)
+    idx = m._require_index().tail(n_releases)
     last_date = max(rel)
     last = score_text(rel[last_date])
     return {
@@ -576,7 +577,7 @@ def tcred_views_payload(
         scenario_grid,
     )
 
-    def _clean(x: float) -> float | None:
+    def _clean(x: float | None) -> float | None:
         return None if x is None or not np.isfinite(x) else float(x)
 
     payload: dict = {

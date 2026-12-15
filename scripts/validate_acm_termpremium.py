@@ -118,7 +118,6 @@ def main(argv: list[str] | None = None) -> int:
     try:
         import matplotlib
         matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
 
         ax = aligned.plot(figsize=(10, 5), title="ACM 10y Term Premium: macrobot vs. NY Fed")
         ax.set_ylabel("percent")

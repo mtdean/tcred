@@ -100,7 +100,7 @@ class StressSatelliteModel(MacroModel):
     config: StressSatelliteConfig
 
     def __init__(self, config: StressSatelliteConfig | None = None) -> None:
-        self.config = config or StressSatelliteConfig()
+        self.config: StressSatelliteConfig = config or StressSatelliteConfig()
         self.coefs: dict[str, dict[str, float]] = {}
         self.r2: dict[str, float] = {}
 

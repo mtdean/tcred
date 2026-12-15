@@ -75,7 +75,8 @@ class NFCIConfig(ModelConfig):
 
 @dataclass
 class NFCIFit:
-    panel: pd.DataFrame                    # date-indexed: nfci, anfci, nfci_risk, regime, recession, fitted_prob
+    # date-indexed: nfci, anfci, nfci_risk, regime, recession, fitted_prob
+    panel: pd.DataFrame
     probit_beta: np.ndarray                # [intercept, β_nfci]
     auc: float
     horizon_m: int
@@ -94,7 +95,7 @@ class NationalFinancialConditionsIndexModel(MacroModel):
     paper = PAPER
 
     def __init__(self, config: NFCIConfig | None = None) -> None:
-        self.config = config or NFCIConfig()
+        self.config: NFCIConfig = config or NFCIConfig()
         self._fit: NFCIFit | None = None
 
     # --- data ----------------------------------------------------------------------
@@ -114,7 +115,7 @@ class NationalFinancialConditionsIndexModel(MacroModel):
         from macrobot.data.fred import FredSource
 
         cfg = config or NFCIConfig()
-        fetch_kw: dict[str, object] = {}
+        fetch_kw: dict[str, date | None] = {}
         if start is not None:
             fetch_kw["start"] = start
         if end is not None:

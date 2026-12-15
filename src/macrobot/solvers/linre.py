@@ -53,13 +53,15 @@ def solve_linear_re(
     damping: float = 1.0,
 ) -> REState:
     """Solve A E_t y_{t+1} + B y_t + C y_{t-1} + D ε_t = 0 for y_t = P y_{t-1} + Q ε_t."""
-    A = np.asarray(A, float); B = np.asarray(B, float)
-    C = np.asarray(C, float); D = np.asarray(D, float)
+    A = np.asarray(A, float)
+    B = np.asarray(B, float)
+    C = np.asarray(C, float)
+    D = np.asarray(D, float)
     n = B.shape[0]
     P = np.zeros((n, n))
     converged = False
     it = 0
-    for it in range(1, max_iter + 1):
+    for it in range(1, max_iter + 1):  # noqa: B007 (`it` reported as n_iter)
         M = A @ P + B
         P_new = -np.linalg.solve(M, C)
         if damping != 1.0:

@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     x0 = np.array([getattr(SmetsWoutersParams(), k) for k in ESTIMATED])
 
     def log_post(x: np.ndarray) -> float:
-        kw = dict(zip(ESTIMATED, x))
+        kw = dict(zip(ESTIMATED, x, strict=True))
         params = replace(SmetsWoutersParams(), **kw)
         lp = 0.0
         for k, v in kw.items():

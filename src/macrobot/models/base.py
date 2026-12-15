@@ -70,7 +70,7 @@ class MacroModel(ABC):
         """Series IDs this model needs from the data layer."""
 
     @abstractmethod
-    def fit(self, data: Panel) -> "MacroModel":
+    def fit(self, data: Panel) -> MacroModel:
         """Estimate parameters/state from data. Returns self."""
 
     @abstractmethod

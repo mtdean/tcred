@@ -106,7 +106,7 @@ class WuXiaShadowRateModel(MacroModel):
     paper = PAPER
 
     def __init__(self, config: ShadowRateConfig | None = None) -> None:
-        self.config = config or ShadowRateConfig()
+        self.config: ShadowRateConfig = config or ShadowRateConfig()
         self._fit: ShadowRateFit | None = None
 
     # --- data ----------------------------------------------------------------------
@@ -125,7 +125,7 @@ class WuXiaShadowRateModel(MacroModel):
         from macrobot.data.fred import FredSource
 
         cfg = config or ShadowRateConfig()
-        fetch_kw: dict[str, object] = {}
+        fetch_kw: dict[str, date | None] = {}
         if start is not None:
             fetch_kw["start"] = start
         if end is not None:

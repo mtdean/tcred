@@ -40,7 +40,7 @@ def test_dns_recovers_factors_on_synthetic_curve(synthetic_curve):
     # Empirical proxies (Diebold-Li conventional definitions):
     obs = synthetic_curve
     emp_level = obs[60]                                       # long-yield proxy
-    emp_slope = obs[3] - obs[60]                              # short minus long (DL flips sign vs β2)
+    emp_slope = obs[3] - obs[60]                              # short - long (DL flips sign vs β2)
     # The DNS factors should track these well in levels
     corr_lvl = float(f.factors["level"].corr(emp_level))
     assert corr_lvl > 0.95, f"level factor corr={corr_lvl:.3f} < 0.95"

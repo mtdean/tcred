@@ -98,7 +98,7 @@ def parse_region(records: list[dict], geo: str) -> pd.DataFrame:
     """Quarter-end × series-id frame for one geography's records."""
     data: dict[str, dict[pd.Timestamp, float]] = {}
     for r in records:
-        seg = SEGMENTS.get((r.get("bin"), r.get("class")))
+        seg = SEGMENTS.get((str(r.get("bin")), str(r.get("class"))))
         if seg is None or not r.get("qtr"):
             continue
         ts = pd.Timestamp(r["qtr"]) + pd.offsets.QuarterEnd(0)

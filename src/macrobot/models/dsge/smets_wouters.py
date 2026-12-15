@@ -29,6 +29,7 @@ import pandas as pd
 from macrobot.estimation import kalman_loglik, kalman_smoother
 from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
 from macrobot.solvers import impulse_response, solve_linear_re
+from macrobot.solvers.linre import REState
 
 # Endogenous variables: flex-price block, sticky-price block, shock states, MA aux.
 VARS = [
@@ -168,7 +169,9 @@ def _composites(p: SmetsWoutersParams) -> dict[str, float]:
                 cikbar=cikbar, cky=cky, ciy=ciy, ccy=ccy, crkky=crkky, cwhlc=cwhlc)
 
 
-def build_canonical(p: SmetsWoutersParams):
+def build_canonical(
+    p: SmetsWoutersParams,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Return (A, B, C, D) for A E_t y_{t+1} + B y_t + C y_{t-1} + D ε_t = 0.
 
     Equations transcribed from the canonical Smets_Wouters_2007.mod (flexible block,
@@ -176,7 +179,10 @@ def build_canonical(p: SmetsWoutersParams):
     forward/current/lag terms go to A/B/C and on innovations to D.
     """
     n, k = len(VARS), len(SHOCKS)
-    A = np.zeros((n, n)); B = np.zeros((n, n)); C = np.zeros((n, n)); D = np.zeros((n, k))
+    A = np.zeros((n, n))
+    B = np.zeros((n, n))
+    C = np.zeros((n, n))
+    D = np.zeros((n, k))
     cc = _composites(p)
     cgamma, cbetabar, ctou = cc["cgamma"], cc["cbetabar"], cc["ctou"]
     crk, cikbar = cc["crk"], cc["cikbar"]
@@ -186,7 +192,12 @@ def build_canonical(p: SmetsWoutersParams):
 
     row = 0
 
-    def setrow(cur=None, fwd=None, lag=None, shk=None):
+    def setrow(
+        cur: dict[str, float] | None = None,
+        fwd: dict[str, float] | None = None,
+        lag: dict[str, float] | None = None,
+        shk: dict[str, float] | None = None,
+    ) -> None:
         nonlocal row
         for v, val in (cur or {}).items():
             B[row, IX[v]] += val
@@ -207,7 +218,7 @@ def build_canonical(p: SmetsWoutersParams):
     setrow(cur={"rkf": 1.0, "wf": -1.0, "labf": -1.0, "kf": 1.0})
     # E4: kf - (kpf(-1) + zcapf) = 0
     setrow(cur={"kf": 1.0, "zcapf": -1.0}, lag={"kpf": -1.0})
-    # E5: invef - [1/(1+cbetabar*cgamma)]*(invef(-1)+cbetabar*cgamma*invef(+1)+(1/(cgamma^2*φ))*pkf) - qs = 0
+    # E5: invef - [1/(1+cbetabar*cgamma)]*(invef(-1)+cbetabar*cgamma*invef(+1)+(1/(cgamma^2*φ))*pkf) - qs = 0  # noqa: E501
     d5 = 1 + cbetabar * cgamma
     setrow(cur={"invef": 1.0, "pkf": -(1 / (cgamma ** 2 * p.csadjcost)) / d5, "qs": -1.0},
            fwd={"invef": -(cbetabar * cgamma) / d5}, lag={"invef": -(1 / d5)})
@@ -251,7 +262,7 @@ def build_canonical(p: SmetsWoutersParams):
     # E16 investment (sticky)
     setrow(cur={"inve": 1.0, "pk": -(1 / (cgamma ** 2 * p.csadjcost)) / d5, "qs": -1.0},
            fwd={"inve": -(cbetabar * cgamma) / d5}, lag={"inve": -(1 / d5)})
-    # E17 value of capital (sticky): pk = -(r - pinf(+1)) + rp*b + (crk/(crk+1-ctou))*rk(+1) + ((1-ctou)/(crk+1-ctou))*pk(+1)
+    # E17 value of capital (sticky): pk = -(r - pinf(+1)) + rp*b + (crk/(crk+1-ctou))*rk(+1) + ((1-ctou)/(crk+1-ctou))*pk(+1)  # noqa: E501
     setrow(cur={"pk": 1.0, "r": 1.0, "b": -rp},
            fwd={"pinf": -1.0, "rk": -(crk / (crk + 1 - ctou)),
                 "pk": -((1 - ctou) / (crk + 1 - ctou))})
@@ -284,7 +295,7 @@ def build_canonical(p: SmetsWoutersParams):
         fwd={"w": -(cbetabar * cgamma) / dw, "pinf": -(cbetabar * cgamma) / dw},
         lag={"w": -(1 / dw), "pinf": -(p.cindw / dw), "c": slope_w * (h_g / (1 - h_g))},
     )
-    # E23 Taylor rule: r = crpi*(1-crr)*pinf + cry*(1-crr)*(y-yf) + crdy*((y-yf)-(y(-1)-yf(-1))) + crr*r(-1) + ms
+    # E23 Taylor rule: r = crpi*(1-crr)*pinf + cry*(1-crr)*(y-yf) + crdy*((y-yf)-(y(-1)-yf(-1))) + crr*r(-1) + ms  # noqa: E501
     setrow(
         cur={"r": 1.0, "pinf": -p.crpi * (1 - p.crr),
              "y": -(p.cry * (1 - p.crr) + p.crdy), "yf": (p.cry * (1 - p.crr) + p.crdy),
@@ -311,7 +322,7 @@ def build_canonical(p: SmetsWoutersParams):
     return A, B, C, D
 
 
-def measurement(p: SmetsWoutersParams):
+def measurement(p: SmetsWoutersParams) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """Measurement: 7 observables as functions of [y_t ; y_{t-1}] plus constants.
 
     Returns (Z, d, obs_names) where the state is augmented to s_t=[y_t, y_{t-1}] (2n) so
@@ -321,12 +332,12 @@ def measurement(p: SmetsWoutersParams):
     Z = np.zeros((len(OBSERVABLES), 2 * n))
     d = np.zeros(len(OBSERVABLES))
 
-    def diff(obs_i, var, const):
+    def diff(obs_i: int, var: str, const: float) -> None:
         Z[obs_i, IX[var]] = 1.0            # y_t
         Z[obs_i, n + IX[var]] = -1.0       # y_{t-1}
         d[obs_i] = const
 
-    def level(obs_i, var, const):
+    def level(obs_i: int, var: str, const: float) -> None:
         Z[obs_i, IX[var]] = 1.0
         d[obs_i] = const
 
@@ -397,8 +408,8 @@ class SmetsWoutersModel(MacroModel):
     paper = PAPER
 
     def __init__(self, config: SmetsWoutersParams | None = None) -> None:
-        self.config = config or SmetsWoutersParams()
-        self._state = None
+        self.config: SmetsWoutersParams = config or SmetsWoutersParams()
+        self._state: REState | None = None
         # (filtered terminal augmented state, its covariance, observables frame)
         self._cond: tuple[np.ndarray, np.ndarray, pd.DataFrame] | None = None
 
@@ -406,12 +417,17 @@ class SmetsWoutersModel(MacroModel):
         # 7 observables built from FRED in from_fred(); see scripts/estimate_sw.py.
         return ["GDPC1", "PCECC96", "GPDIC1", "CES0500000003", "PCEPILFE", "FEDFUNDS", "HOANBS"]
 
-    def solve(self):
+    def solve(self) -> REState:
         """Solve the model at the current parameters; returns the REState (cached)."""
         self._state = solve_linear_re(*build_canonical(self.config))
         return self._state
 
-    def fit(self, data) -> SmetsWoutersModel:
+    @property
+    def state(self) -> REState:
+        """The solved REState, solving at the current parameters on first use."""
+        return self._state if self._state is not None else self.solve()
+
+    def fit(self, data: object) -> SmetsWoutersModel:
         # "Fitting" here = solving at the calibrated posterior means. Bayesian estimation
         # (RWMH over SW_PRIORS using loglik) runs via scripts/estimate_sw.py.
         self.solve()
@@ -422,7 +438,7 @@ class SmetsWoutersModel(MacroModel):
         if self._state is None:
             self.solve()
         scale = getattr(self.config, f"sig_{shock}", 1.0)
-        resp = impulse_response(self._state, SHOCKS.index(shock), horizon, scale=scale)
+        resp = impulse_response(self.state, SHOCKS.index(shock), horizon, scale=scale)
         return pd.DataFrame(resp, columns=VARS)
 
     def _state_space(self) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[str]]:
@@ -430,7 +446,7 @@ class SmetsWoutersModel(MacroModel):
         if self._state is None:
             self.solve()
         n = len(VARS)
-        P, Q = self._state.P, self._state.Q
+        P, Q = self.state.P, self.state.Q
         T = np.zeros((2 * n, 2 * n))
         T[:n, :n] = P
         T[n:, :n] = np.eye(n)
@@ -505,7 +521,7 @@ class SmetsWoutersModel(MacroModel):
         m = self.irf("em", horizon=max(horizon, 12))
         rows.extend([
             {"variable": "determinate", "horizon": 0,
-             "point": float(self._state.determinate), "lower": np.nan, "upper": np.nan},
+             "point": float(self.state.determinate), "lower": np.nan, "upper": np.nan},
             {"variable": "irf_y_to_monetary_peak", "horizon": horizon,
              "point": float(m["y"].min()), "lower": np.nan, "upper": np.nan},
             {"variable": "irf_pinf_to_monetary_peak", "horizon": horizon,
@@ -532,7 +548,7 @@ class SmetsWoutersModel(MacroModel):
             raise TypeError(f"SW.simulate expects ShockSequence, got {type(shocks).__name__}")
         if self._state is None:
             self.solve()
-        P, Q = self._state.P, self._state.Q
+        P, Q = self.state.P, self.state.Q
         n, k = len(VARS), len(SHOCKS)
 
         # Align provided shock columns to the model's canonical SHOCKS order; missing → 0.
@@ -607,10 +623,10 @@ class SmetsWoutersModel(MacroModel):
 
         n, k = len(VARS), len(SHOCKS)
         T_aug = np.zeros((2 * n, 2 * n))
-        T_aug[:n, :n] = self._state.P
+        T_aug[:n, :n] = self.state.P
         T_aug[n:, :n] = np.eye(n)
         R_aug = np.zeros((2 * n, k))
-        R_aug[:n, :] = self._state.Q
+        R_aug[:n, :] = self.state.Q
 
         H = observables.horizon
         n_obs = len(sw_cols)
@@ -647,7 +663,7 @@ class SmetsWoutersModel(MacroModel):
         if self._state is None:
             self.solve()
         m = self.irf("em", horizon=20)
-        ok = (self._state.determinate and m["y"].iloc[0] < 0 and m["pinf"].iloc[0] < 0
+        ok = (self.state.determinate and m["y"].iloc[0] < 0 and m["pinf"].iloc[0] < 0
               and m["r"].iloc[0] > 0)
         return ReproReport(target="monetary-shock IRF signs + determinacy",
                            achieved=1.0 if ok else 0.0, expected=1.0, tolerance=0.5)

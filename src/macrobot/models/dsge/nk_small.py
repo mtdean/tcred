@@ -41,7 +41,10 @@ def build_canonical(cfg: NKConfig) -> tuple[np.ndarray, np.ndarray, np.ndarray, 
     """Return (A, B, C, D) for A E_t y_{t+1} + B y_t + C y_{t-1} + D ε_t = 0."""
     n, k = len(VARS), len(SHOCKS)
     ix = {v: j for j, v in enumerate(VARS)}
-    A = np.zeros((n, n)); B = np.zeros((n, n)); C = np.zeros((n, n)); D = np.zeros((n, k))
+    A = np.zeros((n, n))
+    B = np.zeros((n, n))
+    C = np.zeros((n, n))
+    D = np.zeros((n, k))
 
     # 1) IS:  x_t = E_t x_{t+1} - (1/σ)(i_t - E_t π_{t+1} - a_t)
     A[0, ix["x"]] = -1.0

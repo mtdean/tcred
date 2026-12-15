@@ -89,7 +89,7 @@ class DistanceToDefaultModel(MacroModel):
     paper = PAPER
 
     def __init__(self, config: DDConfig | None = None) -> None:
-        self.config = config or DDConfig()
+        self.config: DDConfig = config or DDConfig()
         self._fit: DDFit | None = None
 
     # --- data ----------------------------------------------------------------------

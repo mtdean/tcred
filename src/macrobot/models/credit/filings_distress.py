@@ -76,7 +76,7 @@ class FilingsDistressModel(MacroModel):
     config: FilingsDistressConfig
 
     def __init__(self, config: FilingsDistressConfig | None = None) -> None:
-        self.config = config or FilingsDistressConfig()
+        self.config: FilingsDistressConfig = config or FilingsDistressConfig()
         self.index: pd.DataFrame | None = None
 
     def required_series(self) -> list[str]:

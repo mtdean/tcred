@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from macrobot.scenarios import (
@@ -114,7 +115,7 @@ def _discover_yaml(scenarios_dir: Path) -> dict[str, ScenarioRef]:
         out[preview.name] = ScenarioRef(
             name=preview.name,
             source="yaml",
-            loader=lambda p=path: scenario_from_yaml(p),
+            loader=partial(scenario_from_yaml, path),
             path=path,
             description=preview.metadata.get("description"),
             horizon=preview.metadata.get("horizon"),
@@ -146,7 +147,7 @@ def _builtin_refs() -> dict[str, ScenarioRef]:
         out[name] = ScenarioRef(
             name=name,
             source="fed",
-            loader=lambda lv=level, yr=year: load_fed_ccar(lv, year=yr),
+            loader=partial(load_fed_ccar, level, year=year),
             description=f"Fed CCAR {year} {level.replace('_', ' ')} (live CSV).",
         )
     return out

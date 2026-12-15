@@ -94,7 +94,7 @@ class TIPSBreakevenModel(MacroModel):
     paper = PAPER
 
     def __init__(self, config: BreakevenConfig | None = None) -> None:
-        self.config = config or BreakevenConfig()
+        self.config: BreakevenConfig = config or BreakevenConfig()
         self._fit: BreakevenFit | None = None
 
     # --- data ----------------------------------------------------------------------
@@ -116,7 +116,7 @@ class TIPSBreakevenModel(MacroModel):
         from macrobot.data.fred import FredSource
 
         cfg = config or BreakevenConfig()
-        fetch_kw: dict[str, object] = {}
+        fetch_kw: dict[str, date | None] = {}
         if start is not None:
             fetch_kw["start"] = start
         if end is not None:

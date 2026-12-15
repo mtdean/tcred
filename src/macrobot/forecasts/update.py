@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -78,7 +79,7 @@ def update_forecasts(
     vintage: date | None = None,
     registry: ModelRegistry | None = None,
     vintage_store: VintageStore | None = None,
-    **fetch_kw: object,
+    **fetch_kw: Any,
 ) -> UpdateSummary:
     """Run live models, append forecasts, summarize deltas, export to TCRED.
 
