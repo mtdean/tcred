@@ -4,9 +4,8 @@
 > contract for *how* we work; the detailed specs live in `docs/` and are linked below.
 >
 > **➡️ For current state and what to do next, read `docs/STATUS.md` second.** It tracks
-> what's built/verified, how to run things, and the prioritized next steps. (As of
-> 2026-05-29: ACM, Excess Bond Premium, and Smets-Wouters are implemented and pass 26
-> offline tests; the immediate next item is a scipy `gensys` solver + numpy cross-check.)
+> what's built/verified, how to run things, and the prioritized next steps. The
+> iteration-by-iteration log lives in `docs/HISTORY.md`.
 
 ## 1. Mission
 
