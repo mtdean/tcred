@@ -343,11 +343,18 @@ function HouseholdsView({ base, res }: { base: StressResult; res: StressResult }
       {L.delinquency && (<>
         {head('Flow into 90+ day delinquency over the next year · % of balances')}
         <div style={row}>
-          {L.delinquency.filter((r) => r.stage === 'serious').map((r) => (
+          {L.delinquency.filter((r) => r.stage === 'serious').map((r) => (r.usable ? (
             <Compare key={r.product} label={PRODUCT_LABEL[r.product] ?? r.product} good="down"
               base={pct(dqBase.get(`${r.product}:serious`)?.stressed)} stressed={pct(r.stressed)}
               sub={r.change_rel_pct == null ? undefined : `${signed(r.change_rel_pct, 0, '%')} vs now`} />
-          ))}
+          ) : (
+            <div key={r.product} title="No usable relationship with the economy in the data (R² ≈ 0): federal student-loan delinquencies were not reported 2020–25 and follow payment policy more than jobs."
+              style={{ border: `1px dashed ${COLORS.border}`, padding: '8px 12px', flex: '1 1 150px', background: COLORS.bgPanel, opacity: 0.7 }}>
+              <div className="muted" style={{ fontSize: 9, letterSpacing: '0.12em', textTransform: 'uppercase' }}>{PRODUCT_LABEL[r.product] ?? r.product}</div>
+              <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2, color: COLORS.textSecondary }}>{pct(r.level)}</div>
+              <div className="muted" style={{ fontSize: 10, marginTop: 2 }}>held at today&apos;s level · no macro link in the data</div>
+            </div>
+          )))}
         </div>
       </>)}
       {L.spending && (<>

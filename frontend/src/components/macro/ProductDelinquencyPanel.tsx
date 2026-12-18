@@ -25,7 +25,7 @@ export interface DelinquencySensitivity {
   beta_d_rw: number | null; t_d_rw: number | null; rel_u_pct: number | null;
 }
 export interface DelinquencyStress {
-  product: string; stage: 'early' | 'serious'; label: string; level: number;
+  product: string; stage: 'early' | 'serious'; label: string; level: number; usable?: boolean;
   change_pp: number; stressed: number; change_rel_pct: number | null;
 }
 export interface DelinquencyOrdering {
@@ -99,7 +99,7 @@ export default function ProductDelinquencyPanel({ views }: { views: MacroViews }
   const serious = cd.sensitivities
     .filter((s) => s.stage === 'serious' && s.rel_u_pct != null)
     .sort((a, b) => (b.rel_u_pct ?? 0) - (a.rel_u_pct ?? 0));
-  const stress = cd.stress.filter((s) => s.stage === 'serious')
+  const stress = cd.stress.filter((s) => s.stage === 'serious' && s.usable !== false)
     .sort((a, b) => (b.change_rel_pct ?? 0) - (a.change_rel_pct ?? 0));
   const ordering = cd.ordering.filter((o) => o.stage === 'serious')
     .sort((a, b) => (a.first_above ?? '9999').localeCompare(b.first_above ?? '9999'));
@@ -199,6 +199,7 @@ export default function ProductDelinquencyPanel({ views }: { views: MacroViews }
           NY Fed Consumer Credit Panel flows, 2003-2026, 4-quarter changes; 2020-21 forbearance left out.
           The sample has one housing bust, so the mortgage response to unemployment also carries the 2008 house-price fall and likely overstates a downturn in which home prices hold.
           The real-wage squeeze shows no significant effect on any product in these aggregates.
+          Student loans have no usable relationship with the economy here (federal reporting paused 2020–25) and are left out of the stress.
           {cd.bureau ? ` Desk bureau sensitivities loaded: ${cd.bureau.length} rows.` : ' Consumer-level bureau results will replace these once the work files arrive.'}
         </div>
       </div>

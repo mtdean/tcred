@@ -97,7 +97,7 @@ export interface StressKit {
 // Linked models (macrobot synthesis.scenario_link): baselines + sensitivities.
 export interface LinkedBlock {
   unemployment: { now: number; baseline_12m: number } | null;
-  delinquency: { product: string; stage: string; level: number;
+  delinquency: { product: string; stage: string; level: number; usable?: boolean;
     b_u: number; b_rw: number; b_hpi: number; b_car: number }[] | null;
   spending: { group: string; b_u: number; b_rw: number }[] | null;
   cre: { now: number; baseline_4q: number; b_price: number; b_sloos: number } | null;
@@ -106,8 +106,8 @@ export interface LinkedBlock {
 
 export interface LinkedResult {
   unemployment: { now: number; baseline_12m: number; scenario_12m: number } | null;
-  delinquency: { product: string; stage: string; level: number; change_pp: number;
-    stressed: number; change_rel_pct: number | null }[] | null;
+  delinquency: { product: string; stage: string; level: number; usable: boolean;
+    change_pp: number; stressed: number; change_rel_pct: number | null }[] | null;
   spending: { group: string; change_pct: number }[] | null;
   cre: { now: number; baseline_4q: number; scenario_4q: number } | null;
   coverage: { class: string; icr: number; stressed: number }[] | null;
@@ -183,8 +183,11 @@ export function linkedResponse(block: LinkedBlock, d: Record<string, number>): L
   return {
     unemployment: u ? { now: u.now, baseline_12m: u.baseline_12m, scenario_12m: u.baseline_12m + du } : null,
     delinquency: block.delinquency?.map((r) => {
-      const ch = r.b_u * du + r.b_rw * dRw + r.b_hpi * d.home_price_pct + r.b_car * d.used_car_pct;
-      return { product: r.product, stage: r.stage, level: r.level, change_pp: ch,
+      // products without a usable equation (student loans) are held at baseline
+      const usable = r.usable ?? true;
+      const ch = usable
+        ? r.b_u * du + r.b_rw * dRw + r.b_hpi * d.home_price_pct + r.b_car * d.used_car_pct : 0;
+      return { product: r.product, stage: r.stage, level: r.level, usable, change_pp: ch,
         stressed: Math.max(r.level + ch, 0), change_rel_pct: r.level > 0 ? 100 * ch / r.level : null };
     }) ?? null,
     spending: block.spending?.map((r) => ({ group: r.group, change_pct: r.b_u * du + r.b_rw * dRw })) ?? null,
