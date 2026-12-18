@@ -20,7 +20,10 @@ v0.2.0 bundle (`export_tcred_bundle`):
   and inverse-MSE weights where available), the implied forward curve with
   per-model forwards, and the regime view (labels + evidence). This is what a
   dashboard charts; the flat metrics file remains the time-series-accumulation
-  surface.
+  surface. Optional key `live_skill` (added 2026-12-18, additive): stored
+  forecasts scored against outcomes published since (`forecasts/scoring.py`),
+  one row per (concept, model_id, horizon) with n, rmse, mae, bias, bench_rmse,
+  rel_rmse (vs no-change), coverage, first_run, last_run.
 """
 from __future__ import annotations
 
@@ -443,6 +446,24 @@ def _filings_history() -> list[dict] | None:
             for d, r in df.iterrows()]
 
 
+def live_skill_block(path: Path | None = None) -> list[dict] | None:
+    """Rows of `live_scores_summary.csv` (one per concept, model, horizon): n,
+    RMSE, bias, no-change RMSE, their ratio and band coverage. None if absent."""
+    from macrobot.config import SETTINGS
+
+    p = path or SETTINGS.forecast_dir / "live_scores_summary.csv"
+    if not p.exists():
+        return None
+    df = pd.read_csv(p)
+    if df.empty:
+        return None
+    out = []
+    for r in df.to_dict("records"):
+        out.append({k: (None if isinstance(v, float) and not np.isfinite(v) else v)
+                    for k, v in r.items()})
+    return out
+
+
 def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:
     """Write the latest-per-(model, scenario, variable, horizon) cut as a tidy artifact."""
     df = store.load()
@@ -718,6 +739,12 @@ def tcred_views_payload(
              "skill_ratio": _clean(row["skill_ratio"])}
             for row in forecast_skill(metrics)
         ]
+
+    # Live scorecard: stored forecasts scored against outcomes published since
+    # (scripts/score_live.py). Complements the backtest-based forecast_skill.
+    live = live_skill_block()
+    if live is not None:
+        payload["live_skill"] = live
 
     # Methodology + sources so the dashboard can justify each credit read and
     # link out to the paper and the runnable notebook.

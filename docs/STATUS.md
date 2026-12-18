@@ -11,7 +11,7 @@ _Last updated: 2026-12-18._
 
 - **35 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 390 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 395 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -79,6 +79,22 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Live forecast scoring** (2026-12-18). `forecasts/scoring.py` scores the forecasts the
+  refresh *stored* against outcomes published since, with no refit. Each scored (concept,
+  model) has a `Target` that places step 0: the run month (market models), the run quarter,
+  or the last quarter published on the run date (from ALFRED). The benchmark is no-change
+  as known on the run date. `scripts/score_live.py` writes `data/forecasts/live_scores.csv`
+  and `live_scores_summary.csv`; the daily refresh runs it before synthesis, and the TCRED
+  views payload carries it as the additive key `live_skill`.
+  - First read (2026-12-18): 162 forecasts, but only three run dates (2026-06-10, 06-15,
+    11-17), so this is anecdote, not evidence. Pooled RMSE vs no-change: the DFM nowcasters
+    0.54-0.57 on GDP and 0.44 on CPI; ACM and market forwards 0.70-0.98 on yields while
+    Diebold-Li and Ang-Piazzesi are about 1.0-1.1; IG/HY OAS 0.68/0.77 (one run date);
+    the older default models 2.4-3.3 on 1-2 quarters (`default_cycle_direct` has no
+    scored forecasts yet: it was first stored 2026-12-18).
+  - Not scored: term premium, recession probabilities, Smets-Wouters observables, horizon-0
+    only models and volatility (reasons in the module docstring). TCRED does not display
+    `live_skill` yet.
 - **Real-time (as-known-at) backtests and FRED-MD/QD vintages** (2026-12-18).
   - `backtest_default_cycle` and `backtest_core_pce` take `vintage=True`: every input is
     the ALFRED snapshot as of the origin, and the forecast is read at whatever step lands on
@@ -176,13 +192,14 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 1. **Desk inputs:** the loader is built; waiting on the files from the user's work agent
    (`data/desk/private/abf_spreads.csv`, `abf_deals.csv`). Run `scripts/check_desk_inputs.py` when
    they arrive, then refresh.
-2. **Live forecast scoring:** score stored forecasts against later actuals as they are released, to
-   complement the backtest scorecard.
-3. **Proprietary-data plug-ins:** a Moody's/S&P HY default series would
+2. **Proprietary-data plug-ins:** a Moody's/S&P HY default series would
    be the natural target for `default_cycle_direct`; rating migration, recovery/LGD, card-by-score, and an interface for
    the user's auto loan tapes. Those tapes are processed outside this repo; do not build ingestion for them here.
-4. SW historical shock decomposition (Kalman smoother), the last open DSGE piece.
-5. Experimental models (`filings_distress`, `floating_rate_credit`): reproduce or retire.
+3. SW historical shock decomposition (Kalman smoother), the last open DSGE piece.
+4. Experimental models (`filings_distress`, `floating_rate_credit`): reproduce or retire.
+5. Live scoring follow-ups: a TCRED panel for `live_skill`; score volatility and the
+   recession probabilities once 12 months have passed; use live scores in ensemble weights
+   once each concept has enough run dates.
 
 ## 7. Environment notes
 
@@ -205,7 +222,7 @@ src/macrobot/
                pensford, fredmd (FRED-MD/QD vintages); stubs: bls, bea
   models/      term_structure/ credit/ macro/ nowcasting/ dsge/   (see §3)
   solvers/     linre (numpy), gensys (scipy QZ)
-  forecasts/   store (append-only parquet), registry, update, vintages
+  forecasts/   store (append-only parquet), registry, update, vintages, scoring (live)
   synthesis/   views, ensemble, transmission, stress_kit, abf_structures, abf_playbook
   scenarios/   CCAR coordinator, Fed CCAR ingest, library, report
   reporting/   tcred (bundle v0.3.0), validation
