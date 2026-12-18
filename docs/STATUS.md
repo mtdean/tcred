@@ -5,13 +5,13 @@
 > (iterations 1-62 and the reasoning behind each finding) is in `docs/HISTORY.md`.
 > Keep this file short: replace stale lines rather than appending.
 
-_Last updated: 2026-12-17._
+_Last updated: 2026-12-18._
 
 ## 1. Snapshot
 
 - **35 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 379 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 390 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -77,8 +77,35 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 | Macro | `component_inflation` | Atkeson-Ohanian 2001 | beats Atkeson-Ohanian |
 | DSGE | `smets_wouters_2007` | Smets-Wouters 2007 | reproduced: IRFs match Figs 3-6. Calibrated at posterior means, not re-estimated live |
 
-## 4. Recent changes (2026-12-15 to 2026-12-17)
+## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Real-time (as-known-at) backtests and FRED-MD/QD vintages** (2026-12-18).
+  - `backtest_default_cycle` and `backtest_core_pce` take `vintage=True`: every input is
+    the ALFRED snapshot as of the origin, and the forecast is read at whatever step lands on
+    origin + 4 quarters (the last known quarter usually lags the origin by one).
+    `scripts/backtest.py` now runs them in vintage mode by default.
+    Results over 24 origins (RMSE, model / benchmark):
+
+    | Backtest | Revised data | Real time |
+    |---|---|---|
+    | `default_cycle_direct` vs persistence | 0.140 / 0.175 (0.80) | 0.164 / 0.210 (0.78) |
+    | `component_inflation` vs Atkeson-Ohanian | 1.25 / 1.55 (0.81) | 1.46 / 1.75 (0.83) |
+
+    ALFRED has no IA001260M snapshots before 2023-09, so core PCE uses final data for that
+    one series at earlier origins and the row is labelled `vintage_partial`.
+  - Fixed: `backtest_default_cycle`, `backtest_consumer_credit` and `backtest_core_pce` were
+    labelled `vintage` although they ran on revised data; their pseudo rows now say `pseudo`.
+  - Fixed: `component_inflation` read a partly observed final quarter (1-2 months) as a full
+    quarter. Price series now drop it. Live 4q core PCE moves from 2.57% to 2.55%.
+  - `data/fredmd.py` now works: `FredMdSource` reads FRED-MD/QD vintage files
+    (`data/cache/fredmd/{monthly,quarterly}/YYYY-MM.csv`), applies the published tcodes and
+    the McCracken-Ng outlier rule, and picks the file known at a date (a vintage for month M
+    counts from the last day of M). `DynamicFactorModel.from_fredqd(vintage=…)` fits the
+    Stock-Watson DFM on the full FRED-QD panel.
+  - The St. Louis Fed site stalls scripted downloads from this Mac, so
+    `scripts/fetch_fredmd.py` fails here. Save the files from a browser (see
+    `docs/DATA_SOURCES.md`). No vintages are on disk yet, so `from_fredqd` has not
+    been run on real data.
 - **Desk inputs can now be supplied as files** (2026-12-17). Put `abf_spreads.csv` (marks) and
   `abf_deals.csv` (the user's own deals, one row per tranche) in `data/desk/private/`, which is
   git-ignored. Private marks override generic rows for the same structure and rating, and
@@ -131,8 +158,10 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
   but not modelled. Student loans have no usable equation.
 - **Placeholders:** until the desk files arrive in `data/desk/private/`, the playbook runs on
   generic spreads (`source=generic`) and 11 illustrative deals. Every loss multiple there is an assumption.
-- **Data stubs:** `data/fredmd.py`, `data/bls.py` and `data/bea.py` raise
-  `NotImplementedError`. Most backtests use final-vintage data; only the GDP nowcast backtest uses ALFRED vintages.
+- **Data stubs:** `data/bls.py` and `data/bea.py` raise `NotImplementedError`. The GDP,
+  inflation, unemployment, default-rate and core PCE backtests use ALFRED vintages; consumer
+  credit, policy path and the market-data backtests use final data (market data is not revised).
+- **FRED-MD files** must be downloaded by hand (see §4).
 - **Environment:** this FRED endpoint caps ICE BofA OAS series at about 3 years, so daily-OAS
   backtests are not possible here; use BAA10Y-type series.
 - **Pensford:** the forward curve is read from ccflows-ui's saved file. It is used only if
@@ -147,15 +176,13 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 1. **Desk inputs:** the loader is built; waiting on the files from the user's work agent
    (`data/desk/private/abf_spreads.csv`, `abf_deals.csv`). Run `scripts/check_desk_inputs.py` when
    they arrive, then refresh.
-2. **FRED-MD source:** implement `data/fredmd.py` (vintage CSVs) so backtests can run on
-   as-known-at data across all macro models.
-3. **Live forecast scoring:** score stored forecasts against later actuals as they are released, to
+2. **Live forecast scoring:** score stored forecasts against later actuals as they are released, to
    complement the backtest scorecard.
-4. **Proprietary-data plug-ins:** a Moody's/S&P HY default series would
+3. **Proprietary-data plug-ins:** a Moody's/S&P HY default series would
    be the natural target for `default_cycle_direct`; rating migration, recovery/LGD, card-by-score, and an interface for
    the user's auto loan tapes. Those tapes are processed outside this repo; do not build ingestion for them here.
-5. SW historical shock decomposition (Kalman smoother), the last open DSGE piece.
-6. Experimental models (`filings_distress`, `floating_rate_credit`): reproduce or retire.
+4. SW historical shock decomposition (Kalman smoother), the last open DSGE piece.
+5. Experimental models (`filings_distress`, `floating_rate_credit`): reproduce or retire.
 
 ## 7. Environment notes
 
@@ -175,7 +202,7 @@ docs/{ROADMAP,ARCHITECTURE,DATA_SOURCES}.md
 knowledge/              reading list, consolidated learnings, papers/*.md
 src/macrobot/
   data/        fred, treasury (GSW), nyfed_hhdc, nyfed_sce, phil_cce, beigebook, edgar_fts,
-               pensford; stubs: fredmd, bls, bea
+               pensford, fredmd (FRED-MD/QD vintages); stubs: bls, bea
   models/      term_structure/ credit/ macro/ nowcasting/ dsge/   (see §3)
   solvers/     linre (numpy), gensys (scipy QZ)
   forecasts/   store (append-only parquet), registry, update, vintages

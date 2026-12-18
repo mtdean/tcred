@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     print(cspr.round(4).to_string(index=False))
 
     print(f"\nDefault-cycle 4q-ahead backtest over {args.quarters} quarterly origins …")
-    dcyc = backtest_default_cycle(args.quarters)
+    dcyc = backtest_default_cycle(args.quarters, vintage=vintage)
     print(dcyc.round(4).to_string(index=False))
 
     print("\nConsumer credit (card charge-off) 4q-ahead backtest over 24 origins …")
@@ -83,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     print(ccyc.round(4).to_string(index=False))
 
     print("\nCore PCE next-4q (components vs Atkeson-Ohanian) over 24 origins …")
-    cpce = backtest_core_pce(24)
+    cpce = backtest_core_pce(24, vintage=vintage)
     print(cpce.round(4).to_string(index=False))
 
     print("\nPolicy rate 12m-ahead (bias-corrected market path vs no-change) …")

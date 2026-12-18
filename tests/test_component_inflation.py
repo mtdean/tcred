@@ -44,3 +44,36 @@ def test_ann_qq_annualizes():
     level = pd.Series(100 * 1.01 ** (np.arange(12) / 3), index=idx)   # 1%/q
     q = _ann_qq(level).dropna()
     assert q.iloc[-1] == pytest.approx((1.01 ** 4 - 1) * 100, rel=1e-6)
+
+
+def test_ann_qq_drops_partial_final_quarter():
+    idx = pd.date_range("2020-01-31", periods=13, freq="ME")          # 4 quarters + 1 month
+    level = pd.Series(100 * 1.01 ** (np.arange(13) / 3), index=idx)
+    q = _ann_qq(level)
+    assert q.index[-1] == pd.Timestamp("2020-12-31")
+
+
+def test_vintage_fallback_records_final_vintage_inputs(monkeypatch):
+    """A series with no ALFRED snapshot at the vintage falls back to final data
+    and is recorded; the rest are fetched as of the vintage."""
+    from datetime import date
+
+    from macrobot.data.base import Series
+    from macrobot.data.fred import FredSource
+
+    idx = pd.date_range("1985-01-01", "2022-05-01", freq="MS")
+    rng = np.random.default_rng(0)
+    calls: list[tuple[str, object]] = []
+
+    def fake(self, series_id, *, start=None, end=None, vintage=None):
+        calls.append((series_id, vintage))
+        if series_id == "IA001260M" and vintage is not None:
+            raise RuntimeError("400: no vintage")
+        lvl = 100 * np.exp(np.cumsum(0.002 + 0.001 * rng.standard_normal(len(idx))))
+        return Series(series_id, pd.Series(lvl, index=idx), "fred", vintage)
+
+    monkeypatch.setattr(FredSource, "get_series", fake)
+    m = ComponentInflationModel.from_fred(end=date(2022, 6, 30), vintage=date(2022, 6, 30))
+    assert m.final_vintage_inputs == ("IA001260M",)
+    assert ("PCEPILFE", date(2022, 6, 30)) in calls and ("IA001260M", None) in calls
+    assert ComponentInflationModel.from_fred(end=date(2022, 6, 30)).final_vintage_inputs == ()

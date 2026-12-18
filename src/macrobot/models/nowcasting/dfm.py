@@ -107,6 +107,7 @@ class DynamicFactorModel(MacroModel):
     def __init__(self, config: DFMConfig | None = None) -> None:
         self.config: DFMConfig = config or DFMConfig()
         self._fit: DFMFit | None = None
+        self._data_vintage: date | None = None
 
     # --- data ----------------------------------------------------------------------
 
@@ -150,6 +151,44 @@ class DynamicFactorModel(MacroModel):
             if col in q.columns:
                 transformed[col] = apply_tcode(q[col].astype(float), tcode)
         return cls(cfg).fit(Panel(frame=transformed, source="fred"))
+
+    @classmethod
+    def from_fredqd(
+        cls,
+        config: DFMConfig | None = None,
+        *,
+        start: date = date(1960, 1, 1),
+        end: date | None = None,
+        vintage: date | None = None,
+        source: Any = None,
+    ) -> DynamicFactorModel:
+        """Fit on the full FRED-QD panel (~250 series) as known at `vintage`: the
+        large-N setting Stock & Watson (2002) designed the estimator for.
+
+        Uses each series's published tcode and the McCracken-Ng outlier rule.
+        Rows after the last observed target quarter are dropped, then every
+        series with a gap in the window is dropped, so PCA sees a balanced panel.
+        `config.panel` is ignored; `config.target_series` must be a FRED-QD
+        mnemonic (the default, GDPC1, is). `source` overrides the
+        `FredMdSource("quarterly")` (tests pass one pointing at a fixture).
+        """
+        from macrobot.data.fredmd import FredMdSource
+
+        cfg = config or DFMConfig()
+        src = source or FredMdSource("quarterly")
+        panel = src.get_panel(None, start=start, end=end, vintage=vintage,
+                              transform=True, outliers=True)
+        frame = panel.frame
+        if cfg.target_series not in frame.columns:
+            raise ValueError(f"{cfg.target_series!r} is not in the FRED-QD file")
+        frame = frame.loc[: frame[cfg.target_series].last_valid_index()]
+        frame = frame.loc[frame[cfg.target_series].first_valid_index():]
+        frame = frame.dropna(axis=1, how="any")
+        model = cls(cfg)
+        model.fit(Panel(frame=frame, source=panel.source, vintage=panel.vintage,
+                        meta=panel.meta))
+        model._data_vintage = panel.vintage
+        return model
 
     # --- estimation ----------------------------------------------------------------
 
@@ -282,7 +321,8 @@ class DynamicFactorModel(MacroModel):
                      "point": f.factor_var_share, "lower": np.nan, "upper": np.nan})
         rows.append({"variable": "bridge_r2", "horizon": 0,
                      "point": f.bridge_r2, "lower": np.nan, "upper": np.nan})
-        return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
+        return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows),
+                        vintage=self._data_vintage)
 
     def factor_loadings(self) -> pd.DataFrame:
         """N × K loading matrix as a labeled frame (rows = series, cols = factors)."""

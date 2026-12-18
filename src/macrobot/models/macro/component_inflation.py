@@ -68,13 +68,28 @@ class ComponentInflationConfig(ModelConfig):
     horizon_q: int = 8
 
 
-def _ann_qq(level: pd.Series) -> pd.Series:
-    """Quarter-average level → annualized q/q % change."""
+def _quarter_mean(level: pd.Series) -> pd.Series:
+    """Quarter-average level, dropping a final quarter with fewer observations
+    than the series usually has per quarter (a monthly series one or two months
+    into a quarter). Otherwise a 1-2 month average is read as the full quarter."""
+    level = level.dropna()
     q = level.resample("QE").mean()
+    counts = level.resample("QE").count()
+    if len(counts) > 1 and counts.iloc[-1] < counts.iloc[:-1].mode().max():
+        q = q.iloc[:-1]
+    return q
+
+
+def _ann_qq(level: pd.Series) -> pd.Series:
+    """Complete-quarter average level → annualized q/q % change."""
+    q = _quarter_mean(level)
     return ((q / q.shift(1)) ** 4 - 1.0) * 100.0
 
 
 def _yoy(level: pd.Series) -> pd.Series:
+    # Drivers keep a partial final quarter: they enter lagged, and the
+    # house-price driver publishes two months late, so dropping it would cut
+    # the shelter equation's last row.
     q = level.resample("QE").mean()
     return (q / q.shift(4) - 1.0) * 100.0
 
@@ -102,6 +117,7 @@ class ComponentInflationModel(MacroModel):
         self._weights: pd.Series | None = None
         self._agg_sigma: float = float("nan")
         self._last_core: float = float("nan")
+        self.final_vintage_inputs: tuple[str, ...] = ()
 
     def required_series(self) -> list[str]:
         c = self.config
@@ -111,7 +127,12 @@ class ComponentInflationModel(MacroModel):
     @classmethod
     def from_fred(cls, config: ComponentInflationConfig | None = None, *,
                   start: date | None = None, end: date | None = None,
-                  ) -> ComponentInflationModel:
+                  vintage: date | None = None) -> ComponentInflationModel:
+        """Fit on FRED data through `end`; `vintage` uses the ALFRED snapshot
+        as known on that date (real-time backtests). A series ALFRED has no
+        snapshot of at `vintage` (IA001260M's vintages start in 2023-09) falls
+        back to final data truncated at `end`; its ID lands in
+        `model.final_vintage_inputs`."""
         from macrobot.data.fred import FredSource
 
         cfg = config or ComponentInflationConfig()
@@ -119,17 +140,26 @@ class ComponentInflationModel(MacroModel):
         fetch: dict[str, date] = {"start": date(cfg.sample_start.year - 3, 1, 1)}
         if end is not None:
             fetch["end"] = end
-        cols: dict[str, pd.Series] = {
-            "core": _ann_qq(fred.get_series(cfg.target_series, **fetch).values.astype(float)),
-        }
+        fallback: list[str] = []
+
+        def get(series_id: str) -> pd.Series:
+            if vintage is not None:
+                try:
+                    return fred.get_series(series_id, **fetch, vintage=vintage).values
+                except Exception:          # no ALFRED snapshot at this date
+                    fallback.append(series_id)
+            return fred.get_series(series_id, **fetch).values
+
+        cols: dict[str, pd.Series] = {"core": _ann_qq(get(cfg.target_series).astype(float))}
         for name, spec in cfg.components.items():
-            cols[name] = _ann_qq(fred.get_series(spec.price_series, **fetch).values.astype(float))
-            cols[f"x_{name}"] = _yoy(fred.get_series(spec.driver_series, **fetch)
-                                     .values.astype(float))
+            cols[name] = _ann_qq(get(spec.price_series).astype(float))
+            cols[f"x_{name}"] = _yoy(get(spec.driver_series).astype(float))
         frame = pd.DataFrame(cols)
         # Drop a trailing quarter that is only partly observed in any input.
         frame = frame[frame.index >= pd.Timestamp(cfg.sample_start)]
-        return cls(cfg).fit(Panel(frame=frame, source="fred"))
+        model = cls(cfg).fit(Panel(frame=frame, source="fred"))
+        model.final_vintage_inputs = tuple(fallback)
+        return model
 
     def fit(self, data: Panel) -> ComponentInflationModel:
         """`data.frame`: quarterly `core`, each component, and `x_<component>`."""

@@ -28,7 +28,13 @@ variable — never commit it. Raw pulls cache to `data/cache/` (git-ignored).
 - **Use for:** GDP & components, PCE, national/regional accounts at source granularity.
 
 ## FRED-MD / FRED-QD (McCracken & Ng)
-- **Access:** monthly/quarterly CSV vintages published by the St. Louis Fed.
+- **Access:** monthly/quarterly CSV vintages published by the St. Louis Fed
+  (https://www.stlouisfed.org/research/economists/mccracken/fred-databases).
+  `macrobot.data.fredmd.FredMdSource` reads them from
+  `data/cache/fredmd/{monthly,quarterly}/YYYY-MM.csv`; `scripts/fetch_fredmd.py`
+  downloads them. The site's bot protection stalls scripted downloads from the
+  user's Mac (checked 2026-12-18), so save the files from a browser instead.
+  A vintage for month M is treated as known from the last day of M.
 - **Use for:** standardized large macro panels (≈120+ monthly series) with documented
   stationarity transforms — the natural input to dynamic-factor / nowcasting models.
 - **Citation:** McCracken, M.W. & Ng, S. (2016), "FRED-MD: A Monthly Database for

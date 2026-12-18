@@ -402,20 +402,24 @@ def _paired_metrics(
     concept: str, model_id: str, model_fc: Callable[[date], float],
     bench_id: str, bench_fc: Callable[[date], float],
     realized: Callable[[date], float], origins: list[date], *, horizon_m: int,
+    design: str = "vintage",
 ) -> tuple[list[dict], dict[str, pd.DataFrame]]:
     """Score a model and its benchmark on the **common origins** where both
     produced a forecast (apples-to-apples). A model whose refit fails on most
     origins (e.g. starved of history) must not be flattered by comparing its few
     surviving origins against the benchmark's full set — so both rows carry the
-    same common `n`. Underpowered results (small `n`) are the caller's to filter."""
+    same common `n`. Underpowered results (small `n`) are the caller's to filter.
+    `design` labels the rows: "vintage" when the inputs are as known at each
+    origin (unrevised market data, or ALFRED snapshots), "pseudo" when they are
+    final-vintage data truncated at the origin."""
     m_per = evaluate(model_fc, realized, origins)
     b_per = evaluate(bench_fc, realized, origins)
     common = sorted(set(m_per["eval_date"]) & set(b_per["eval_date"]))
     m_c = m_per[m_per["eval_date"].isin(common)]
     b_c = b_per[b_per["eval_date"].isin(common)]
     rows = [
-        summarize(m_c, concept=concept, model_id=model_id, horizon_m=horizon_m, design="vintage"),
-        summarize(b_c, concept=concept, model_id=bench_id, horizon_m=horizon_m, design="vintage"),
+        summarize(m_c, concept=concept, model_id=model_id, horizon_m=horizon_m, design=design),
+        summarize(b_c, concept=concept, model_id=bench_id, horizon_m=horizon_m, design=design),
     ]
     return rows, {f"{concept}:{model_id}": m_c, f"{concept}:{bench_id}": b_c}
 
@@ -597,63 +601,83 @@ def backtest_policy_path(
 
 
 def backtest_default_cycle(
-    n_quarters: int = 16, *, include_soft: bool = True, return_details: bool = False,
+    n_quarters: int = 16, *, include_soft: bool = True, vintage: bool = False,
+    return_details: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
     """4q-ahead loss-rate accuracy for default_cycle, default_cycle_direct (and,
     with `include_soft`, default_cycle_soft: + SLOOS tightening + Beige Book credit stress, and
     default_cycle_filings: + SEC going-concern language) vs
-    persistence. Forecast = `default_rate_h4` after refitting through the origin;
-    realized = the charge-off rate 4 quarters later; benchmark = the loss rate at
-    the origin (a highly persistent series, so persistence is a tough bar).
+    persistence. Forecast = the model's path value for the quarter 4 quarters
+    after the origin, after refitting through the origin; realized = the final
+    charge-off rate for that quarter; benchmark = the latest known loss rate.
+
+    `vintage=False` (pseudo real-time): final-vintage data truncated at the
+    origin, so the origin quarter's own rate counts as known and the forecast
+    is `default_rate_h4`. `vintage=True`: every input is the ALFRED snapshot as
+    of the origin date. Charge-offs publish about two months after the quarter,
+    so the last known quarter is usually one before the origin; the forecast is
+    then `default_rate_h5` (whatever step lands on origin + 4 quarters) and
+    persistence is that older reading, which is the real-time trade-off.
 
     The Beige Book z-score is normalized on its full history, but as a linear
     regressor its location/scale are absorbed by the refit coefficients, so the
     normalization adds no look-ahead; the text itself is never revised."""
     from macrobot.data.fred import FredSource
     from macrobot.models.credit.default_cycle import (
+        DefaultCycleConfig,
         DefaultCycleDirectModel,
         DefaultCycleFilingsModel,
         DefaultCycleModel,
         DefaultCycleSoftModel,
     )
 
-    loss = (FredSource().get_series("CORBLACBS").values.astype(float)
+    fred = FredSource()
+    loss_id = DefaultCycleConfig().loss_series
+    loss = (fred.get_series(loss_id).values.astype(float)
             .resample("QE").last().dropna())
     last_target = loss.index.max()
     origins = pd.date_range(end=last_target - pd.DateOffset(months=12),
                             periods=n_quarters, freq="QE")
+    design = "vintage" if vintage else "pseudo"
+
+    def target_q(t: date) -> pd.Timestamp:
+        return pd.Timestamp(t) + pd.DateOffset(months=12) + pd.offsets.QuarterEnd(0)
+
+    def known(t: date) -> pd.Series:
+        """Loss rate as known at origin `t` (final data truncated, or ALFRED)."""
+        if not vintage:
+            return loss.loc[: pd.Timestamp(t) + pd.offsets.QuarterEnd(0)]
+        return (fred.get_series(loss_id, end=t, vintage=t).values.astype(float)
+                .resample("QE").last().dropna())
 
     def realized(t: date) -> float:
-        return float(loss.loc[pd.Timestamp(t) + pd.DateOffset(months=12)
-                              + pd.offsets.QuarterEnd(0)])
+        return float(loss.loc[target_q(t)])
 
     def model_fc_for(cls: Any) -> Callable[[date], float]:
         def model_fc(t: date) -> float:
-            m = cls.from_fred(end=t)
+            m = cls.from_fred(end=t, vintage=t) if vintage else cls.from_fred(end=t)
+            h = (target_q(t).to_period("Q") - known(t).index.max().to_period("Q")).n
             fc = m.forecast().frame
-            return float(fc[fc["variable"] == "default_rate_h4"]["point"].iloc[0])
+            return float(fc[fc["variable"] == f"default_rate_h{h}"]["point"].iloc[0])
         return model_fc
 
     def persistence(t: date) -> float:
-        return float(loss.loc[pd.Timestamp(t) + pd.offsets.QuarterEnd(0)])
+        return float(known(t).iloc[-1])
 
     org = [o.date() for o in origins]
     rows, details = _paired_metrics(
         "default_rate", "default_cycle", model_fc_for(DefaultCycleModel),
-        "persistence_benchmark", persistence, realized, org, horizon_m=12)
-    d_rows, d_det = _paired_metrics(
-        "default_rate", "default_cycle_direct", model_fc_for(DefaultCycleDirectModel),
-        "persistence_benchmark", persistence, realized, org, horizon_m=12)
-    rows.append(d_rows[0])
-    details.update({k: v for k, v in d_det.items() if "default_cycle_direct" in k})
+        "persistence_benchmark", persistence, realized, org, horizon_m=12, design=design)
+    extra: list[tuple[str, Any]] = [("default_cycle_direct", DefaultCycleDirectModel)]
     if include_soft:
-        for mid, cls in (("default_cycle_soft", DefaultCycleSoftModel),
-                         ("default_cycle_filings", DefaultCycleFilingsModel)):
-            s_rows, s_det = _paired_metrics(
-                "default_rate", mid, model_fc_for(cls),
-                "persistence_benchmark", persistence, realized, org, horizon_m=12)
-            rows.append(s_rows[0])
-            details.update({k: v for k, v in s_det.items() if mid in k})
+        extra += [("default_cycle_soft", DefaultCycleSoftModel),
+                  ("default_cycle_filings", DefaultCycleFilingsModel)]
+    for mid, cls in extra:
+        s_rows, s_det = _paired_metrics(
+            "default_rate", mid, model_fc_for(cls),
+            "persistence_benchmark", persistence, realized, org, horizon_m=12, design=design)
+        rows.append(s_rows[0])
+        details.update({k: v for k, v in s_det.items() if mid in k})
     metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
     return (metrics, details) if return_details else metrics
 
@@ -685,40 +709,69 @@ def backtest_consumer_credit(
     rows, details = _paired_metrics(
         "consumer_loss_rate", "consumer_credit_cycle", model_fc,
         "persistence_benchmark", persistence, realized,
-        [o.date() for o in origins], horizon_m=12)
+        [o.date() for o in origins], horizon_m=12, design="pseudo")
     metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
     return (metrics, details) if return_details else metrics
 
 
 def backtest_core_pce(
-    n_quarters: int = 24, *, return_details: bool = False,
+    n_quarters: int = 24, *, vintage: bool = False, return_details: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
-    """Next-4q average core PCE inflation (% ann.) — component_inflation vs the
-    Atkeson-Ohanian (2001) benchmark (average of the past 4 quarters). Pseudo
-    real-time: final-vintage data truncated at each origin."""
+    """Next-4q average core PCE inflation (% ann.) after the origin quarter:
+    component_inflation vs the Atkeson-Ohanian (2001) benchmark (average of the
+    last 4 known quarters). Realized = the final-vintage average.
+
+    `vintage=False`: final-vintage data truncated at the origin (pseudo real
+    time). `vintage=True`: ALFRED snapshots as of the origin. PCE for a quarter's
+    last month publishes about a month after the quarter, so the last complete
+    known quarter is usually one before the origin; the model's path is then read
+    one step further out (`core_pce_h2..h5`) to cover the same four quarters.
+    Inputs ALFRED has no snapshot of at an origin use final data instead (see
+    `ComponentInflationModel.from_fred`); the model row is then labelled
+    `vintage_partial`."""
     from macrobot.data.fred import FredSource
     from macrobot.models.macro.component_inflation import ComponentInflationModel, _ann_qq
 
-    core = _ann_qq(FredSource().get_series("PCEPILFE").values.astype(float)).dropna()
+    fred = FredSource()
+    core = _ann_qq(fred.get_series("PCEPILFE").values.astype(float)).dropna()
     origins = pd.date_range(end=core.index.max() - pd.DateOffset(months=12),
                             periods=n_quarters, freq="QE")
+    design = "vintage" if vintage else "pseudo"
+
+    def origin_q(t: date) -> pd.Timestamp:
+        return pd.Timestamp(t) + pd.offsets.QuarterEnd(0)
+
+    def known(t: date) -> pd.Series:
+        if not vintage:
+            return core.loc[: origin_q(t)]
+        return _ann_qq(fred.get_series("PCEPILFE", end=t, vintage=t)
+                       .values.astype(float)).dropna()
 
     def realized(t: date) -> float:
-        i = core.index.get_loc(pd.Timestamp(t) + pd.offsets.QuarterEnd(0))
+        i = core.index.get_loc(origin_q(t))
         return float(core.iloc[i + 1: i + 5].mean())
 
+    mixed: set[str] = set()
+
     def model_fc(t: date) -> float:
-        fc = ComponentInflationModel.from_fred(end=t).forecast(8).frame
-        return float(fc[fc["variable"] == "core_pce_4q_avg"]["point"].iloc[0])
+        m = (ComponentInflationModel.from_fred(end=t, vintage=t) if vintage
+             else ComponentInflationModel.from_fred(end=t))
+        mixed.update(m.final_vintage_inputs)
+        gap = (origin_q(t).to_period("Q") - known(t).index.max().to_period("Q")).n
+        fc = m.forecast(8).frame
+        path = [float(fc[fc["variable"] == f"core_pce_h{h}"]["point"].iloc[0])
+                for h in range(gap + 1, gap + 5)]
+        return float(np.mean(path))
 
     def atkeson_ohanian(t: date) -> float:
-        i = core.index.get_loc(pd.Timestamp(t) + pd.offsets.QuarterEnd(0))
-        return float(core.iloc[i - 3: i + 1].mean())
+        return float(known(t).iloc[-4:].mean())
 
     rows, details = _paired_metrics(
         "core_pce_4q", "component_inflation", model_fc,
         "atkeson_ohanian", atkeson_ohanian, realized,
-        [o.date() for o in origins], horizon_m=12)
+        [o.date() for o in origins], horizon_m=12, design=design)
+    if mixed:   # some inputs had no ALFRED snapshot at some origins
+        rows[0]["design"] = "vintage_partial"
     metrics = pd.DataFrame(rows, columns=METRICS_COLUMNS)
     return (metrics, details) if return_details else metrics
 

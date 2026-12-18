@@ -188,3 +188,56 @@ def test_calibration_applied_to_ensemble_band(tmp_path) -> None:
     r = raw[(raw["concept"] == "ust_10y") & (raw["kind"] == "ensemble")].iloc[0]
     assert r["band_multiplier"] == pytest.approx(1.0)
     assert r["lower"] == pytest.approx(4.0)
+
+
+def test_default_cycle_backtest_real_time_alignment(monkeypatch) -> None:
+    """With vintage=True the last known quarter lags the origin (publication
+    delay), so the model is read one step further out (h5) and persistence is
+    the older reading; pseudo mode reads h4 and the origin quarter."""
+    import pandas as pd
+
+    import macrobot.models.credit.default_cycle as dc
+    from macrobot.backtest import backtest_default_cycle
+    from macrobot.data.base import Series
+    from macrobot.data.fred import FredSource
+
+    idx = pd.date_range("2010-01-01", "2024-10-01", freq="QS")      # FRED quarter-start dates
+    loss = pd.Series(range(len(idx)), index=idx, dtype=float)
+
+    def fake_series(self, series_id, *, start=None, end=None, vintage=None):
+        s = loss
+        if end is not None:
+            s = s[s.index <= pd.Timestamp(end)]
+        if vintage is not None:   # a quarter is published ~2 months after it ends
+            s = s[s.index + pd.offsets.QuarterEnd(0) + pd.Timedelta(days=60)
+                  <= pd.Timestamp(vintage)]
+        return Series(series_id, s, "fred", vintage)
+
+    class FakeModel:
+        def __init__(self, **kw):
+            self.kw = kw
+
+        @classmethod
+        def from_fred(cls, **kw):
+            return cls(**kw)
+
+        def forecast(self):
+            from macrobot.models.base import Forecast
+            rows = [{"variable": f"default_rate_h{h}", "horizon": h, "point": float(h),
+                     "lower": 0.0, "upper": 0.0} for h in range(9)]
+            return Forecast("fake", pd.DataFrame(rows))
+
+    monkeypatch.setattr(FredSource, "get_series", fake_series)
+    for name in ("DefaultCycleModel", "DefaultCycleDirectModel"):
+        monkeypatch.setattr(dc, name, FakeModel)
+
+    for vintage, h, lag in ((False, 4, 0), (True, 5, 1)):
+        m, d = backtest_default_cycle(4, include_soft=False, vintage=vintage,
+                                      return_details=True)
+        assert set(m["design"]) == {"vintage" if vintage else "pseudo"}
+        model = d["default_rate:default_cycle_direct"]
+        assert (model["forecast"] == h).all()
+        bench = d["default_rate:persistence_benchmark"]
+        origin_value = [loss[(t - pd.offsets.QuarterBegin(1, startingMonth=1))
+                             .normalize()] for t in bench["eval_date"]]
+        assert list(bench["forecast"]) == [v - lag for v in origin_value]
