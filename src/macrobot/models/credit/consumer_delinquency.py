@@ -40,6 +40,12 @@ NY Fed flows, mortgage and HELOC serious delinquency first exceeded 1.25× their
 2005 level in 2006Q3-Q4 and peaked at 6-12×, auto in 2006Q4-2007Q1 at 2×,
 cards only in 2008Q3-Q4 at 1.75×. Tested offline on a cached fixture.
 
+**Unusable equations.** A product whose equation explains under 5% of its
+flow's changes (`min_r2`) is held at baseline in stress, as in
+`abf_collateral`. Student loans fall here (R² 0.00): federal delinquencies were
+not reported from 2020 to 2025 and depend on payment policy (pauses,
+forgiveness, the on-ramp) more than on the economy.
+
 **Limits.** One housing bust in the sample: unemployment and house prices fell
 together in 2008, so the mortgage response to unemployment also carries the
 house-price collapse, and the collateral terms are not separately significant.
@@ -101,6 +107,9 @@ class ConsumerDelinquencyConfig(ModelConfig):
     episode_window: tuple[str, str] = ("2006", "2011")
     episode_threshold: float = 1.25
     sample_start: date = date(2003, 1, 1)
+    # An equation explaining less than this share of its flow's changes is not
+    # used for stress (held at baseline), as in `abf_collateral`.
+    min_r2: float = 0.05
 
 
 @dataclass
@@ -217,6 +226,10 @@ class ConsumerDelinquencyModel(MacroModel):
                     level_date=flow.index[-1])
         return self
 
+    def usable(self, product: str, stage: str) -> bool:
+        f = self.fits.get((product, stage))
+        return f is not None and f.r2 >= self.config.min_r2
+
     def _require(self) -> dict[tuple[str, str], ProductFit]:
         if not self.fits:
             raise RuntimeError("Model is not fitted. Call fit() or from_fred() first.")
@@ -234,6 +247,7 @@ class ConsumerDelinquencyModel(MacroModel):
                 row[f"beta_{r}"] = f.coefs.get(r, np.nan)
                 row[f"t_{r}"] = f.tstats.get(r, np.nan)
             row["rel_u_pct"] = 100 * f.coefs["d_u"] / f.mean if f.mean > 0 else np.nan
+            row["usable"] = self.usable(p, s)
             rows.append(row)
         return pd.DataFrame(rows)
 
@@ -243,8 +257,10 @@ class ConsumerDelinquencyModel(MacroModel):
         shock = shock if shock is not None else self.config.stress_shock
         rows = []
         for (p, s), f in self._require().items():
-            pp = sum(f.coefs.get(k, 0.0) * v for k, v in shock.items())
+            usable = self.usable(p, s)
+            pp = sum(f.coefs.get(k, 0.0) * v for k, v in shock.items()) if usable else 0.0
             rows.append({"product": p, "stage": s, "label": LABELS[p], "level": f.level,
+                         "usable": usable,
                          "change_pp": pp, "stressed": max(f.level + pp, 0.0),
                          "change_rel_pct": 100 * pp / f.level if f.level > 0 else np.nan})
         out = pd.DataFrame(rows)
@@ -289,6 +305,7 @@ class ConsumerDelinquencyModel(MacroModel):
         for (p, s), f in self._require().items():
             key = f"cd_{p}_{s}"
             for var, val, h in ((f"{key}_level", f.level, 0),
+                                (f"{key}_usable", 1.0 if self.usable(p, s) else 0.0, 0),
                                 *((f"{key}_beta_{r.removeprefix('d_')}", f.coefs[r], 0)
                                   for r in ("d_rw", "d_hpi", "d_car") if r in f.coefs),
                                 (f"{key}_beta_u", f.coefs["d_u"], 0),

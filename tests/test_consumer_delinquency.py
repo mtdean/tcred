@@ -93,3 +93,14 @@ def test_tcred_block(tmp_path, fitted):
     block = consumer_delinquency_block(tmp_path)
     assert {r["product"] for r in block["sensitivities"]} >= {"mortgage", "card", "auto"}
     assert block["bureau"] is None and block["stress_shock"]["d_u"] == 2.0
+
+
+def test_student_loans_held_at_baseline(fitted):
+    """No macro relationship (R² 0.00; federal reporting pause 2020-25): stress
+    leaves student loans unchanged instead of reading noise as relief."""
+    assert not fitted.usable("student", "serious") and fitted.usable("card", "serious")
+    st = fitted.stress().set_index(["product", "stage"])
+    assert st.loc[("student", "serious"), "change_pp"] == 0.0
+    assert st.loc[("card", "serious"), "change_pp"] > 0
+    f = fitted.forecast().frame.set_index("variable")["point"]
+    assert f["cd_student_serious_usable"] == 0.0 and f["cd_card_serious_usable"] == 1.0

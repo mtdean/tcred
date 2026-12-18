@@ -23,7 +23,9 @@ POINTS: dict[str, dict[str, float]] = {
                        "abf_car_usable": 1.0, "abf_cre_price_d_u": -5.0,
                        "abf_cre_price_usable": 1.0},
     "unemployment_direct": {"unrate_h0": 4.0, "unrate_h12": 4.1},
-    "consumer_delinquency": {"cd_card_serious_level": 6.0, "cd_card_serious_beta_u": 0.5,
+    "consumer_delinquency": {"cd_student_serious_level": 7.7, "cd_student_serious_beta_u": -0.1,
+                             "cd_student_serious_usable": 0.0,
+                             "cd_card_serious_level": 6.0, "cd_card_serious_beta_u": 0.5,
                              "cd_card_serious_beta_rw": 0.3,
                              "cd_mortgage_serious_level": 1.5, "cd_mortgage_serious_beta_u": 0.9,
                              "cd_mortgage_serious_beta_rw": -0.1,
@@ -69,6 +71,8 @@ def test_one_shock_reaches_every_model(store):
     d_hpi = -3.0 * du
     dq = {(r["product"], r["stage"]): r for r in link.delinquency}
     assert dq[("card", "serious")]["change_pp"] == pytest.approx(0.5 * du + 0.3 * d_rw)
+    assert dq[("student", "serious")]["change_pp"] == 0.0          # no usable equation
+    assert not dq[("student", "serious")]["usable"]
     assert dq[("mortgage", "serious")]["change_pp"] == pytest.approx(
         0.9 * du - 0.1 * d_rw + 0.02 * d_hpi)
     sp = {r["group"]: r["change_pct"] for r in link.spending}

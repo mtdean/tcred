@@ -11,7 +11,7 @@ _Last updated: 2026-12-18._
 
 - **40 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 445 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 446 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -92,6 +92,10 @@ assumptions with no estimated parameters and no public number to reproduce; trus
   `expected_linked` checks and two new sliders (`cre_price_pct`, `real_wage_pct`; CRE prices also feed
   the ABF CRE-price driver). Presets now carry the scenarios' price / wage overlays. A test asserts that
   every preset's slider result equals its Scenario Chain row. TCRED's TypeScript engine mirrors it.
+  - Student loans are now held at baseline in every stress (scenario library, sliders, the model's own
+    stress table): their equation explains nothing (R² 0.00; federal reporting paused 2020-25), and its
+    small negative unemployment coefficient had read as delinquency *falling* in a recession.
+    `consumer_delinquency` marks equations with R² < 0.05 unusable, as `abf_collateral` does.
 - **Rates models checked against published benchmarks** (2026-12-18). No rates model is `synthetic` now.
   - `wu_xia_shadow_rate` was broken: the series left FRED and the fallback returned FEDFUNDS as the
     "shadow rate" for all history (its reproduction compared FEDFUNDS with itself). New `data/wu_xia.py`

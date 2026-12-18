@@ -12,7 +12,8 @@ one `MacroScenario` through all of them, from stored outputs only:
         ▼
     unemployment     baseline 12-month forecast (unemployment_direct) + Δu
     delinquency      per product: level + β_u·Δu + β_rw·Δrw + β_hpi·Δhpi + β_car·Δcar
-                     (consumer_delinquency, 90+ and 30+ flows)
+                     (consumer_delinquency, 90+ and 30+ flows; products without a
+                     usable equation, e.g. student loans, are held at baseline)
     spending         discretionary / essential / mixed: β_u·Δu + β_rw·Δrw (consumer_spending)
     CRE              4-quarter forecast shifted by the CRE satellite on Δprice, ΔSLOOS (cre_cycle)
     coverage         per firm size: ICR × (1 + ΔEBITDA) / (1 + β·ΔT-bill / rate paid)
@@ -92,6 +93,7 @@ def linked_block(store: ForecastStore) -> dict:
                 k = f"cd_{p}_{stage}"
                 if f"{k}_level" in cd:
                     rows.append({"product": p, "stage": stage, "level": cd[f"{k}_level"],
+                                 "usable": cd.get(f"{k}_usable", 1.0) >= 0.5,
                                  **{f"b_{r}": cd.get(f"{k}_beta_{r}", 0.0)
                                     for r in ("u", "rw", "hpi", "car")}})
         block["delinquency"] = rows
@@ -130,10 +132,12 @@ def linked_response(block: dict, drivers: dict[str, float]) -> dict:
     if block.get("delinquency") is not None:
         rows = []
         for r in block["delinquency"]:
+            usable = r.get("usable", True)
             d = (r["b_u"] * du + r["b_rw"] * d_rw + r["b_hpi"] * drivers["home_price_pct"]
-                 + r["b_car"] * drivers["used_car_pct"])
+                 + r["b_car"] * drivers["used_car_pct"]) if usable else 0.0
             lvl = r["level"]
             rows.append({"product": r["product"], "stage": r["stage"], "level": lvl,
+                         "usable": usable,
                          "change_pp": d, "stressed": max(lvl + d, 0.0),
                          "change_rel_pct": 100 * d / lvl if lvl > 0 else None})
         out["delinquency"] = rows

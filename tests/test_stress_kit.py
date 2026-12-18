@@ -108,7 +108,9 @@ def _store(tmp_path) -> ForecastStore:
         ("cd_mortgage_serious_level", 0, 1.5), ("cd_mortgage_serious_beta_u", 0, 0.9),
         ("cd_mortgage_serious_beta_rw", 0, -0.1), ("cd_mortgage_serious_beta_hpi", 0, 0.02),
         ("cd_auto_serious_level", 0, 3.0), ("cd_auto_serious_beta_u", 0, 0.02),
-        ("cd_auto_serious_beta_car", 0, -0.02)]))
+        ("cd_auto_serious_beta_car", 0, -0.02),
+        ("cd_student_serious_level", 0, 7.7), ("cd_student_serious_beta_u", 0, -0.08),
+        ("cd_student_serious_usable", 0, 0.0)]))
     s.append(_fc("consumer_spending", [
         ("cs_discretionary_beta_u", 0, -2.0), ("cs_discretionary_beta_rw", 0, 0.7),
         ("cs_essential_beta_u", 0, -0.4), ("cs_essential_beta_rw", 0, 0.25)]))
@@ -224,6 +226,8 @@ def test_linked_sliders_move_the_right_models(kit):
     assert cre["sp:discretionary"] == base["sp:discretionary"]
     hike = flatten_linked(stress_response(kit, {"policy_bp": 200.0})["linked"])
     assert hike["cov:MM"] < base["cov:MM"]
+    jobs = flatten_linked(stress_response(kit, {"unrate_pp": 3.0})["linked"])
+    assert jobs["dq:student:serious"] == base["dq:student:serious"] == 7.7
 
 
 def test_rates_vol_and_funding_overlays_reach_spreads(kit):
