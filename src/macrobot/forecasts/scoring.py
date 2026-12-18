@@ -92,6 +92,7 @@ TARGETS: dict[tuple[str, str], Target] = {
     ("core_pce", "component_inflation"): Target(("PCEPILFE",), "q_ann_qq", "last_obs",
                                                 complete_from=date(2026, 12, 18)),
     **{("default_rate", m): Target(("CORBLACBS",), "q_last", "last_obs") for m in _LOSS},
+    ("cre_delinquency", "cre_cycle"): Target(("DRCRELEXFACBS",), "q_last", "last_obs"),
     ("consumer_loss_rate", "consumer_credit_cycle"): Target(("CORCCACBS",), "q_last",
                                                             "last_obs"),
 }

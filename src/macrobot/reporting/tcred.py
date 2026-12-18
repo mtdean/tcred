@@ -33,7 +33,9 @@ v0.2.0 bundle (`export_tcred_bundle`):
   essential real-spending sensitivities, stress, episodes and the essential
   share of nominal spending. Optional key `corporate_coverage` (2026-12-18,
   additive): interest coverage, leverage, rate paid and pass-through by firm size
-  (Census QFR manufacturing), scenario grid and coverage history.
+  (Census QFR manufacturing), scenario grid and coverage history. Optional key
+  `cre` (2026-12-18, additive): bank CRE delinquency forecast path, price /
+  lending-standards diagnostics, stress and history.
 """
 from __future__ import annotations
 
@@ -270,6 +272,20 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
         ),
         "paper": {"cite": "Ippolito, Ozdagli & Perez-Orive (2018, JME)",
                   "link": "https://doi.org/10.1016/j.jmoneco.2018.02.001"},
+        "notebook": None,
+    },
+    "cre_cycle": {
+        "label": "Commercial Real Estate",
+        "explanation": (
+            "Bank CRE delinquency (all, top-100 and other banks), the Fed's CRE price index and "
+            "the net share of banks tightening CRE standards (SLOOS), 1991-2026. Tightening "
+            "leads price falls (corr −0.63 two quarters on) and rising delinquency (+0.70). "
+            "Delinquency is forecast 1-4 quarters ahead (0.83-0.93x persistence); a same-quarter "
+            "satellite maps price and standards shocks to delinquency. Bank books only: CMBS, "
+            "insurers and debt funds, and office specifically, are not in public data."
+        ),
+        "paper": {"cite": "Duca & Ling (2020, JBF)",
+                  "link": "https://doi.org/10.1016/j.jbankfin.2018.03.006"},
         "notebook": None,
     },
     "floating_rate": {
@@ -638,6 +654,36 @@ def corporate_coverage_block(directory: Path | None = None, history_quarters: in
                      "trailing 4-quarter interest bill within a year"}
 
 
+def cre_block(store: ForecastStore, directory: Path | None = None,
+              history_quarters: int = 80) -> dict | None:
+    """CRE cycle: delinquency forecast path with bands, diagnostics, stress and
+    history, from the latest `cre_cycle` run and its history artifact."""
+    from macrobot.config import SETTINGS
+    from macrobot.models.credit.cre_cycle import CreCycleConfig
+
+    df = store.latest("cre_cycle")
+    if df.empty:
+        return None
+    path = [{"h": int(r["horizon"]), "point": float(r["point"]),
+             "lower": float(r["lower"]), "upper": float(r["upper"])}
+            for _, r in df[df["variable"].str.fullmatch(r"cre_dq_h\d+")]
+            .sort_values("horizon").iterrows()]
+    point = {str(r["variable"]).removeprefix("cre_"): float(r["point"])
+             for _, r in df[~df["variable"].str.fullmatch(r"cre_dq_h\d+")].iterrows()
+             if np.isfinite(r["point"])}
+    hist_path = (directory or SETTINGS.forecast_dir) / "cre_cycle_history.csv"
+    history = None
+    if hist_path.exists():
+        h = pd.read_csv(hist_path, index_col=0, parse_dates=True).tail(history_quarters)
+        history = [{"quarter": i.date().isoformat(),
+                    **{c: (None if not np.isfinite(v) else float(v)) for c, v in r.items()}}
+                   for i, r in h.iterrows()]
+    return {"path": path, "latest": point, "stress_shock": CreCycleConfig().stress,
+            "history": history,
+            "units": "delinquency: % of CRE loans 30+ days past due or nonaccrual; price_chg4: "
+                     "% over 4 quarters; sloos: net % of banks tightening"}
+
+
 def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:
     """Write the latest-per-(model, scenario, variable, horizon) cut as a tidy artifact."""
     df = store.load()
@@ -924,6 +970,10 @@ def tcred_views_payload(
     cd = consumer_delinquency_block()
     if cd is not None:
         payload["consumer_delinquency"] = cd
+
+    cre = cre_block(store)
+    if cre is not None:
+        payload["cre"] = cre
 
     cov = corporate_coverage_block()
     if cov is not None:

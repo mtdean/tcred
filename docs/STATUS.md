@@ -9,9 +9,9 @@ _Last updated: 2026-12-18._
 
 ## 1. Snapshot
 
-- **39 registered models** run live from public data (table in §3), plus
+- **40 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 429 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 436 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -71,6 +71,7 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 | ABF | `consumer_early_warning` | Armantier et al. 2017 | 7 of 11 indicators lead card charge-offs by 4-5 quarters. Small sample: about 40 quarters with one upswing |
 | Credit | `beige_book_credit` | Balke-Petersen 2002 | the 4-quarter change leads charge-offs; the level is coincident |
 | Credit | `filings_distress` | Mayew et al. 2015 | reproduced (aggregate analogue): going-concern Δ4q leads C&I charge-offs, corr +0.50 on the cached 2001-2026 EDGAR fixture; forbearance recession AUC 0.74 |
+| Credit | `cre_cycle` | Duca-Ling 2020 | reproduced: CRE lending standards lead prices (corr −0.63 at 2q) and delinquency (+0.70). Bank CRE delinquency forecast 0.83/0.87/0.91/0.93× persistence at 1-4q (`scripts/validate_cre.py`; 4q edge not significant) |
 | Credit | `corporate_coverage` | Ippolito-Ozdagli-Perez-Orive 2018 | reproduced: floating-rate channel in the Census QFR, 1-year pass-through β ≈ 0.35-0.54 for bank-dependent classes under $1B vs 0.21 for $5B+. Coverage, leverage, rate paid by asset size (manufacturing, 2000-2026) |
 | Credit | `floating_rate_credit` | IMF 2024 | **calculator**: arithmetic from rate path + assumed leverage distribution; no public number to reproduce (IMF uses proprietary data). Pensford curve used only if at most 7 days old |
 | Credit | `volatility` | Bollerslev 1986 | rates-vol GARCH beats naive |
@@ -84,6 +85,16 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Commercial real estate** (2026-12-18). `cre_cycle` tracks bank CRE delinquency (all, top-100,
+  other banks), charge-offs, the Fed CRE price index, SLOOS CRE tightening (spliced 1990-2026) and
+  CRE loan growth. Forecasts delinquency 1-4 quarters ahead (logit direct regressions on price
+  change + SLOOS, shrunk halfway; logit-scale bands): 0.83/0.87/0.91/0.93× persistence 2000-2024,
+  below 1 in every subperiod; nothing beat persistence at 8 quarters, so it stops at 4. Stress uses a
+  same-quarter satellite (R² 0.63) because the forecast equation's price term is positive (booms
+  precede busts ~2 years on). Latest (2026Q3): delinquency 1.48% (large banks 1.60%, others 1.31%),
+  forecast 1.29% in 4 quarters (band 0.9-2.1%); prices +2.7% y/y, 5.7% below peak; SLOOS −6.9 (net
+  easing); stress (prices −20%, SLOOS +40) 2.4%. New ensemble concept `cre_delinquency`, live scoring,
+  views evidence, TCRED views key `cre`. Limits: bank books only; no office split or CMBS in free data.
 - **Interest coverage by firm size** (2026-12-18). New `data/census_qfr.py` reads the Census QFR
   historical database (keyless zip, 2000-2026, manufacturing by 11 asset-size classes).
   `corporate_coverage` computes EBITDA / interest, debt / EBITDA, the rate paid and the bank-loan

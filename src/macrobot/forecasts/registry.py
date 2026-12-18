@@ -44,6 +44,7 @@ def register_defaults() -> None:
         ConsumerSegmentModel,
     )
     from macrobot.models.credit.corporate_coverage import CorporateCoverageModel
+    from macrobot.models.credit.cre_cycle import CreCycleModel
     from macrobot.models.credit.credit_spread import CreditSpreadModel
     from macrobot.models.credit.default_cycle import (
         DefaultCycleDirectModel,
@@ -107,6 +108,7 @@ def register_defaults() -> None:
         FundingStressModel,
         FloatingRateCreditModel,
         CorporateCoverageModel,
+        CreCycleModel,
         SahmRuleModel,
         YieldCurveProbitModel,
         NationalFinancialConditionsIndexModel,
