@@ -8,7 +8,7 @@ ulimit -n 65536 2>/dev/null
 mkdir -p logs
 MODE="${1:-daily}"
 [[ "$(date +%d)" == "05" ]] && MODE=all
-DAILY=(etf_holdings fred edgar_events)
+DAILY=(etf_holdings fred edgar_events warn)
 LOG="logs/update-$(date +%Y%m%d-%H%M%S)-$MODE.log"
 if [[ "$MODE" == all ]]; then
   .venv/bin/corpcredit update >> "$LOG" 2>&1

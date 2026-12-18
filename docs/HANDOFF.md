@@ -42,7 +42,7 @@ Each item: build the source / model, add tests, document it in `docs/sources.md`
 | 4 | Covenants from EX-10 credit agreements (EFTS) joined to `edgar_debt` | cov-lite flag, leverage / coverage covenant levels, pricing grids | in progress: `edgar_covenants` + new `covenants` table; backfill running |
 | 5 | Rule 17g-7 rating histories (Egan-Jones open; KBRA headless; big three need login) | PIT transitions, ratings for `edgar_debt` borrowers (internal use only) | **done 2026-12-18 (Egan-Jones)**: 880k actions, 1-year matrix; E-J withdraws instead of D, defaults understated vs S&P — use for migration, not PD. Big three / KBRA need a login or headless browser |
 | 6 | Early warning: WARN notices, Connecticut UCC (Socrata `xfev-8smz`), Census BDS / BLS firm exits | private-borrower distress signals; private-firm exit rates | **done 2026-12-18**: `census_bds` firm death rates by sector × size / age 1978+; `ct_ucc` CT tax liens + UCC-1 lenders; `warn` ~52k notices from Big Local News' consolidated file |
-| 7 | Pricing: JAAA daily holdings, LSTA quarterly MTM file, N-PORT SOI spreads | market-implied PD, spread-by-rating curves | partly done 2026-12-18: JAAA archived daily in `etf_holdings`. LSTA file needs a login (manual drop-in to `data/raw/lsta_mtm/`). N-PORT SOI spread parsing todo |
+| 7 | Pricing: JAAA daily holdings, LSTA quarterly MTM file, N-PORT SOI spreads | market-implied PD, spread-by-rating curves | **done as far as public access allows, 2026-12-18**: JAAA archived daily in `etf_holdings`. LSTA file needs a login (manual drop-in to `data/raw/lsta_mtm/`). N-PORT spreads: `distributions` uses all-in coupon − quarterly SOFR as the spread proxy; exact margins need the funds' SOI exhibits (N-CSR / N-PORT Part F HTML) — deferred |
 | 8 | Aggregates: SNC appendices, Z.1 private-credit tables, US Courts F-2 | benchmarks and dashboard series | **done 2026-12-18**: `snc` Appendix B 1989–2025; Z.1 holders of corporate loans in `fred`; F-2 superseded by `fjc_bk:*`. SNC Appendix C (industry) todo |
 
 Blocked on the user: CourtListener API token (private-case first-day declarations and plan recoveries via RECAP); desk data below.
@@ -57,7 +57,7 @@ Blocked on the user: CourtListener API token (private-case first-day declaration
 
 - [x] CDFI Fund TLR → `loans` / `credit_events` (all six releases; cross-release status transitions still to do since org_id is masked).
 - [x] Treasury SSBCI 1.0/2.0, Fed MSLP tape + MS Facilities anchors, EXIM authorizations, daily ETF holdings archiver.
-- [x] Daily job installed on this Mac 2026-12-18 (launchd `com.corpcredit.update`, 02:30 daily, all sources on the 5th; logs in `logs/update-*.log`). Runs only while the Mac is awake: move it to an always-on machine if one exists.
+- [x] Daily job installed on this Mac 2026-12-18 (launchd `com.corpcredit.update`, 02:30 daily: etf_holdings incl. JAAA, fred, edgar_events, warn; all sources on the 5th; logs in `logs/update-*.log`). Runs only while the Mac is awake: move it to an always-on machine if one exists.
 - [ ] Published dashboard refresh: the daily job runs `export-dashboard`; re-uploading the JSON files to the artifact needs Claude (Artifact tool) or a scheduled routine — set one up (`/schedule`) once the job is installed. Mapping in `config/dashboard_artifact.json`.
 - [ ] Alert thresholds in `dashboard_export.alerts` are first guesses (e.g. loan-fund holdings priced below 90 reads critical at 12 %); tune to the desk's view.
 - [ ] MSLP borrower names → bankruptcy / UCC / WARN matching for borrower-level default labels.
