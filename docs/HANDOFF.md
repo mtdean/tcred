@@ -43,7 +43,7 @@ Each item: build the source / model, add tests, document it in `docs/sources.md`
 | 5 | Rule 17g-7 rating histories (Egan-Jones open; KBRA headless; big three need login) | PIT transitions, ratings for `edgar_debt` borrowers (internal use only) | **done 2026-12-18 (Egan-Jones)**: 880k actions, 1-year matrix; E-J withdraws instead of D, defaults understated vs S&P — use for migration, not PD. Big three / KBRA need a login or headless browser |
 | 6 | Early warning: WARN notices, Connecticut UCC (Socrata `xfev-8smz`), Census BDS / BLS firm exits | private-borrower distress signals; private-firm exit rates | partly done 2026-12-18: `census_bds` firm death rates by sector × size / age 1978+. WARN and CT UCC still todo |
 | 7 | Pricing: JAAA daily holdings, LSTA quarterly MTM file, N-PORT SOI spreads | market-implied PD, spread-by-rating curves | partly done 2026-12-18: JAAA archived daily in `etf_holdings`. LSTA file needs a login (manual drop-in to `data/raw/lsta_mtm/`). N-PORT SOI spread parsing todo |
-| 8 | Aggregates: SNC appendices, Z.1 private-credit tables, US Courts F-2 | benchmarks and dashboard series | todo |
+| 8 | Aggregates: SNC appendices, Z.1 private-credit tables, US Courts F-2 | benchmarks and dashboard series | **done 2026-12-18**: `snc` Appendix B 1989–2025; Z.1 holders of corporate loans in `fred`; F-2 superseded by `fjc_bk:*`. SNC Appendix C (industry) todo |
 
 Blocked on the user: CourtListener API token (private-case first-day declarations and plan recoveries via RECAP); desk data below.
 
@@ -74,7 +74,7 @@ Blocked on the user: CourtListener API token (private-case first-day declaration
 
 - [x] Form NRSRO Exhibit 1 parser → `reference_tables` (2026 edition, three agencies; add older filings to `FILINGS`).
 - [x] DFAST results CSV + modeled loss rates + scenario paths → `dfast` source (hand-keyed rows removed); engine benchmark on the Fed's hypothetical corporate portfolios in `corpcredit calibrate`.
-- [ ] SNC Appendix B/C, Z.1 private-credit tables, FJC bankruptcy IDB, US Courts F-2 → `macro_series` / `credit_events`.
+- [x] SNC Appendix B, Z.1 holders of corporate loans, FJC bankruptcy IDB (2026-12-18). Remaining: SNC Appendix C by industry.
 - [x] Rule 17g-7 rating histories: Egan-Jones → `rating_history` (2026-12-18). Remaining: KBRA (headless), Moody's / S&P / Fitch / DBRS (free login).
 - [ ] BDC parser: borrower-name cleanup for the remaining prefixed styles. (Non-accrual from XBRL footnotes done 2026-12-18; recall is limited by filers who do not footnote — a text pass over the 10-Q SOI HTML would close it.)
 - [ ] N-PORT: pull floating-rate `DBT` rows from loan funds (some filers tag loans as DBT); spread parsing from SOI exhibits for interval funds.

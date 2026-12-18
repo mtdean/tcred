@@ -61,6 +61,14 @@ SERIES = {
     "A464RC1Q027SBEA": ("Nonfinancial corporate business: profits after tax", "$bn SAAR", "Q", "US"),
     "NCBDBIQ027S": ("Nonfinancial corporate business: debt securities and loans, liability", "$mn", "Q", "US"),
     "TOTBKCR": ("Bank credit, all commercial banks", "$bn", "W", "US"),
+    # Fed Z.1 Financial Accounts: who holds corporate loans (added 2026-12-18, work queue item 8). Millions of USD, quarterly levels.
+    "BOGZ1FL103169803Q": ("Z.1 Nonfinancial corporate business: syndicated loans, excluding those from BDCs and interval funds (liability)", "USD mn", "Q", "US"),
+    "BOGZ1FL673069803Q": ("Z.1 Issuers of ABS (CLOs): syndicated loans to nonfinancial corporate business (asset)", "USD mn", "Q", "US"),
+    "BOGZ1FL813069805Q": ("Z.1 Other financial corporations: syndicated loans to nonfinancial corporate business (asset)", "USD mn", "Q", "US"),
+    "BOGZ1FL613069500Q": ("Z.1 Finance companies: nonfinancial business loans (asset)", "USD mn", "Q", "US"),
+    "BCNSDODNS": ("Z.1 Nonfinancial corporate business: debt securities and loans (liability)", "USD bn", "Q", "US"),
+    "BLNECLBSNNCB": ("Z.1 Nonfinancial corporate business: depository institution loans n.e.c. (liability)", "USD mn", "Q", "US"),
+    "OLALBSNNCB": ("Z.1 Nonfinancial corporate business: other loans and advances (liability)", "USD mn", "Q", "US"),
 }
 CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={id}"
 API_URL = "https://api.stlouisfed.org/fred/series/observations"
