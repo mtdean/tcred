@@ -40,7 +40,7 @@ Each item: build the source / model, add tests, document it in `docs/sources.md`
 | 2 | BDC non-accruals from the BDC data sets' XBRL footnotes (`datasets/num.tsv`) + company-level non-accrual tags | private middle-market default panel (800k loan-quarters) | **done 2026-12-18**: 4,391 flagged observations; `bdc_nonaccrual:*` series (reported FV-weighted 0.7–1.4 %); fixed BDC fair value missing before 2025Q2 and price artefacts (undrawn, currency, scale) |
 | 3 | FJC bankruptcy IDB (fjc.gov, case level FY2008+) | chapter and debtor size for CourtListener matches; business-filing counts | **done 2026-12-18**: `fjc_bankruptcy`, ~234k business cases, 96 % of CourtListener cases joined, monthly `fjc_bk:*` series |
 | 4 | Covenants from EX-10 credit agreements (EFTS) joined to `edgar_debt` | cov-lite flag, leverage / coverage covenant levels, pricing grids | in progress: `edgar_covenants` + new `covenants` table; backfill running |
-| 5 | Rule 17g-7 rating histories (Egan-Jones open; KBRA headless; big three need login) | PIT transitions, ratings for `edgar_debt` borrowers (internal use only) | todo |
+| 5 | Rule 17g-7 rating histories (Egan-Jones open; KBRA headless; big three need login) | PIT transitions, ratings for `edgar_debt` borrowers (internal use only) | **done 2026-12-18 (Egan-Jones)**: 880k actions, 1-year matrix; E-J withdraws instead of D, defaults understated vs S&P — use for migration, not PD. Big three / KBRA need a login or headless browser |
 | 6 | Early warning: WARN notices, Connecticut UCC (Socrata `xfev-8smz`), Census BDS / BLS firm exits | private-borrower distress signals; private-firm exit rates | todo |
 | 7 | Pricing: JAAA daily holdings, LSTA quarterly MTM file, N-PORT SOI spreads | market-implied PD, spread-by-rating curves | todo |
 | 8 | Aggregates: SNC appendices, Z.1 private-credit tables, US Courts F-2 | benchmarks and dashboard series | todo |
@@ -75,7 +75,7 @@ Blocked on the user: CourtListener API token (private-case first-day declaration
 - [x] Form NRSRO Exhibit 1 parser → `reference_tables` (2026 edition, three agencies; add older filings to `FILINGS`).
 - [x] DFAST results CSV + modeled loss rates + scenario paths → `dfast` source (hand-keyed rows removed); engine benchmark on the Fed's hypothetical corporate portfolios in `corpcredit calibrate`.
 - [ ] SNC Appendix B/C, Z.1 private-credit tables, FJC bankruptcy IDB, US Courts F-2 → `macro_series` / `credit_events`.
-- [ ] Rule 17g-7 rating histories (Egan-Jones open zip first; KBRA via headless browser) → `ratings`.
+- [x] Rule 17g-7 rating histories: Egan-Jones → `rating_history` (2026-12-18). Remaining: KBRA (headless), Moody's / S&P / Fitch / DBRS (free login).
 - [ ] BDC parser: borrower-name cleanup for the remaining prefixed styles. (Non-accrual from XBRL footnotes done 2026-12-18; recall is limited by filers who do not footnote — a text pass over the 10-Q SOI HTML would close it.)
 - [ ] N-PORT: pull floating-rate `DBT` rows from loan funds (some filers tag loans as DBT); spread parsing from SOI exhibits for interval funds.
 
