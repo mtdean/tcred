@@ -46,7 +46,8 @@ and docs. Rename the variable or pass the value positionally rather than using `
 
 Verification status: **reproduced** means the model matches a published number or a stylized fact on real data.
 **synthetic** means the model recovers a known DGP, but there is no real-data reproduction yet. **experimental** means
-the model cannot yet reproduce its source (see CLAUDE.md §3).
+the model cannot yet reproduce its source (see CLAUDE.md §3). **calculator** means arithmetic on stated
+assumptions with no estimated parameters and no public number to reproduce; trust it only as far as its inputs.
 
 | Family | model_id | Paper | Status / key result |
 |---|---|---|---|
@@ -67,8 +68,8 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 | ABF | `consumer_segments`, `consumer_metros` | Hirtle et al. 2016 | 256 segment equations (age, score, income, 51 states) and 386 metros |
 | ABF | `consumer_early_warning` | Armantier et al. 2017 | 7 of 11 indicators lead card charge-offs by 4-5 quarters. Small sample: about 40 quarters with one upswing |
 | Credit | `beige_book_credit` | Balke-Petersen 2002 | the 4-quarter change leads charge-offs; the level is coincident |
-| Credit | `filings_distress` | Mayew et al. 2015 | **experimental**: only the going-concern 4-quarter change validated |
-| Credit | `floating_rate_credit` | IMF 2024 | **experimental**: stylized leverage cross-section. Uses the Pensford curve only if it is at most 7 days old |
+| Credit | `filings_distress` | Mayew et al. 2015 | reproduced (aggregate analogue): going-concern Δ4q leads C&I charge-offs, corr +0.50 on the cached 2001-2026 EDGAR fixture; forbearance recession AUC 0.74 |
+| Credit | `floating_rate_credit` | IMF 2024 | **calculator**: arithmetic from rate path + assumed leverage distribution; no public number to reproduce (IMF uses proprietary data). Pensford curve used only if at most 7 days old |
 | Credit | `volatility` | Bollerslev 1986 | rates-vol GARCH beats naive |
 | Credit | `funding_stress` | Brunnermeier-Pedersen 2009 | loses to random walk out of sample |
 | Recession | `sahm_rule`, `yield_curve_recession_probit`, `nfci`, `recession_ensemble`, `gdp_at_risk` | Sahm 2019, Estrella-Mishkin 1998, Brave-Butters 2011, Berge-Jordà 2011, ABG 2019 | ensemble of probabilities, with disagreement surfaced |
@@ -79,6 +80,18 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Experimental models resolved** (2026-12-18). No model is `experimental` any more.
+  - `filings_distress`: kept going concern and forbearance; **retired** the restructuring-support
+    and Chapter 11 shares and the composite (no signal: AUC 0.38/0.38/0.53). Reproduced the
+    stylized fact that going-concern language leads credit losses: Δ4q z vs next-4q Δ C&I
+    charge-offs corr +0.50 (tolerance ±0.15), forbearance recession AUC 0.74, both tested offline
+    on a cached EDGAR/FRED fixture (`tests/fixtures/edgar_distress_shares_2001_2026.csv`). Views
+    evidence `fd_composite_z*` replaced by `fd_going_concern_z_chg4q` and `fd_forbearance_z`; the
+    TCRED filings panel drops the retired lines.
+  - `floating_rate_credit`: reclassified as a **calculator**. It is arithmetic on a rate path and
+    an assumed leverage distribution; the IMF numbers it cites rest on proprietary data, so there
+    is nothing public to reproduce. Its value depends on replacing the stylized leverage inputs
+    with the desk's book.
 - **Smets-Wouters: risk-premium bug fixed, historical shock decomposition added** (2026-12-18).
   - Bug: `b` entered the consumption Euler rows in rate units (`+d7·b`, a 2026-05-29 edit)
     but the value-of-capital rows in consumption units (`1/d7`), so a fall in the risk premium
@@ -214,13 +227,14 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 2. **Proprietary-data plug-ins:** a Moody's/S&P HY default series would
    be the natural target for `default_cycle_direct`; rating migration, recovery/LGD, card-by-score, and an interface for
    the user's auto loan tapes. Those tapes are processed outside this repo; do not build ingestion for them here.
-3. Experimental models (`filings_distress`, `floating_rate_credit`): reproduce or retire.
-4. Live scoring follow-ups: a TCRED panel for `live_skill`; score volatility and the
+3. Live scoring follow-ups: a TCRED panel for `live_skill`; score volatility and the
    recession probabilities once 12 months have passed; use live scores in ensemble weights
    once each concept has enough run dates.
-5. Smets-Wouters follow-ups: rerun `scripts/estimate_sw.py` now that `b` is scaled correctly;
+4. Smets-Wouters follow-ups: rerun `scripts/estimate_sw.py` now that `b` is scaled correctly;
    check why the live forecast expects 1.5 %/q GDP growth next quarter (trend 0.43, last 0.91),
    likely the demeaned-hours observable; a TCRED panel for `shock_decomposition`.
+5. `floating_rate_credit`: take leverage median and dispersion from the desk's book (a desk-input
+   file like `abf_deals.csv`) instead of the stylized defaults.
 
 ## 7. Environment notes
 

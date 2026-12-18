@@ -21,11 +21,13 @@ vulnerability to higher-for-longer rates.
 Reference: IMF (2024). *Global Financial Stability Report, April 2024*, Ch. 2
 "The Rise and Risks of Private Credit" (borrower interest-coverage analysis).
 
-Status: **experimental** — the leverage cross-section is a stylized assumption
-(swap `leverage_median` / `leverage_log_sd` for your book's actual distribution),
-not a reproduction of the IMF's proprietary-data numbers. Reproduction target
-here is internal: the closed-form share matches a seeded Monte Carlo of the
-lognormal cross-section within 0.5pp.
+Status: **calculator** (reclassified from experimental 2026-12-18). This is an
+arithmetic mapping, not an estimated model: given a rate path, loan terms and a
+leverage distribution, the shares follow exactly. The IMF's ICR numbers rest on
+proprietary borrower data, so there is no public number to reproduce; the output
+is only as good as `leverage_median` / `leverage_log_sd` (stylized assumptions
+until replaced with the desk's own book). The test is internal: the closed-form
+share matches a seeded Monte Carlo of the lognormal cross-section within 0.5pp.
 """
 from __future__ import annotations
 

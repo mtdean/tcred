@@ -584,9 +584,9 @@ def regime_view(
         "consumer_loss_pct": ("consumer_credit_cycle", "default_rate_h0"),
         "consumer_loss_4q_fcst_pct": ("consumer_credit_cycle", "default_rate_h4"),
         "consumer_loss_4q_change_pct": ("consumer_credit_cycle", "default_rate_4q_change"),
-        "fd_composite_z": ("filings_distress", "fd_composite_z"),
-        "fd_composite_z_chg4q": ("filings_distress", "fd_composite_z_chg4q"),
         "fd_going_concern_share": ("filings_distress", "fd_going_concern_share"),
+        "fd_going_concern_z_chg4q": ("filings_distress", "fd_going_concern_z_chg4q"),
+        "fd_forbearance_z": ("filings_distress", "fd_forbearance_z"),
     }.items():
         val = _terminal(mid, var)
         if not np.isnan(val):

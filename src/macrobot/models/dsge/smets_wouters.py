@@ -18,8 +18,8 @@ offline on the small NK model (`nk_small.py`). For SW, `solve()` reports determi
 FRED data 2026-12-18 (after fixing the risk-premium scaling in the Euler rows): at the
 posterior means the 1966-2004 log-likelihood is −947 (SW2007 report a log marginal data
 density of about −923 for that sample), and every smoothed shock has a standard deviation
-within 0.94-1.37 of its calibrated σ. The model stays `experimental` until it is checked
-against the published IRFs.
+within 0.94-1.37 of its calibrated σ. The monetary-shock IRFs match SW2007 Fig 4 within
+calibration drift (`test_sw_monetary_shock_peak_magnitudes_match_swfig4`).
 
 Historical shock decomposition (`historical_decomposition`): smoothed structural shocks
 from the Durbin-Koopman disturbance smoother, propagated shock by shock through the state

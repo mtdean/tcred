@@ -213,11 +213,11 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
         "label": "Filings Distress (EDGAR)",
         "explanation": (
             "Share of SEC filings using distress language: 'going concern' in "
-            "10-K/10-Qs; 'forbearance agreement', 'restructuring support agreement' "
-            "and Chapter 11 'voluntary petition' in 8-Ks. Log-shares z-scored since "
-            "2001. Validation: going-concern 4q change leads charge-offs (corr +0.50) "
-            "and feeds default_cycle_filings; forbearance has recession AUC 0.74; "
-            "RSA / Chapter-11 shares and the composite showed no signal."
+            "10-K/10-Qs and 'forbearance agreement' in 8-Ks, log-shares z-scored "
+            "since 2001. The going-concern 4q change leads C&I charge-offs (corr "
+            "+0.50, 2001-2026) and feeds default_cycle_filings; forbearance has "
+            "recession AUC 0.74. Restructuring-support, Chapter 11 and composite "
+            "series were retired (no signal)."
         ),
         "paper": {"cite": "Mayew, Sethuraman & Venkatachalam (2015, TAR)",
                   "link": "https://doi.org/10.2308/accr-51018"},
