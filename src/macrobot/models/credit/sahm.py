@@ -106,13 +106,17 @@ class SahmRuleModel(MacroModel):
                 f"Sahm.fit: input panel must have a `unrate` column; got {list(df.columns)}"
             )
         ur = df["unrate"].astype(float)
+        # Bridge an isolated missing month (October 2025 was never collected,
+        # government shutdown). Left as NaN it blanks the 3-month average and,
+        # through the 12-month minimum, freezes the rule for a year.
+        ur = ur.interpolate(limit=1, limit_area="inside")
         ma = ur.rolling(cfg.ma_months, min_periods=cfg.ma_months).mean()
         rolling_min = ma.rolling(cfg.min_window_months, min_periods=cfg.min_window_months).min()
         gap = ma - rolling_min
         trigger = (gap > cfg.threshold_pp).astype(int)
 
         out = pd.DataFrame({
-            "unrate": ur,
+            "unrate": df["unrate"].astype(float),
             "sahm_gap": gap,
             "sahm_trigger": trigger,
         }, index=df.index)
@@ -138,7 +142,7 @@ class SahmRuleModel(MacroModel):
         """Current snapshot: latest Sahm gap and whether the rule is triggered.
         `horizon` is ignored (Sahm is a current-state signal, not a forecast)."""
         f = self._require_fit()
-        latest = f.panel.dropna(subset=["sahm_gap"]).iloc[-1]
+        latest = f.panel.dropna(subset=["sahm_gap", "unrate"]).iloc[-1]
         rows = [
             {"variable": "sahm_gap", "horizon": 0,
              "point": float(latest["sahm_gap"]),

@@ -134,6 +134,7 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
     )),
     ConceptSpec("unemployment", "Unemployment rate", "%", (
         ConceptMember("sahm_rule", "unrate"),
+        ConceptMember("unemployment_direct", r"unrate_h\d+", pattern=True),
         ConceptMember("mixed_frequency_dfm", r"UNRATE_q_(now|h\d+)",
                       periods_per_year=4, pattern=True),
     )),

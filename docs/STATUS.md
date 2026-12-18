@@ -9,9 +9,9 @@ _Last updated: 2026-12-18._
 
 ## 1. Snapshot
 
-- **37 registered models** run live from public data (table in §3), plus
+- **38 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 414 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 423 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -74,6 +74,7 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 | Credit | `floating_rate_credit` | IMF 2024 | **calculator**: arithmetic from rate path + assumed leverage distribution; no public number to reproduce (IMF uses proprietary data). Pensford curve used only if at most 7 days old |
 | Credit | `volatility` | Bollerslev 1986 | rates-vol GARCH beats naive |
 | Credit | `funding_stress` | Brunnermeier-Pedersen 2009 | loses to random walk out of sample |
+| Labor | `unemployment_direct` | Shimer 2012 (flows); direct forecast | reproduced: flow steady state corr 0.997 with unemployment (ex 2020-21); ins/outs 49%/46%. Forecast 0.93-0.95× no-change at 1-24 months, 2000-2025 ex pandemic, below 1 in every subperiod (`scripts/validate_unemployment.py`) |
 | Recession | `sahm_rule`, `yield_curve_recession_probit`, `nfci`, `recession_ensemble`, `gdp_at_risk` | Sahm 2019, Estrella-Mishkin 1998, Brave-Butters 2011, Berge-Jordà 2011, ABG 2019 | ensemble of probabilities, with disagreement surfaced |
 | Nowcast | `mixed_frequency_dfm`, `stock_watson_dfm` | Bańbura-Modugno 2014, Stock-Watson 2002 | reproduced: BM2014 trace R² 0.939 |
 | Macro | `bvar_minnesota` | Litterman 1986 | prior fixed 2026-12-15 (see §4). At or below the historical mean at 1-8 quarters |
@@ -82,6 +83,22 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Unemployment forecast** (2026-12-18). `unemployment_direct` forecasts the unemployment rate
+  1-24 months ahead from the 3-month change in initial claims and the 10y-3m slope (direct
+  regressions, 1968+, regressors clipped at ±2 sd, change shrunk halfway to no-change; bands
+  from the 5th/95th percentile errors, so the upside is wider). Out of sample 2000-2025 with
+  pandemic-hit origins and targets excluded: 0.95 / 0.93 / 0.94 / 0.95 / 0.95 / 0.93× no-change at
+  1 / 3 / 6 / 12 / 18 / 24 months (DM t −2.2 to −3.5), below 1 in every subperiod; gains are
+  largest at turning points. Chosen from ~25 disclosed specifications; the CPS-flow gap and
+  financial spreads did not add to claims + slope. Latest (Nov 2026): 4.0% now, 4.0% in 12 months
+  (band 2.9-5.7%), 4.1% in 24. Flow diagnostics: steady state 3.98%, job-finding 24.6%/month,
+  separation 0.85%/month. Joins the `unemployment` ensemble concept, live scoring (monthly
+  anchor on the last published month) and the views evidence. October 2025 has no UNRATE
+  (shutdown); estimation skips it.
+  - Fixed: the Sahm rule had been frozen at September 2025 (4.4%, gap 0.23) because the missing
+    October 2025 reading blanked its 3-month average and 12-month minimum for a year. An isolated
+    missing month is now interpolated; it reads 4.0%, gap 0.0, and its recession-probability input
+    falls to zero.
 - **Discretionary vs essential spending** (2026-12-18). `consumer_spending` groups BEA real
   consumption in 15 categories (monthly 1959+, complete quarters) into discretionary, essential
   and mixed (Törnqvist aggregates), and regresses 4q growth on unemployment and real wages (1966+,

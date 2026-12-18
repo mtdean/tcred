@@ -585,6 +585,10 @@ def regime_view(
         "consumer_loss_4q_fcst_pct": ("consumer_credit_cycle", "default_rate_h4"),
         "consumer_loss_4q_change_pct": ("consumer_credit_cycle", "default_rate_4q_change"),
         "fd_going_concern_share": ("filings_distress", "fd_going_concern_share"),
+        "unrate_pct": ("unemployment_direct", "unrate_h0"),
+        "unrate_12m_fcst_pct": ("unemployment_direct", "unrate_h12"),
+        "unrate_12m_change_pp": ("unemployment_direct", "unrate_12m_change"),
+        "unrate_steady_state_gap_pp": ("unemployment_direct", "ustar_gap"),
         "fd_going_concern_z_chg4q": ("filings_distress", "fd_going_concern_z_chg4q"),
         "fd_forbearance_z": ("filings_distress", "fd_forbearance_z"),
     }.items():

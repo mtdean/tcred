@@ -88,6 +88,7 @@ TARGETS: dict[tuple[str, str], Target] = {
                                                  min_h=0, scale=100.0),
     ("unemployment", "mixed_frequency_dfm"): Target(("UNRATE",), "q_avg", "run_quarter",
                                                     min_h=0),
+    ("unemployment", "unemployment_direct"): Target(("UNRATE",), "m_level", "last_obs"),
     ("core_pce", "component_inflation"): Target(("PCEPILFE",), "q_ann_qq", "last_obs",
                                                 complete_from=date(2026, 12, 18)),
     **{("default_rate", m): Target(("CORBLACBS",), "q_last", "last_obs") for m in _LOSS},
@@ -123,6 +124,8 @@ def _realized_series(kind: str, data: list[pd.Series]) -> pd.Series:
     if kind == "m_end_spread_bp":
         y = data[1].astype(float).dropna()
         return ((x - y).dropna() * 100.0).resample("ME").last().dropna()
+    if kind == "m_level":             # a monthly series' own value (e.g. UNRATE)
+        return x.resample("ME").last().dropna()
     if kind == "q_last":
         return _q_index(x)
     if kind == "q_dlog":
@@ -153,14 +156,18 @@ def _period_complete(kind: str, period: pd.Timestamp, data: list[pd.Series],
 
 
 # --- anchors ---------------------------------------------------------------------------
-def _anchor_period(t: Target, run: date, known: pd.Series | None) -> pd.Timestamp:
-    """Period (month-end or quarter-end) of step 0 for a forecast run on `run`."""
+def _anchor_period(t: Target, run: date, known: pd.Series | None,
+                   monthly_steps: bool = False) -> pd.Timestamp:
+    """Period (month-end or quarter-end) of step 0 for a forecast run on `run`.
+    With `monthly_steps` (a monthly model) `last_obs` is the last observed month."""
     if t.anchor == "run_month":
         return pd.Timestamp(run) + pd.offsets.MonthEnd(0)
     if t.anchor == "run_quarter":
         return pd.Timestamp(run) + pd.offsets.QuarterEnd(0)
     assert known is not None
     x = known.dropna()
+    if monthly_steps:
+        return x.index.max() + pd.offsets.MonthEnd(0)
     monthly = len(x) > 2 and (x.index[-1] - x.index[-2]).days < 40
     if monthly and t.complete_from is not None and run >= t.complete_from:
         return pd.Timestamp(_monthly_complete(x)[-1])
@@ -250,7 +257,7 @@ def score_store(store_frame: pd.DataFrame, get: SeriesGetter | None = None, *,
             known_anchor = None
             if t.anchor == "last_obs":
                 known_anchor, src = known(t.anchor_series or t.series[0], run)
-            anchor = _anchor_period(t, run, known_anchor)
+            anchor = _anchor_period(t, run, known_anchor, monthly_steps=monthly)
             # No-change benchmark: the step-0 value as known on the run date.
             if t.anchor == "last_obs" or t.kind.startswith("q_"):
                 bench_data = [known(s, run)[0] for s in t.series]
