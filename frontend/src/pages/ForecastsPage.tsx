@@ -30,6 +30,8 @@ import FredSeriesPanel from '../components/macro/FredSeriesPanel';
 import CreditForecastsPanel from '../components/macro/CreditForecastsPanel';
 import PolicyPathPanel from '../components/macro/PolicyPathPanel';
 import ConsumerWatchPanel from '../components/macro/ConsumerWatchPanel';
+import ProductDelinquencyPanel from '../components/macro/ProductDelinquencyPanel';
+import SpendingSplitPanel from '../components/macro/SpendingSplitPanel';
 import AbfPlaybookPanel from '../components/macro/AbfPlaybookPanel';
 import StressLabPanel from '../components/macro/StressLabPanel';
 import DocLink, { type MethodologyEntry } from '../components/macro/DocLink';
@@ -370,6 +372,7 @@ const VIEWS = [
   { key: 'stress', label: 'Stress Lab' },
   { key: 'playbook', label: 'ABF Playbook' },
   { key: 'consumer', label: 'Consumer Watch' },
+  { key: 'household', label: 'Household Squeeze' },
   { key: 'history', label: 'History' },
 ];
 
@@ -446,6 +449,12 @@ export default function ForecastsPage() {
 
       <Tabs.Content value="consumer" className="stack">
         <ConsumerWatchPanel views={data} />
+      </Tabs.Content>
+
+      {/* Which loans break and which purchases get cut when jobs and budgets tighten. */}
+      <Tabs.Content value="household" className="stack">
+        <ProductDelinquencyPanel views={data} />
+        <SpendingSplitPanel views={data} />
       </Tabs.Content>
 
       <Tabs.Content value="playbook" className="stack">
