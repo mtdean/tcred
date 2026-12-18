@@ -14,8 +14,10 @@ that estimates the latent shadow process from observable yields under the
 no-arbitrage condition `nominal_yield = max(0, shadow_short_rate)` plus a
 closed-form forward-rate approximation that avoids the iterative simulation a
 true Black (1995) model would require. The Atlanta Fed publishes the resulting
-**monthly shadow-rate series** (`WUXIASHADOWRATE` on FRED, 1990-present) —
-which is what this module consumes. Building the SRTSM ourselves would add
+**monthly shadow-rate series** (1990-01 to 2022-02; it has left FRED, so
+`data.wu_xia` reads the Atlanta Fed workbook) — which is what this module
+consumes, spliced with the federal funds rate after the series ends (above the
+lower bound the shadow rate equals the policy rate). Building the SRTSM ourselves would add
 several hundred LOC for marginal real-world value since the official series
 is updated monthly and tracks well-recognized ELB episodes.
 
@@ -34,8 +36,13 @@ What this wrapper adds on top of the published series:
 
 Paper: Wu, J. C. & Xia, F. D. (2016). "Measuring the Macroeconomic Impact of
 Monetary Policy at the Zero Lower Bound." *Journal of Money, Credit, and
-Banking* 48(2-3): 253-291. Series: Atlanta Fed publication, FRED ID
-`WUXIASHADOWRATE`.
+Banking* 48(2-3): 253-291. Series: Atlanta Fed publication (formerly FRED
+`WUXIASHADOWRATE`).
+
+Status: a wrapper of the published series, not a re-estimation of the SRTSM.
+The tests check the published facts on a cached copy: trough −2.99% (May
+2014), negative in 93% of months 2009-2015, corr 0.97 with the funds rate
+when it is above 0.5%.
 
 Reproduction target: on the published series 1990-now, the shadow rate
 should (a) track the nominal FFR closely when FFR > ~0.5%, (b) go strongly
@@ -131,16 +138,23 @@ class WuXiaShadowRateModel(MacroModel):
         if end is not None:
             fetch_kw["end"] = end
         fred = FredSource()
-        ffr = fred.get_series(cfg.fred_ffr, **fetch_kw).values
-        # The published Wu-Xia series was removed from FRED and the Atlanta Fed
-        # file sits behind an HTML wall, so fall back to the SRTSM identity:
-        # above the lower bound the shadow rate *equals* the policy rate
-        # (Wu-Xia 2016). Exact in above-ELB regimes like the current one; during
-        # ELB episodes the fallback understates easing — `Panel.source` records
-        # which series you actually got.
+        ffr = fred.get_series(cfg.fred_ffr, **fetch_kw).values.resample("ME").last()
+        # The published Wu-Xia series left FRED; the Atlanta Fed workbook still
+        # holds it (1990-01 to 2022-02, when the Fed lifted off the lower bound).
+        # After it ends the shadow rate equals the policy rate by construction
+        # (the SRTSM identity above the lower bound), so the series is spliced
+        # with FEDFUNDS from the month after. Until 2026-12-18 a failed FRED pull
+        # silently returned FEDFUNDS for the whole history.
         try:
-            shadow = fred.get_series(cfg.fred_shadow, **fetch_kw).values
-            source = "fred"
+            from macrobot.data.wu_xia import load_shadow_rate
+
+            published = load_shadow_rate()
+            if start is not None:
+                published = published[published.index >= pd.Timestamp(start)]
+            if end is not None:
+                published = published[published.index <= pd.Timestamp(end)]
+            shadow = published.combine_first(ffr[ffr.index > published.index.max()])
+            source = f"atlanta_fed_wu_xia_to_{published.index.max():%Y-%m}+fedfunds"
         except Exception:
             shadow = ffr.copy()
             source = "ffr_above_elb_fallback"

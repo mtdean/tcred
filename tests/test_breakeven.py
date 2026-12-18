@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from macrobot.data.base import Panel
 from macrobot.models.term_structure.breakeven import (
@@ -38,13 +39,24 @@ def test_breakeven_identity_holds_per_date_per_maturity():
         assert float(diff) < 1e-12, f"{n}m identity violated: {diff}"
 
 
-def test_breakeven_irp_within_historical_band_on_synthetic():
-    """Synthetic DGP keeps |IRP| < 1pp; the packaged `reproduce()` should pass."""
-    df = _synthetic_panel()
-    m = TIPSBreakevenModel().fit(Panel(frame=df, source="synthetic"))
-    rep = m.reproduce()
-    assert rep.passed, f"IRP {rep.achieved:.2f}pp outside historical band"
-    assert rep.achieved < 1.0
+def test_reproduces_2008_tips_liquidity_collapse():
+    """AACM (2016): most of the late-2008 fall in TIPS breakevens was liquidity,
+    not expected inflation. Cached FRED data: 10y breakeven, Cleveland expected
+    inflation and Cleveland IRP, monthly 2003-2026."""
+    from pathlib import Path
+
+    fx = pd.read_csv(Path(__file__).parent / "fixtures" / "breakeven_10y_monthly.csv",
+                     index_col=0, parse_dates=True)
+    m = TIPSBreakevenModel().fit(Panel(frame=fx, source="fixture"))
+    d = m.crisis_decomposition()
+    assert d["breakeven_change"] < -2.0 and d["expected_change"] > -1.0
+    assert m.reproduce().passed and d["liquidity_share"] > 0.5
+    f = m.forecast().frame.set_index("variable")["point"]
+    assert f["tips_liquidity_120m"] == pytest.approx(
+        f["premium_plus_liquidity_120m"] - f["irp_cleveland_120m"])
+    # the residual is mostly liquidity: it does not track the Cleveland IRP
+    fit = m._require_fit()
+    assert abs(fit.inflation_risk_premium[120].corr(fit.cleveland_irp[120])) < 0.3
 
 
 def test_breakeven_forecast_emits_latest_snapshot():
@@ -55,7 +67,7 @@ def test_breakeven_forecast_emits_latest_snapshot():
     vars_ = set(fc.frame["variable"])
     for n in (60, 120):
         assert {f"breakeven_{n}m", f"expected_inflation_{n}m",
-                f"inflation_risk_premium_{n}m"} <= vars_
+                f"premium_plus_liquidity_{n}m"} <= vars_
 
 
 def test_breakeven_drops_dates_with_missing_inputs():

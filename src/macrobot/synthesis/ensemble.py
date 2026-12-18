@@ -96,13 +96,15 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
     # Term premium / expectations come from ACM on the GSW zero curve with a 1971+
     # sample (reproduces the NY Fed series to ~12bp); the CMT-based ACM fit on a
     # short sample overstates the premium by ~70bp and is kept for yields only.
+    # Ang-Piazzesi left these two concepts on 2026-12-18: with its macro factors
+    # specified as in the paper (annual growth, orthogonal latent factors) its
+    # term premium correlates only 0.37 with ACM's, which reproduces the NY Fed
+    # series. It still reports tp/erate, and stays in the yield concepts.
     ConceptSpec("tp_10y", "10-year term premium", "% p.a.", (
         ConceptMember("acm_gsw", "tp_120m"),
-        ConceptMember("ang_piazzesi_macro_finance", "tp_120m"),
     )),
     ConceptSpec("erate_10y", "10y expected-short-rate component", "% p.a.", (
         ConceptMember("acm_gsw", "erate_120m"),
-        ConceptMember("ang_piazzesi_macro_finance", "erate_120m"),
     )),
     ConceptSpec("policy_rate", "Policy rate (annualized)", "% p.a.", (
         # SW robs is %/q → ×4 annualizes; Wu-Xia shadow is the current effective

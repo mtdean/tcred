@@ -11,7 +11,7 @@ _Last updated: 2026-12-18._
 
 - **40 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 440 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 443 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -45,7 +45,8 @@ and docs. Rename the variable or pass the value positionally rather than using `
 ## 3. Model inventory
 
 Verification status: **reproduced** means the model matches a published number or a stylized fact on real data.
-**synthetic** means the model recovers a known DGP, but there is no real-data reproduction yet. **experimental** means
+**synthetic** means the model recovers a known DGP, but there is no real-data reproduction yet. **published-series wrapper** means the model republishes an
+official series with diagnostics, without re-estimating it. **experimental** means
 the model cannot yet reproduce its source (see CLAUDE.md §3). **calculator** means arithmetic on stated
 assumptions with no estimated parameters and no public number to reproduce; trust it only as far as its inputs.
 
@@ -53,11 +54,11 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 |---|---|---|---|
 | Rates | `acm_term_structure`, `acm_gsw` | Adrian-Crump-Moench 2013 | reproduced: 10y TP corr 0.91 vs NY Fed; on the GSW zero curve from 1971 the bias is about 11 bp |
 | Rates | `diebold_li_dns` | Diebold-Li 2006 | reproduced: fit RMSE 5 bp, corr 0.9996 with ACM |
-| Rates | `ang_piazzesi_macro_finance` | Ang-Piazzesi 2003 | synthetic |
+| Rates | `ang_piazzesi_macro_finance` | Ang-Piazzesi 2003 | reproduced: on 1962-2026 FRED data, fit 5.3bp and macro factors carry 39% of the 10y's variance (latent factors orthogonal to macro, annual growth, as in the paper). Its term premium correlates only 0.37 with ACM's, so it is out of the term-premium ensemble |
 | Rates | `market_forwards` | Fama-Bliss 1987 | forwards over-predict the 10y; random walk is hard to beat |
 | Rates | `policy_path` | GSS 2007 | bias-corrected market path beats no-change |
-| Rates | `tips_breakeven_decomposition` | AACM 2016 | synthetic |
-| Rates | `wu_xia_shadow_rate` | Wu-Xia 2016 | synthetic. The live source is the Atlanta Fed file, which is not on FRED |
+| Rates | `tips_breakeven_decomposition` | AACM 2016 | reproduced: 65% of the June-Dec 2008 fall in the 10y breakeven (−2.4pp) was TIPS liquidity, not expected inflation (−0.7pp) or the Cleveland IRP (−0.1pp). Output relabelled: breakeven − expected inflation is risk premium *plus* liquidity |
+| Rates | `wu_xia_shadow_rate` | Wu-Xia 2016 | published-series wrapper: Atlanta Fed workbook (1990-2022-02) spliced with FEDFUNDS after liftoff; tests check the published trough (−2.99%, May 2014). Until 2026-12-18 it silently returned FEDFUNDS for the whole history |
 | Credit | `excess_bond_premium` | Gilchrist-Zakrajšek 2012 | reproduced: 12m recession probit AUC 0.876 (paper about 0.89) |
 | Credit | `credit_spread` | CDGM 2001 | distribution forecast: median about flat, fan calibrated; spread levels are not forecastable beyond no-change |
 | Credit | `default_cycle_direct` | Duffie-Saita-Wang 2007 (direct multi-step) | **headline default view.** 4q RMSE 0.85x persistence on 115 origins 1997-2025, below 1 in every subperiod (`scripts/validate_default_direct.py`) |
@@ -85,6 +86,20 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Rates models checked against published benchmarks** (2026-12-18). No rates model is `synthetic` now.
+  - `wu_xia_shadow_rate` was broken: the series left FRED and the fallback returned FEDFUNDS as the
+    "shadow rate" for all history (its reproduction compared FEDFUNDS with itself). New `data/wu_xia.py`
+    reads the Atlanta Fed workbook (1990-2022-02); after liftoff the shadow rate equals the policy rate, so
+    FEDFUNDS is spliced on. Status: a wrapper of the published series, not a re-estimation.
+  - `tips_breakeven_decomposition`: breakeven − Cleveland expected inflation is not an inflation risk
+    premium; against the Cleveland Fed's own IRP (no TIPS) it correlates −0.01. It is mostly the TIPS
+    liquidity premium. Outputs renamed (`premium_plus_liquidity_*`) and `irp_cleveland_120m`,
+    `tips_liquidity_120m` added. Reproduces AACM: 65% of the late-2008 breakeven fall was liquidity.
+    Latest: 10y breakeven 2.13% vs expected inflation 2.70%; liquidity about −1.0pp.
+  - `ang_piazzesi_macro_finance`: the macro factors explained 0.00 of the 10y because the latent factors
+    were raw-yield PCs. Now orthogonal to the macro block with annual growth rates, as in the paper: macro
+    share 0.39, fit 5.3bp. Its term premium then diverges from ACM's (corr 0.37), so `tp_10y` /
+    `erate_10y` use ACM-GSW only (10y TP ensemble 0.74% → 0.63%).
 - **Scenarios linked across models** (2026-12-18). New `synthesis/scenario_link.py`: each library
   `MacroScenario` now runs through every model from stored outputs, on one set of drivers (Δunemployment
   and Δpolicy from `transmit`, Δreal wage = −0.5 × the core-inflation surprise (assumption), Δhome /

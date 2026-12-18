@@ -40,6 +40,17 @@ macro components in the standard 2-macro + 3-latent specification), and the
 fitted curve should match the observed curve within ~10 bp RMSE on a balanced
 panel — same accuracy budget as pure-yield ACM, with the macro factors
 delivering interpretability rather than fit improvement.
+
+Real-data check (2026-12-18, FRED CMT 1962-2026, cached fixture): fit RMSE
+5.3bp; macro share of the 10-year's variance 0.39. Two fixes got there: the
+latent factors are now PCs of the yields after projecting out the macro
+factors (orthogonal, as in Ang-Piazzesi; raw-yield PCs span the curve alone
+and left the macro share at 0.00), and the macro factors are 12-month growth
+rates (`macro_growth_months`), as the paper uses annual growth; monthly
+changes gave 0.16. The cost: its 10-year term premium (1.26% now) correlates
+only 0.37 with ACM's over 1971-2026 (0.77 with monthly macro changes), so it
+was taken out of the `tp_10y` / `erate_10y` ensemble concepts; the headline
+term premium is ACM's, which reproduces the NY Fed series.
 """
 from __future__ import annotations
 
@@ -96,6 +107,10 @@ class AngPiazzesiConfig(ModelConfig):
         default_factory=lambda: dict(DEFAULT_MACRO_PANEL)
     )
     yield_series: tuple[str, ...] = DEFAULT_YIELD_SERIES
+    # Growth rates for tcode-5 macro series over this many months. Ang-Piazzesi
+    # use annual growth rates; 1-month log changes are mostly noise and leave
+    # the macro block almost no share of yield variation.
+    macro_growth_months: int = 12
     # Bauer-Rudebusch-Wu bootstrap bias correction of the joint factor VAR
     # (same rationale and default as ACMConfig.bias_correct_var).
     bias_correct_var: bool = True
@@ -158,7 +173,6 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
     ) -> AngPiazzesiMacroFinanceModel:
         """Pull macro panel + yield curve from FRED, transform macro series via
         their tcodes, interpolate the CMT curve to a monthly grid, and fit."""
-        from macrobot.data.curves import cmt_panel_to_grid
         from macrobot.data.fred import FredSource
 
         cfg = config or AngPiazzesiConfig()
@@ -169,25 +183,9 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
         if end is not None:
             fetch_kw["end"] = end
 
-        # Macro: pull, aggregate to monthly, apply tcodes
-        macro_raw = fred.get_panel(
-            list(cfg.macro_panel.keys()), **fetch_kw
-        ).frame.resample("ME").last()
-        macro_transformed = pd.DataFrame(index=macro_raw.index)
-        for col, tcode in cfg.macro_panel.items():
-            if col in macro_raw.columns:
-                macro_transformed[col] = apply_tcode(macro_raw[col].astype(float), tcode)
-
-        # Yield curve: pull CMT series, interpolate to monthly maturity grid
-        yc_panel = fred.get_panel(list(cfg.yield_series), **fetch_kw)
-        yc_grid = cmt_panel_to_grid(yc_panel.frame, max_maturity=cfg.max_maturity)
-        yc_monthly = yc_grid.resample("ME").last()
-
-        # Align macro and yields on a common monthly index
-        common_idx = macro_transformed.index.intersection(yc_monthly.index)
-        macro_aligned = macro_transformed.loc[common_idx].dropna()
-        yc_aligned = yc_monthly.loc[macro_aligned.index].dropna(how="any")
-        macro_aligned = macro_aligned.loc[yc_aligned.index]
+        macro_raw = fred.get_panel(list(cfg.macro_panel.keys()), **fetch_kw).frame
+        yc_frame = fred.get_panel(list(cfg.yield_series), **fetch_kw).frame
+        panel = cls.build_panel(macro_raw, yc_frame, cfg)
 
         terminal = None
         if cfg.terminal_rate_series:
@@ -197,10 +195,32 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
             except Exception:
                 terminal = None
 
-        return cls(cfg).fit(Panel(
-            frame=pd.concat({"macro": macro_aligned, "yields": yc_aligned}, axis=1),
-            source="fred",
-        ), terminal_rate=terminal)
+        return cls(cfg).fit(Panel(frame=panel, source="fred"), terminal_rate=terminal)
+
+    @staticmethod
+    def build_panel(macro_raw: pd.DataFrame, yc_frame: pd.DataFrame,
+                    cfg: AngPiazzesiConfig) -> pd.DataFrame:
+        """Raw macro levels + CMT yields → the aligned (macro, yields) panel
+        `fit` takes: macro growth rates (12-month log changes for tcode 5) and
+        the CMT curve interpolated to a monthly maturity grid, month-end."""
+        from macrobot.data.curves import cmt_panel_to_grid
+
+        macro_m = macro_raw.resample("ME").last()
+        macro_transformed = pd.DataFrame(index=macro_m.index)
+        for col, tcode in cfg.macro_panel.items():
+            if col in macro_m.columns:
+                x = macro_m[col].astype(float)
+                if tcode == 5 and cfg.macro_growth_months > 1:
+                    macro_transformed[col] = np.log(x).diff(cfg.macro_growth_months)
+                else:
+                    macro_transformed[col] = apply_tcode(x, tcode)
+        yc_grid = cmt_panel_to_grid(yc_frame, max_maturity=cfg.max_maturity)
+        yc_monthly = yc_grid.resample("ME").last()
+        common_idx = macro_transformed.index.intersection(yc_monthly.index)
+        macro_aligned = macro_transformed.loc[common_idx].dropna()
+        yc_aligned = yc_monthly.loc[macro_aligned.index].dropna(how="any")
+        macro_aligned = macro_aligned.loc[yc_aligned.index]
+        return pd.concat({"macro": macro_aligned, "yields": yc_aligned}, axis=1)
 
     # --- estimation ----------------------------------------------------------------
 
@@ -242,14 +262,6 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
         ym = Ya / 1200.0                         # per-month decimal (cf. ACM units fix)
         Tn, N = ym.shape
 
-        # Latent factors: PCs of mean-centered per-month yields (Stock-Watson/ACM style)
-        mean_ym = ym.mean(axis=0)
-        Yc = ym - mean_ym
-        _, _, Vt = np.linalg.svd(Yc, full_matrices=False)
-        K_lat = cfg.n_latent_factors
-        comps = Vt[:K_lat]                       # K_lat × N
-        X_lat = Yc @ comps.T                     # T × K_lat
-
         # Macro factors: standardize (mean 0, std 1 — matches paper convention)
         macro_arr = macro_df.to_numpy(dtype=float)
         macro_mean = macro_arr.mean(axis=0)
@@ -257,6 +269,20 @@ class AngPiazzesiMacroFinanceModel(MacroModel):
         macro_std[macro_std < 1e-12] = 1.0
         X_macro = (macro_arr - macro_mean) / macro_std
         K_mac = X_macro.shape[1]
+
+        # Latent factors orthogonal to the macro factors, as in Ang-Piazzesi
+        # (2003): PCs of the yields *after* projecting out the macro block.
+        # PCs of the raw yields span the whole curve on their own, so the macro
+        # factors would explain none of it (macro variance share 0.00 before
+        # 2026-12-18).
+        mean_ym = ym.mean(axis=0)
+        Yc = ym - mean_ym
+        load_m, *_ = np.linalg.lstsq(X_macro, Yc, rcond=None)
+        Y_resid = Yc - X_macro @ load_m
+        _, _, Vt = np.linalg.svd(Y_resid, full_matrices=False)
+        K_lat = cfg.n_latent_factors
+        comps = Vt[:K_lat]                       # K_lat × N
+        X_lat = Y_resid @ comps.T                # T × K_lat, uncorrelated with X_macro
 
         # Joint state: [macro ; latent]
         X = np.column_stack([X_macro, X_lat])    # T × (K_mac + K_lat)

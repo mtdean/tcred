@@ -19,6 +19,21 @@ the residual:
 
     IRP_n_t = breakeven_n_t − expected_inflation_n_t
 
+**What the residual is.** Breakeven − expected inflation is the inflation risk
+premium *plus* the TIPS liquidity premium (TIPS trade less easily than nominal
+Treasuries, so their yields carry an extra premium that lowers breakevens). It
+is published as `premium_plus_liquidity_<n>m`. On 2003-2026 data it has no
+correlation with the Cleveland Fed's own risk premium (`TENEXPCHAINFRISPRE`,
+built without TIPS; corr −0.01), which is smooth (sd 0.08pp) while the residual
+swings (sd 0.36pp): the residual is mostly liquidity. `tips_liquidity_120m` =
+residual − Cleveland IRP isolates that part.
+
+**Reproduced fact (AACM 2016).** The late-2008 collapse in breakevens was
+mostly liquidity, not expectations: from June to December 2008 the 10-year
+breakeven fell 2.4pp, Cleveland expected inflation 0.7pp and the
+Cleveland IRP 0.1pp, leaving 65% (1.6pp) to liquidity
+(`crisis_decomposition`, tested offline on a cached fixture).
+
 For real data, defaults pull FRED's pre-computed breakevens (`T5YIE`, `T10YIE`)
 and the Cleveland Fed's model-based expected inflation (`EXPINF5YR`,
 `EXPINF10YR`); the tradeoff is that Cleveland Fed's expected inflation is itself
@@ -26,10 +41,7 @@ a model output (Haubrich-Pennacchi-Ritchken). Users with a true survey-based
 expected-inflation series (Michigan, SPF, NY Fed SCE) should pass it via the
 config — the API takes a dict mapping maturity-in-months to FRED series ID.
 
-Reproduction target: on the post-2003 overlap (FRED breakevens start 2003-01),
-the implied IRP should sit in roughly the ±2pp range historically observed in
-the AACM 2016 paper, with a tightening pattern around the GFC and a widening
-during the 2021-2023 inflation surge.
+Reproduction target: the 2008 liquidity share above (≥ 0.5).
 
 Paper: Abrahams, Adrian, Crump, Moench (2016). "Decomposing real and nominal
 yield curves." *Journal of Monetary Economics* 84: 182-200.
@@ -67,6 +79,13 @@ class BreakevenConfig(ModelConfig):
     expinf_series: dict[int, str] = field(
         default_factory=lambda: dict(DEFAULT_EXPINF_SERIES)
     )
+    # Cleveland Fed inflation risk premium (from nominal yields, swaps and
+    # surveys, no TIPS): the benchmark that separates the TIPS liquidity premium.
+    cleveland_irp_series: dict[int, str] = field(
+        default_factory=lambda: {120: "TENEXPCHAINFRISPRE"})
+    # 2008 test window: breakeven fall from `crisis[0]` to `crisis[1]`.
+    crisis: tuple[str, str] = ("2008-06-30", "2008-12-31")
+    liquidity_share_target: float = 0.5
     # Reproduction target: |IRP| stays in a plausible historical band — the AACM
     # 2016 paper shows IRP within roughly ±2pp on US data. Allow generous
     # tolerance because we use a model-based expected-inflation proxy rather
@@ -82,8 +101,11 @@ class BreakevenFit:
     breakeven: pd.DataFrame              # T × M (annualized %)
     expected_inflation: pd.DataFrame     # T × M
     inflation_risk_premium: pd.DataFrame # T × M = breakeven − expected_inflation
+                                         # (= IRP + TIPS liquidity premium, see module doc)
     maturities: tuple[int, ...]
-    irp_abs_max: float                   # max |IRP| over the full panel (diagnostic)
+    irp_abs_max: float                   # max |breakeven − expected| (diagnostic)
+    cleveland_irp: pd.DataFrame | None = None     # T × M, Cleveland Fed IRP
+    liquidity: pd.DataFrame | None = None         # gap − Cleveland IRP
 
 
 class TIPSBreakevenModel(MacroModel):
@@ -132,7 +154,14 @@ class TIPSBreakevenModel(MacroModel):
                    for n, s in cfg.breakeven_series.items() if s in monthly.columns}
         ex_cols = {f"expinf_{n}m": monthly[s]
                    for n, s in cfg.expinf_series.items() if s in monthly.columns}
-        panel = pd.DataFrame({**bk_cols, **ex_cols})
+        ir_cols = {}
+        for n, sid in cfg.cleveland_irp_series.items():
+            try:
+                ir_cols[f"irpcle_{n}m"] = (FredSource().get_series(sid, **fetch_kw).values
+                                           .resample("ME").last())
+            except Exception:
+                pass
+        panel = pd.DataFrame({**bk_cols, **ex_cols, **ir_cols})
         return cls(cfg).fit(Panel(frame=panel, source="fred"))
 
     # --- estimation ----------------------------------------------------------------
@@ -159,6 +188,11 @@ class TIPSBreakevenModel(MacroModel):
         bk = joined["bk"]
         ex = joined["ex"]
         irp = bk - ex
+        cle = liq = None
+        cmats = [n for n in mats if f"irpcle_{n}m" in df.columns]
+        if cmats:
+            cle = pd.DataFrame({n: df[f"irpcle_{n}m"] for n in cmats}).reindex(irp.index)
+            liq = irp[cmats] - cle
 
         self._fit = BreakevenFit(
             breakeven=bk.copy(),
@@ -166,6 +200,7 @@ class TIPSBreakevenModel(MacroModel):
             inflation_risk_premium=irp,
             maturities=tuple(mats),
             irp_abs_max=float(irp.abs().to_numpy().max()) if len(irp) else float("nan"),
+            cleveland_irp=cle, liquidity=liq,
         )
         return self
 
@@ -201,24 +236,45 @@ class TIPSBreakevenModel(MacroModel):
                 {"variable": f"expected_inflation_{n}m", "horizon": 0,
                  "point": float(f.expected_inflation.loc[latest, n]),
                  "lower": np.nan, "upper": np.nan},
-                {"variable": f"inflation_risk_premium_{n}m", "horizon": 0,
+                {"variable": f"premium_plus_liquidity_{n}m", "horizon": 0,
                  "point": float(f.inflation_risk_premium.loc[latest, n]),
                  "lower": np.nan, "upper": np.nan},
             ])
+            if f.cleveland_irp is not None and n in f.cleveland_irp.columns:
+                c = f.cleveland_irp[n].dropna()
+                lq = f.liquidity[n].dropna() if f.liquidity is not None else c.iloc[:0]
+                if len(c):
+                    rows.append({"variable": f"irp_cleveland_{n}m", "horizon": 0,
+                                 "point": float(c.iloc[-1]), "lower": np.nan, "upper": np.nan})
+                if len(lq):
+                    rows.append({"variable": f"tips_liquidity_{n}m", "horizon": 0,
+                                 "point": float(lq.iloc[-1]), "lower": np.nan, "upper": np.nan})
         return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
 
-    def reproduce(self) -> ReproReport:
-        """Plausibility check: max |IRP| over the fitted sample should sit in a
-        historically reasonable band. AACM 2016 report IRP in the ±2pp range on
-        US data; large excursions outside that suggest the expected-inflation
-        proxy is mis-specified or the sample is dominated by a unique regime."""
+    def crisis_decomposition(self, n: int = 120) -> dict[str, float]:
+        """The breakeven fall over `config.crisis` split into expected inflation,
+        the Cleveland risk premium, and the rest (the TIPS liquidity premium)."""
         f = self._require_fit()
+        a, b = (pd.Timestamp(x) for x in self.config.crisis)
+        d_be = float(f.breakeven.loc[b, n] - f.breakeven.loc[a, n])
+        d_ex = float(f.expected_inflation.loc[b, n] - f.expected_inflation.loc[a, n])
+        d_ir = (float(f.cleveland_irp.loc[b, n] - f.cleveland_irp.loc[a, n])
+                if f.cleveland_irp is not None and n in f.cleveland_irp.columns else 0.0)
+        return {"breakeven_change": d_be, "expected_change": d_ex, "irp_change": d_ir,
+                "liquidity_change": d_be - d_ex - d_ir,
+                "liquidity_share": (d_be - d_ex - d_ir) / d_be if d_be else float("nan")}
+
+    def reproduce(self) -> ReproReport:
+        """AACM (2016): most of the late-2008 collapse in TIPS breakevens was a
+        liquidity premium, not lower expected inflation. Share of the 10-year
+        breakeven's fall from June to December 2008 left after expected inflation
+        and the Cleveland Fed risk premium must exceed one half."""
+        share = self.crisis_decomposition()["liquidity_share"]
         cfg = self.config
         return ReproReport(
-            target=f"max |inflation risk premium| within ±{cfg.irp_abs_max_target_pp:.1f} pp",
-            achieved=f.irp_abs_max,
-            expected=cfg.irp_abs_max_target_pp,
-            tolerance=cfg.irp_abs_max_tolerance_pp,
+            target="share of the 2008H2 10y breakeven fall not explained by expected "
+                   "inflation or the Cleveland IRP ≥ 0.5",
+            achieved=share, expected=1.0, tolerance=1.0 - cfg.liquidity_share_target,
         )
 
 

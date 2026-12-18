@@ -132,3 +132,33 @@ def test_ang_piazzesi_errors_when_panel_too_short():
         assert "balanced months" in str(e)
     else:
         raise AssertionError("expected ValueError on short sample")
+
+
+def test_latent_factors_orthogonal_and_macro_share_on_real_data():
+    """Cached FRED data 1962-2026 (CMT curve, INDPRO, CPI): the latent factors
+    are uncorrelated with the macro factors, the fit is within 10bp, and the
+    macro factors carry at least 30% of the 10-year's variance."""
+    from pathlib import Path
+
+    import numpy as np
+    import pandas as pd
+
+    from macrobot.data.base import Panel
+    from macrobot.models.term_structure.ang_piazzesi import (
+        DEFAULT_MACRO_PANEL,
+        DEFAULT_YIELD_SERIES,
+        AngPiazzesiConfig,
+        AngPiazzesiMacroFinanceModel,
+    )
+
+    raw = pd.read_csv(Path(__file__).parent / "fixtures" / "ang_piazzesi_monthly.csv",
+                      comment="#", index_col=0, parse_dates=True)
+    cfg = AngPiazzesiConfig()
+    panel = AngPiazzesiMacroFinanceModel.build_panel(
+        raw[list(DEFAULT_MACRO_PANEL)], raw[list(DEFAULT_YIELD_SERIES)], cfg)
+    m = AngPiazzesiMacroFinanceModel(cfg).fit(Panel(frame=panel, source="fixture"))
+    f = m._require_fit()
+    corr = f.factors.corr().loc[list(DEFAULT_MACRO_PANEL), ["L1", "L2", "L3"]]
+    assert np.abs(corr.to_numpy()).max() < 1e-6
+    assert f.fit_rmse_bp < 10.0
+    assert f.macro_variance_share > 0.30

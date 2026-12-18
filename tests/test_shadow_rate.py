@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from macrobot.data.base import Panel
 from macrobot.models.term_structure.shadow_rate import (
@@ -105,3 +106,36 @@ def test_shadow_rate_threshold_override_changes_stance_call():
     ).fit(Panel(frame=df, source="synthetic"))
     assert default.current_stance() == "neutral"
     assert tighter.current_stance() == "tight"
+
+
+def test_published_wu_xia_facts():
+    """Cached Atlanta Fed series 1990-2022: trough −2.99% in May 2014, negative
+    through most of 2009-2015, and close to the funds rate above 0.5%."""
+    from pathlib import Path
+
+    fx = pd.read_csv(Path(__file__).parent / "fixtures" / "wu_xia_shadow_rate.csv",
+                     comment="#", index_col=0, parse_dates=True)
+    assert fx["shadow"].min() == pytest.approx(-2.99, abs=0.02)
+    assert fx["shadow"].idxmin() == pd.Timestamp("2014-05-31")
+    assert (fx.loc["2009-01":"2015-11", "shadow"] < 0).mean() > 0.9
+    above = fx[fx["effr"] > 0.5]
+    assert above["shadow"].corr(above["effr"]) > 0.95
+
+
+def test_from_fred_splices_funds_rate_after_published_series(monkeypatch):
+    import macrobot.data.wu_xia as wx
+    from macrobot.data.base import Series
+    from macrobot.data.fred import FredSource
+    from macrobot.models.term_structure.shadow_rate import WuXiaShadowRateModel
+
+    idx = pd.date_range("2019-01-31", "2023-12-31", freq="ME")
+    published = pd.Series(-1.0, index=idx[idx <= "2022-02-28"])
+    monkeypatch.setattr(wx, "load_shadow_rate", lambda *a, **k: published)
+    ffr = pd.Series(np.linspace(0.1, 5.0, len(idx)), index=idx - pd.offsets.MonthBegin(1))
+    monkeypatch.setattr(FredSource, "get_series",
+                        lambda self, sid, **k: Series(sid, ffr, "fred"))
+    m = WuXiaShadowRateModel.from_fred()
+    p = m._require_fit().panel
+    assert (p.loc[:"2022-02-28", "shadow"] == -1.0).all()
+    tail = p.loc["2022-03-31":]
+    assert np.allclose(tail["shadow"], tail["ffr"])
