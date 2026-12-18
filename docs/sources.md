@@ -105,6 +105,11 @@ Grain is the thing to read first: only tiers A–C are loan-level. Full agent re
 * Join: `extra.join_key` = '<FJC district code>:<DOCKET>' (DOCKET = 2-digit year + 5-digit sequence); `courtlistener_bk` writes `fjc_join_key` from CourtListener's `fjc_court_id` and the docket number ('1:23-bk-10123' → '3E:2310123'). 175,922 of 183,767 CourtListener business cases (96 %) join. `mslp_match` uses it: of the 64 MSLP bankruptcies, 49 chapter 11 / 13 chapter 7, mostly $1–50m estimated liabilities.
 * Caveats: the subchapter field under-counts subchapter V in 2020–21 (106 in 2020 vs ~1,500 published); jointly administered affiliates count separately; the 2026 snapshot lags filings by a quarter.
 
+### Census Business Dynamics Statistics, firm death rates (`census_bds`, active)
+* https://www.census.gov/data/datasets/time-series/econ/bds/bds-datasets.html → `https://www2.census.gov/programs-surveys/bds/tables/time-series/2023/bds2023_sec_fz.csv` (NAICS sector × firm size) and `..._sec_fa.csv` (sector × firm age), annual 1978–2023. The Census API now needs a key; the CSVs do not. The newest vintage is picked from the page.
+* death rate = `firmdeath_firms(t)` / `firms(t−1)`. A firm death is the exit of every establishment of the firm (voluntary closures and sales as well as failures): an upper-bound proxy for private-firm default, informative for small / young firms, ~0 for large firms (they are acquired or restructured rather than dying).
+* Loaded: `macro_series` `bds:death_rate:sector=<s>:fsize=<a..j>` and `…:fage=<code>` (16k rows); `reference_tables` `firm_exit_rate` (universe `us_employer_firms`, from_rating '<sector>|<size code>', value = 1979–2023 mean, extra = latest / 2009 / 2020). Examples (mean): 1–4 employees 10–21 % (restaurants 72: 20.9 %), 20–99: 0.7–2.9 %, 100–499: 0.3–1.8 %.
+
 ### Still planned (see `docs/research/deeper_free_sources.md`)
 * **CourtListener RECAP** (free API token) — docket spine and plan documents for *private* chapter 11 cases, which `edgar_plans` cannot see. Claims-agent sites (Kroll `cases.ra.kroll.com`, Verita PrecedentSearch, Angeion, Stretto) return Cloudflare / reCAPTCHA challenges to scripts (checked 2026-12-18): do not build against them. EXIM authorisations (utilisation), Connecticut UCC liens (Socrata `xfev-8smz`), WARN notices, BLS QCEW as covariates.
 
