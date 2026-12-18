@@ -9,7 +9,7 @@ ROOT = Path(os.environ.get("CORPCREDIT_ROOT", Path(__file__).resolve().parents[2
 
 # Keys corpcredit understands. Only these are imported from a shared .env (see load_shared_dotenv),
 # so unrelated secrets in another project's file never land in this process.
-KNOWN_KEYS = ("FRED_API_KEY", "SEC_USER_AGENT", "EDGAR_USER_AGENT", "CORPCREDIT_DATA")
+KNOWN_KEYS = ("FRED_API_KEY", "SEC_USER_AGENT", "EDGAR_USER_AGENT", "CORPCREDIT_DATA", "COURTLISTENER_TOKEN")
 
 
 def _parse_dotenv(path: Path) -> dict[str, str]:

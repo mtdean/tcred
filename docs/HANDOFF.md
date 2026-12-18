@@ -44,7 +44,7 @@ Each item: build the source / model, add tests, document it in `docs/sources.md`
 | 7 | Pricing: JAAA daily holdings, LSTA quarterly MTM file, N-PORT SOI spreads | market-implied PD, spread-by-rating curves | **done as far as public access allows, 2026-12-18**: JAAA archived daily in `etf_holdings`. LSTA file needs a login (manual drop-in to `data/raw/lsta_mtm/`). N-PORT spreads: `distributions` uses all-in coupon − quarterly SOFR as the spread proxy; exact margins need the funds' SOI exhibits (N-CSR / N-PORT Part F HTML) — deferred |
 | 8 | Aggregates: SNC appendices, Z.1 private-credit tables, US Courts F-2 | benchmarks and dashboard series | **done 2026-12-18**: `snc` Appendix B 1989–2025; Z.1 holders of corporate loans in `fred`; F-2 superseded by `fjc_bk:*`. SNC Appendix C (industry) todo |
 
-Blocked on the user: CourtListener API token (private-case first-day declarations and plan recoveries via RECAP); desk data below.
+CourtListener API token: provided 2026-12-18, in `.env` (not in git) — move it to the work computer's `.env` by hand. `courtlistener_cases` runs daily within the account limits (5/min, 50/h, 125/day). Desk data below.
 
 ## TODO — public data, no desk access needed (in priority order)
 
