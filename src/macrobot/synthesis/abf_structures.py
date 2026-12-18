@@ -41,13 +41,14 @@ a DSCR below the cash-trap trigger reads at risk, below 1.0× a shortfall.
 **Every number in `GENERIC_STRUCTURES` is an illustrative assumption**, set in
 the range of recent public deals and published rating-agency loss-coverage
 multiples; none is estimated here and none describes a specific transaction.
-They are config so a desk can replace them with its own deals. Aircraft,
+They are config so a desk can add its own deals (`synthesis/desk_inputs.py`
+reads them from the git-ignored `data/desk/private/abf_deals.csv`). Aircraft,
 data-center and royalty structures are not included: there is no public
 driver to stress them with.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 
 @dataclass(frozen=True)
@@ -117,9 +118,24 @@ GENERIC_STRUCTURES: tuple[StructureSpec, ...] = (
 )
 
 
+def default_structures() -> tuple[StructureSpec, ...]:
+    """Generic structures plus the desk's own deals from `data/desk/private/`."""
+    import warnings
+
+    from macrobot.synthesis.desk_inputs import DeskInputError, load_desk_deals
+
+    try:
+        return GENERIC_STRUCTURES + load_desk_deals()
+    except DeskInputError as exc:
+        # A bad desk file must not stop the daily refresh: fall back to the
+        # generic set, and let scripts/check_desk_inputs.py name the problems.
+        warnings.warn(f"desk deals ignored, file has problems:\n{exc}", stacklevel=2)
+        return GENERIC_STRUCTURES
+
+
 @dataclass(frozen=True)
 class AbfStructureConfig:
-    structures: tuple[StructureSpec, ...] = GENERIC_STRUCTURES
+    structures: tuple[StructureSpec, ...] = field(default_factory=default_structures)
     stress_years: float = 2.0      # how long the elevated loss rate lasts
     min_multiple: float = 0.1      # floor on a stress multiple (benign scenarios)
     watch_used: float = 0.25       # headroom used at which a tranche reads "eroding"

@@ -16,6 +16,9 @@ class Settings:
     repo_root: Path = REPO_ROOT
     cache_dir: Path = field(default=REPO_ROOT / "data" / "cache")
     forecast_dir: Path = field(default=REPO_ROOT / "data" / "forecasts")
+    # Desk marks and the user's own deal structures (git-ignored; see
+    # synthesis/desk_inputs.py). Empty or missing = generic placeholders only.
+    desk_private_dir: Path = field(default=REPO_ROOT / "data" / "desk" / "private")
     fred_api_key: str | None = field(default_factory=lambda: os.getenv("FRED_API_KEY"))
     bea_api_key: str | None = field(default_factory=lambda: os.getenv("BEA_API_KEY"))
     bls_api_key: str | None = field(default_factory=lambda: os.getenv("BLS_API_KEY"))

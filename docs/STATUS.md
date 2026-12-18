@@ -11,7 +11,7 @@ _Last updated: 2026-12-17._
 
 - **35 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 366 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 379 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -79,6 +79,13 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 
 ## 4. Recent changes (2026-12-15 to 2026-12-17)
 
+- **Desk inputs can now be supplied as files** (2026-12-17). Put `abf_spreads.csv` (marks) and
+  `abf_deals.csv` (the user's own deals, one row per tranche) in `data/desk/private/`, which is
+  git-ignored. Private marks override generic rows for the same structure and rating, and
+  desk deals are added alongside the 11 generic structures. A malformed file warns and falls back
+  to generic, so the refresh never breaks; `python scripts/check_desk_inputs.py` lists the
+  problems. The template is `data/desk/abf_deals.example.csv` and the loader is `synthesis/desk_inputs.py`.
+
 - **New headline default model, `default_cycle_direct`** (2026-12-17). It is a
   direct h-quarter regression of the change in the logit C&I charge-off rate on
   three inputs: the rate's own 4q momentum, the 4q change in unemployment, and SLOOS
@@ -122,8 +129,8 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
   proxy, not a speculative-grade default rate.
 - **ABF coverage:** aircraft, data centers, royalties and CLO tranches are named in the UI
   but not modelled. Student loans have no usable equation.
-- **Placeholders:** `data/desk/abf_spreads.csv` holds generic spreads (`source=generic`)
-  and `synthesis/abf_structures.py` holds 11 illustrative deals. Every loss multiple there is an assumption.
+- **Placeholders:** until the desk files arrive in `data/desk/private/`, the playbook runs on
+  generic spreads (`source=generic`) and 11 illustrative deals. Every loss multiple there is an assumption.
 - **Data stubs:** `data/fredmd.py`, `data/bls.py` and `data/bea.py` raise
   `NotImplementedError`. Most backtests use final-vintage data; only the GDP nowcast backtest uses ALFRED vintages.
 - **Environment:** this FRED endpoint caps ICE BofA OAS series at about 3 years, so daily-OAS
@@ -137,8 +144,9 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 
 ## 6. Next steps (prioritized)
 
-1. **Desk inputs:** replace the generic spreads and deal structures with desk marks and the
-   user's own deals so the playbook ranks the actual book.
+1. **Desk inputs:** the loader is built; waiting on the files from the user's work agent
+   (`data/desk/private/abf_spreads.csv`, `abf_deals.csv`). Run `scripts/check_desk_inputs.py` when
+   they arrive, then refresh.
 2. **FRED-MD source:** implement `data/fredmd.py` (vintage CSVs) so backtests can run on
    as-known-at data across all macro models.
 3. **Live forecast scoring:** score stored forecasts against later actuals as they are released, to

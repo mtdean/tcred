@@ -1,0 +1,10 @@
+# TEMPLATE for data/desk/private/abf_deals.csv (copy it there; that folder is git-ignored).
+# One row per tranche. Deal-level columns repeat on every row of a deal and must agree.
+# The two deals below are made-up illustrations, not real transactions.
+# Formats and checks: src/macrobot/synthesis/desk_inputs.py. Validate: python scripts/check_desk_inputs.py
+deal_key,label,asset_class,kind,rating,multiple,base_loss_pct,wal_years,revolving,stress_beta,extension_risk,hedge_ratio,oil_weight,opex_share,cash_trap_dscr,note
+example_auto_2025_1,Example prime auto 2025-1,auto,loss_multiple,AAA,5.2,1.1,2.0,false,1.0,low,,,,,base = expected lifetime CNL
+example_auto_2025_1,Example prime auto 2025-1,auto,loss_multiple,A,3.1,1.1,2.0,false,1.0,low,,,,,base = expected lifetime CNL
+example_auto_2025_1,Example prime auto 2025-1,auto,loss_multiple,BBB,2.1,1.1,2.0,false,1.0,low,,,,,base = expected lifetime CNL
+example_pdp_2024_1,Example PDP 2024-1,oil,dscr,A,1.85,,4.5,false,,medium,0.80,0.55,0.32,1.25,DSCR at close
+example_pdp_2024_1,Example PDP 2024-1,oil,dscr,BBB,1.55,,4.5,false,,medium,0.80,0.55,0.32,1.25,DSCR at close

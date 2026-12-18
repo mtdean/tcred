@@ -70,12 +70,36 @@ class SpreadMark:
 class PlaybookConfig:
     floor_used_pp: float = 5.0             # headroom-used floor in the score (points)
     avoid_statuses: tuple[str, ...] = ("at risk", "loss")
-    extension_risk: dict[str, str] = field(default_factory=lambda: dict(EXTENSION_RISK))
+    extension_risk: dict[str, str] = field(default_factory=lambda: _extension_risk())
+
+
+def _extension_risk() -> dict[str, str]:
+    from macrobot.synthesis.desk_inputs import desk_extension_risk
+
+    return {**EXTENSION_RISK, **desk_extension_risk()}
 
 
 def load_spreads(path: Path | None = None) -> list[SpreadMark]:
-    """Read the desk's spread file. Lines starting with `#` are comments."""
-    p = path or SPREADS_PATH
+    """Spread marks. With no `path`: the generic file, with any rows in the private
+    desk file (`data/desk/private/abf_spreads.csv`) replacing generic rows of the
+    same (structure, rating) and adding the rest. With a `path`: that file only.
+    Lines starting with `#` are comments."""
+    if path is None:
+        from macrobot.synthesis.desk_inputs import SPREADS_FILE
+
+        merged = {(m.structure, m.rating): m for m in _read_spreads(SPREADS_PATH)}
+        private = SETTINGS.desk_private_dir / SPREADS_FILE
+        try:
+            merged.update({(m.structure, m.rating): m for m in _read_spreads(private)})
+        except (ValueError, KeyError) as exc:
+            import warnings
+
+            warnings.warn(f"desk spread marks ignored ({private.name}): {exc}", stacklevel=2)
+        return list(merged.values())
+    return _read_spreads(path)
+
+
+def _read_spreads(p: Path) -> list[SpreadMark]:
     if not p.exists():
         return []
     with p.open(newline="") as fh:

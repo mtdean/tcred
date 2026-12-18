@@ -16,13 +16,18 @@ def _isolated_forecast_dir(tmp_path_factory):
     `update_forecasts`, the store, vintage snapshots, side CSVs) otherwise read
     and overwrite the real `data/forecasts/` artifacts during `pytest`.
     SETTINGS is a frozen dataclass, hence `object.__setattr__`.
+
+    The same goes for `SETTINGS.desk_private_dir`: tests must not pick up the
+    desk's private marks or deals, so it points at an empty temp dir.
     """
-    original = SETTINGS.forecast_dir
+    originals = (SETTINGS.forecast_dir, SETTINGS.desk_private_dir)
     object.__setattr__(SETTINGS, "forecast_dir", tmp_path_factory.mktemp("forecasts"))
+    object.__setattr__(SETTINGS, "desk_private_dir", tmp_path_factory.mktemp("desk_private"))
     try:
         yield
     finally:
-        object.__setattr__(SETTINGS, "forecast_dir", original)
+        object.__setattr__(SETTINGS, "forecast_dir", originals[0])
+        object.__setattr__(SETTINGS, "desk_private_dir", originals[1])
 
 
 def _ns_loadings(maturities: np.ndarray, lam: float = 0.0609) -> np.ndarray:

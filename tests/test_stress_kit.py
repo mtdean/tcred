@@ -452,3 +452,28 @@ def test_consumer_watch_block(tmp_path):
     assert ind["history"] == [3.4, 3.3, 3.0]                       # oldest → newest
     assert b["composite_z"] == 1.2 and b["target"]["level"] == 3.8
     assert b["segments"]["cells"]["DELINQ_AGE_U40"]["chg12"] == -1.6
+
+
+def test_desk_deal_flows_into_kit_and_playbook(tmp_path, monkeypatch):
+    """A deal in the private desk files reaches the stress kit and gets ranked."""
+    from macrobot.config import SETTINGS
+    from macrobot.synthesis.abf_playbook import build_playbook, load_spreads
+
+    d = SETTINGS.desk_private_dir                    # empty temp dir (conftest)
+    (d / "abf_deals.csv").write_text(
+        "deal_key,label,asset_class,kind,rating,multiple,base_loss_pct,wal_years\n"
+        "desk_auto_1,Desk auto 1,auto,loss_multiple,AAA,5.0,1.0,2.0\n"
+        "desk_auto_1,Desk auto 1,auto,loss_multiple,BBB,2.0,1.0,2.0\n")
+    (d / "abf_spreads.csv").write_text(
+        "structure,rating,spread_bp,coupon,as_of,source\n"
+        "desk_auto_1,AAA,55,fixed,2026-12-16,desk\n"
+        "desk_auto_1,BBB,140,fixed,2026-12-16,desk\n")
+    monkeypatch.setattr("macrobot.reporting.tcred.soft_data_block", lambda *a, **k: None)
+    payload = json.loads(json.dumps(tcred_views_payload(_store(tmp_path))))
+    keys = [s["key"] for s in payload["stress_kit"]["abf"]["structures"]["structures"]]
+    assert "desk_auto_1" in keys
+    pb = build_playbook(payload["stress_kit"], load_spreads())
+    row = next(s for s in pb["regimes"][0]["structures"] if s["key"] == "desk_auto_1")
+    assert {t["source"] for t in row["tranches"]} == {"desk"}
+    assert not pb["all_generic"]
+    assert payload["abf_playbook"]["regimes"][0]["structures"]
