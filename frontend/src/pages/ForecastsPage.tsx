@@ -34,6 +34,7 @@ import ProductDelinquencyPanel from '../components/macro/ProductDelinquencyPanel
 import SpendingSplitPanel from '../components/macro/SpendingSplitPanel';
 import AbfPlaybookPanel from '../components/macro/AbfPlaybookPanel';
 import StressLabPanel from '../components/macro/StressLabPanel';
+import ScenarioChainPanel from '../components/macro/ScenarioChainPanel';
 import DocLink, { type MethodologyEntry } from '../components/macro/DocLink';
 
 // Stable colors / display names per model across all charts on the page.
@@ -444,6 +445,7 @@ export default function ForecastsPage() {
 
       <Tabs.Content value="stress" className="stack">
         <StressLabPanel views={data} initialPreset={params.get('preset')} initialPanel={params.get('panel')} />
+        <ScenarioChainPanel views={data} />
         <CreditForecastsPanel views={data} section="scenarios" />
       </Tabs.Content>
 

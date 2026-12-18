@@ -282,6 +282,7 @@ export interface MacroViews {
       d_corp_loss_pp: number | null;
       d_consumer_loss_pp: number | null;
     } | null;
+    linked?: import('../components/macro/ScenarioChainPanel').LinkedScenario | null;
   }[];
   methodology?: Record<string, {
     label: string;
