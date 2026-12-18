@@ -149,6 +149,15 @@ def lgd(con) -> dict:
     out["nport_price_implied_lgd_at_flag"] = _fit_lgd(x) if len(x) > 50 else None
     x2 = (1 - px["px2"].dropna().clip(0, 120) / 100).clip(0, 1).to_numpy()
     out["nport_price_implied_lgd_2q_later"] = _fit_lgd(x2) if len(x2) > 50 else None
+    # chapter 11 plan recoveries by claim bucket (edgar_plans: disclosure-statement estimates, latest per case)
+    try:
+        pr = con.execute("""select from_rating bucket, value mean, value_sd sd, n_obs n, extra from reference_tables
+                            where source='edgar_plans' and table_kind='recovery' order by n_obs desc""").df()
+        if not pr.empty:
+            out["ch11_plan_recovery_by_bucket"] = {r.bucket: {"mean": float(r.mean), "sd": None if pd.isna(r.sd) else float(r.sd), "n_cases": int(r.n), **json.loads(r.extra or "{}")}
+                                                   for r in pr.itertuples()}
+    except Exception:
+        pass
     return out
 
 
@@ -175,13 +184,30 @@ def systematic(con) -> dict:
     return out
 
 
+EAD_FACILITY_SQL = """select o.loan_id, o.as_of, o.par, o.funded, try_cast(json_extract_string(o.extra,'$.utilisation') as double) u
+    from loan_observations o join loans l on l.loan_id = o.loan_id and l.source = 'edgar_debt'
+    where o.source='edgar_debt' and l.facility_type='revolver' and o.funded is not null and json_extract_string(o.extra,'$.utilisation') is not null"""
+
+
 def ead(con) -> dict:
+    """Company-level revolver totals (edgar_revolvers, XBRL frames) at the top level; facility-level revolvers (edgar_debt,
+    FS&Notes dimensioned facts) under `facility_level` — the larger CCF sample."""
     try:
         d = con.execute("""select loan_id, as_of, par, funded, try_cast(json_extract_string(extra,'$.utilisation') as double) u from loan_observations where source='edgar_revolvers' and funded is not null""").df()
     except Exception:
-        return {}
-    if d.empty:
-        return {"note": "edgar_revolvers not loaded yet"}
+        d = pd.DataFrame()
+    out = _ead_panel(d) if not d.empty else {"note": "edgar_revolvers not loaded yet"}
+    try:
+        f = con.execute(EAD_FACILITY_SQL).df()
+        if not f.empty:
+            out["facility_level"] = _ead_panel(f)
+    except Exception:
+        pass
+    return out
+
+
+def _ead_panel(d: pd.DataFrame) -> dict:
+    d = d.copy()
     d["as_of"] = pd.to_datetime(d["as_of"]); d["u"] = d["u"].clip(0, 1.2)
     out = {"n_obs": int(len(d)), "n_companies": int(d["loan_id"].nunique()), "utilisation_quantiles": {str(q): float(d["u"].quantile(q)) for q in (0.1, 0.25, 0.5, 0.75, 0.9)},
            "share_undrawn_zero": float((d["u"] <= 0.01).mean()), "share_fully_drawn": float((d["u"] >= 0.95).mean())}
@@ -328,4 +354,13 @@ def summary_text(res: dict) -> str:
     e = res.get("ead") or {}
     if "utilisation_quantiles" in e:
         L.append(f"Revolver utilisation (public filers, n={e['n_obs']:,}): median {e['utilisation_quantiles']['0.5']:.0%}, p90 {e['utilisation_quantiles']['0.9']:.0%}, zero-drawn {e['share_undrawn_zero']:.0%}" + (f"; 2020Q1 draw: mean +{e['draw_change_2019Q4_to_2020Q1']['mean']:.1%} pts, CCF proxy {e['draw_change_2019Q4_to_2020Q1']['ccf_proxy_mean_of_undrawn']:.0%}" if "draw_change_2019Q4_to_2020Q1" in e else ""))
+    f = e.get("facility_level") or {}
+    if "utilisation_quantiles" in f:
+        d = f.get("draw_change_2019Q4_to_2020Q1")
+        L.append(f"Revolver utilisation (facility level, FS&Notes, n={f['n_obs']:,} facility-quarters, {f['n_companies']:,} facilities): median {f['utilisation_quantiles']['0.5']:.0%}, p90 {f['utilisation_quantiles']['0.9']:.0%}, zero-drawn {f['share_undrawn_zero']:.0%}"
+                 + (f"; 2020Q1 draw (n={d['n']:,}): mean +{d['mean']:.1%} pts, p90 +{d['p90']:.0%}, CCF proxy {d['ccf_proxy_mean_of_undrawn']:.0%}" if d else ""))
+    pr = (res.get("lgd") or {}).get("ch11_plan_recovery_by_bucket") or {}
+    if pr:
+        order = ["abl_revolver", "first_lien", "second_lien", "unsecured_notes", "general_unsecured", "subordinated", "equity"]
+        L.append("Chapter 11 plan recoveries (disclosure statements, cases; mean / median): " + ", ".join(f"{b} {pr[b]['mean']:.0%}/{pr[b]['median']:.0%} (n={pr[b]['n_cases']})" for b in order if b in pr))
     return "\n".join(L)

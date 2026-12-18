@@ -30,6 +30,8 @@ to-do list across sessions.
 
 ## TODO — public data, no desk access needed (in priority order)
 
+- [ ] Pre-existing test failure: `tests/test_engine.py::test_small_business_pd_uses_sba_industry_and_size` (seasoning hazard assertion `h[:12].mean() < 0.3 * h[36:48].mean()`); fails on the 2026-12-18 initial commit too.
+
 - [x] CDFI Fund TLR → `loans` / `credit_events` (all six releases; cross-release status transitions still to do since org_id is masked).
 - [x] Treasury SSBCI 1.0/2.0, Fed MSLP tape + MS Facilities anchors, EXIM authorizations, daily ETF holdings archiver.
 - [ ] Install the daily job (`scripts/install_launchd.sh`) on whichever machine stays on, so `etf_holdings` accrues history.
@@ -38,13 +40,14 @@ to-do list across sessions.
 - [ ] MSLP borrower names → bankruptcy / UCC / WARN matching for borrower-level default labels.
 - [x] EDGAR EFTS event stream → `credit_events`; XBRL frames revolver utilisation panel → `loan_observations` (FS&Notes facility-level facts still to do).
 - [x] Z nowcast (`corpcredit nowcast`, scenario `current`) and SBA/FDIC grounding checks (`corpcredit calibrate`).
-- [ ] Claims-agent docket scraper (Kroll key documents) → class recoveries into `reference_tables` recovery rows.
+- [x] Chapter 11 class recoveries → `edgar_plans` (EDGAR disclosure statements; claims-agent sites are bot-blocked). Next: CourtListener RECAP (free token) for private cases; compare `edgar_ds` buckets with the engine's LGD priors by lien and decide whether to blend them.
 - [x] Z nowcast, dashboard (`corpcredit dashboard`), distribution study (`corpcredit distributions`) with engine hooks (SBA PD by industry/size, seasoning, price-implied PD floor).
 - [x] `edgar_fundamentals` → `borrower_financials`; public-company bankruptcy rates by leverage × coverage × size feed `fundamentals_pd_1y` for unrated names (×2.5 DE gross-up).
 - [x] Fundamentals tag fallbacks (leverage now 29 % of company-years, coverage 49 %) and SIC codes via the financial statement data sets (`edgar_sic`); public-company bankruptcy rates by SIC-2 in the distribution study.
-- [ ] Remaining fundamentals gap: filers tagging only `DebtInstrumentCarryingAmount` per instrument (dimensioned) — FS&Notes would fill it.
+- [x] FS&Notes facility-level debt facts → `edgar_debt` (253k facilities, revolver utilisation panel of 70.6k facility-quarters, 2020Q1 draw n = 777).
+- [ ] Remaining fundamentals gap: sum `edgar_debt` per-instrument carrying amounts into `borrower_financials.total_debt` for filers that tag only dimensioned `DebtInstrumentCarryingAmount`.
 - [ ] Desk tape: once a real tape exists, re-run `distributions` logic on it (LGD by lien, seasoning, PIK → default) and compare to these public priors.
-- [ ] Models: importance sampling for 99.9 % tails, stochastic revolver utilisation (calibrate CCF to the `edgar_revolvers` 2020 draw-down), CLO handoff to ccflows, BDC-panel backtest (design §4 test 4).
+- [ ] Models: importance sampling for 99.9 % tails, stochastic revolver utilisation (calibrate CCF to the facility-level 2020 draw-down in `distributions.ead.facility_level`), CLO handoff to ccflows, BDC-panel backtest (design §4 test 4).
 
 - [x] Form NRSRO Exhibit 1 parser → `reference_tables` (2026 edition, three agencies; add older filings to `FILINGS`).
 - [ ] DFAST results CSV + modeled loss rates → `reference_tables` stress anchors (replace hand-keyed values).

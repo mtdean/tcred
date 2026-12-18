@@ -50,6 +50,16 @@ def write_html(res: dict, path: str | Path) -> Path:
         for k in ("draw_change_2019Q4_to_2020Q1", "draw_change_2019Q4_to_2020Q2"):
             if k in ea:
                 d = ea[k]; etxt += f"<p>{k.replace('_', ' ')}: mean change {d['mean']:+.1%} pts (p90 {d['p90']:+.1%}); {d['share_up_10pts']:.0%} of companies drew ≥10 pts; CCF proxy (draw / prior undrawn) {d['ccf_proxy_mean_of_undrawn']:.0%} (n={d['n']:,}).</p>"
+    fl = ea.get("facility_level") or {}
+    if "utilisation_quantiles" in fl:
+        q = fl["utilisation_quantiles"]; etxt += f"<p><b>Facility level</b> (FS&amp;Notes dimensioned revolvers, n={fl['n_obs']:,} facility-quarters, {fl['n_companies']:,} facilities): p10 {q['0.1']:.0%}, median {q['0.5']:.0%}, p90 {q['0.9']:.0%}; zero-drawn {fl['share_undrawn_zero']:.0%}, fully drawn {fl['share_fully_drawn']:.0%}.</p>"
+        for k in ("draw_change_2019Q4_to_2020Q1", "draw_change_2019Q4_to_2020Q2"):
+            if k in fl:
+                d = fl[k]; etxt += f"<p>facility {k.replace('_', ' ')}: mean change {d['mean']:+.1%} pts (p90 {d['p90']:+.1%}); {d['share_up_10pts']:.0%} drew ≥10 pts; CCF proxy {d['ccf_proxy_mean_of_undrawn']:.0%} (n={d['n']:,}).</p>"
+    pr = lg.get("ch11_plan_recovery_by_bucket") or {}
+    if pr:
+        rows = "".join(f"<tr><td>{html.escape(b)}</td><td class=mono>{v['n_cases']}</td><td class=mono>{v['mean']:.0%}</td><td class=mono>{v.get('median', float('nan')):.0%}</td><td class=mono>{v.get('p25', float('nan')):.0%}–{v.get('p75', float('nan')):.0%}</td><td class=mono>{v.get('share_zero', 0):.0%}</td><td class=mono>{v.get('share_full', 0):.0%}</td></tr>" for b, v in pr.items())
+        cards.append(f'<div class="card"><h3>Chapter 11 plan recoveries by claim class (loss-given-default severity)</h3><table><tr><th>bucket</th><th>cases</th><th>mean</th><th>median</th><th>p25–p75</th><th>zero</th><th>full</th></tr>{rows}</table><p class="note">Disclosure-statement estimates filed on EDGAR (edgar_plans), latest document per case, claim-weighted within case. Public debtors only; estimates, not realised recoveries.</p></div>')
     doc = f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Distribution Study</title><style>{CSS}</style></head><body><main>
 <h1>Distribution study: default rates by characteristic and Monte Carlo input shapes</h1><div class="sub">measured on the loaded public panels · <span class="pill">corpcredit distributions</span></div>
 <h2>Default rates by characteristic</h2><div class="grid2">{''.join(c for c in cards if 'seasoning' not in c and 'loss-given' not in c and 'price-implied LGD' not in c)}</div>
