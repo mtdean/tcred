@@ -11,7 +11,7 @@ _Last updated: 2026-12-18._
 
 - **40 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 443 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 445 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -86,6 +86,12 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Stress Lab sliders reach the linked models** (2026-12-18). `scenario_link.linked_response` is now the
+  single implementation of the linked arithmetic; `link_scenario` (scenario library) and the stress
+  kit's reference engine both call it, and the kit ships `linked` (baselines + sensitivities),
+  `expected_linked` checks and two new sliders (`cre_price_pct`, `real_wage_pct`; CRE prices also feed
+  the ABF CRE-price driver). Presets now carry the scenarios' price / wage overlays. A test asserts that
+  every preset's slider result equals its Scenario Chain row. TCRED's TypeScript engine mirrors it.
 - **Rates models checked against published benchmarks** (2026-12-18). No rates model is `synthetic` now.
   - `wu_xia_shadow_rate` was broken: the series left FRED and the fallback returned FEDFUNDS as the
     "shadow rate" for all history (its reproduction compared FEDFUNDS with itself). New `data/wu_xia.py`
@@ -328,9 +334,7 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 4. Smets-Wouters follow-ups: rerun `scripts/estimate_sw.py` now that `b` is scaled correctly;
    check why the live forecast expects 1.5 %/q GDP growth next quarter (trend 0.43, last 0.91),
    likely the demeaned-hours observable; a TCRED panel for `shock_decomposition`.
-5. Stress Lab sliders: extend the TypeScript engine (and `stress_kit`) to the linked models so a custom
-   shock reaches delinquency, spending, CRE and coverage, not only the library scenarios.
-6. `floating_rate_credit`: take leverage median and dispersion from the desk's book (a desk-input
+5. `floating_rate_credit`: take leverage median and dispersion from the desk's book (a desk-input
    file like `abf_deals.csv`) instead of the stylized defaults. `corporate_coverage` gives the
    public QFR middle-market aggregate (debt/EBITDA 3.3x, rate 7.3%) as a reference point.
 

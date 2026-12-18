@@ -74,6 +74,87 @@ def _expit(z: float) -> float:
     return 100.0 / (1.0 + math.exp(-z))
 
 
+def linked_block(store: ForecastStore) -> dict:
+    """The linked models' baselines and sensitivities, from stored outputs, as
+    plain JSON (also shipped in the Stress Lab kit). A section is None when its
+    model has not run."""
+    block: dict = {"unemployment": None, "delinquency": None, "spending": None,
+                   "cre": None, "coverage": None}
+    u = _points(store, "unemployment_direct")
+    if "unrate_h12" in u:
+        block["unemployment"] = {"now": u.get("unrate_h0", float("nan")),
+                                 "baseline_12m": u["unrate_h12"]}
+    cd = _points(store, "consumer_delinquency")
+    if cd:
+        rows = []
+        for p in PRODUCTS:
+            for stage in ("serious", "early"):
+                k = f"cd_{p}_{stage}"
+                if f"{k}_level" in cd:
+                    rows.append({"product": p, "stage": stage, "level": cd[f"{k}_level"],
+                                 **{f"b_{r}": cd.get(f"{k}_beta_{r}", 0.0)
+                                    for r in ("u", "rw", "hpi", "car")}})
+        block["delinquency"] = rows
+    cs = _points(store, "consumer_spending")
+    if cs:
+        block["spending"] = [{"group": g, "b_u": cs[f"cs_{g}_beta_u"],
+                              "b_rw": cs.get(f"cs_{g}_beta_rw", 0.0)}
+                             for g in GROUPS if f"cs_{g}_beta_u" in cs]
+    cre = _points(store, "cre_cycle")
+    if "cre_dq_h4" in cre and "cre_sat_price_chg4" in cre:
+        block["cre"] = {"now": cre.get("cre_dq_h0", float("nan")),
+                        "baseline_4q": cre["cre_dq_h4"],
+                        "b_price": cre["cre_sat_price_chg4"], "b_sloos": cre["cre_sat_sloos"]}
+    cc = _points(store, "corporate_coverage")
+    if cc:
+        block["coverage"] = [
+            {"class": c.upper(), "icr": cc[f"cc_{c}_icr"], "rate_pct": cc[f"cc_{c}_rate_pct"],
+             "beta": cc[f"cc_{c}_beta"]}
+            for c in COVERAGE_CLASSES
+            if {f"cc_{c}_icr", f"cc_{c}_rate_pct", f"cc_{c}_beta"} <= cc.keys()]
+    return block
+
+
+def linked_response(block: dict, drivers: dict[str, float]) -> dict:
+    """The linked models under `drivers` (unrate_pp, real_wage_pct,
+    home_price_pct, used_car_pct, cre_price_pct, sloos, tbill_pp, ebitda_pct).
+    The one place this arithmetic lives: `link_scenario` and the Stress Lab
+    kit's reference engine both call it, and TCRED's TypeScript engine mirrors it."""
+    du, d_rw = drivers["unrate_pp"], drivers["real_wage_pct"]
+    out: dict = {"unemployment": None, "delinquency": None, "spending": None,
+                 "cre": None, "coverage": None}
+    u = block.get("unemployment")
+    if u:
+        out["unemployment"] = {"now": u["now"], "baseline_12m": u["baseline_12m"],
+                               "scenario_12m": u["baseline_12m"] + du}
+    if block.get("delinquency") is not None:
+        rows = []
+        for r in block["delinquency"]:
+            d = (r["b_u"] * du + r["b_rw"] * d_rw + r["b_hpi"] * drivers["home_price_pct"]
+                 + r["b_car"] * drivers["used_car_pct"])
+            lvl = r["level"]
+            rows.append({"product": r["product"], "stage": r["stage"], "level": lvl,
+                         "change_pp": d, "stressed": max(lvl + d, 0.0),
+                         "change_rel_pct": 100 * d / lvl if lvl > 0 else None})
+        out["delinquency"] = rows
+    if block.get("spending") is not None:
+        out["spending"] = [{"group": r["group"], "change_pct": r["b_u"] * du + r["b_rw"] * d_rw}
+                           for r in block["spending"]]
+    c = block.get("cre")
+    if c:
+        out["cre"] = {"now": c["now"], "baseline_4q": c["baseline_4q"],
+                      "scenario_4q": _expit(_logit(c["baseline_4q"])
+                                            + c["b_price"] * drivers["cre_price_pct"]
+                                            + c["b_sloos"] * drivers["sloos"])}
+    if block.get("coverage") is not None:
+        out["coverage"] = [
+            {"class": r["class"], "icr": r["icr"],
+             "stressed": r["icr"] * (1 + drivers["ebitda_pct"] / 100)
+             / (1 + r["beta"] * drivers["tbill_pp"] / r["rate_pct"])}
+            for r in block["coverage"]]
+    return out
+
+
 def link_scenario(store: ForecastStore, scenario: MacroScenario,
                   config: TransmissionConfig | None = None,
                   tx: Transmission | None = None) -> LinkedScenario:
@@ -86,72 +167,38 @@ def link_scenario(store: ForecastStore, scenario: MacroScenario,
         tx = transmit(store, shock, cfg, vol_mult=scenario.vol_mult,
                       funding_z=scenario.funding_z)
     du = tx.d_unrate_pp
-    d_rw = cfg.real_wage_per_core_pp * shock.core_pce_pp + scenario.real_wage_pct
-    d_tbill = cfg.tbill_per_policy * tx.d_policy_bp / 100.0
-    d_ebitda = tx.d_ebitda_pct + scenario.ebitda_pct
-
     abf = _points(store, "abf_collateral")
 
     def driver(key: str, overlay: float) -> float:
         usable = abf.get(f"abf_{key}_usable", 1.0) >= 0.5
         return (abf.get(f"abf_{key}_d_u", 0.0) * du if usable else 0.0) + overlay
 
-    d_hpi = driver("hpi", scenario.hpi_pct)
-    d_car = driver("car", scenario.car_pct)
-    d_cre = driver("cre_price", scenario.cre_price_pct)
     drivers = {"unrate_pp": du, "policy_bp": tx.d_policy_bp, "ten_year_bp": tx.d_10y_bp,
-               "tbill_pp": d_tbill, "real_wage_pct": d_rw, "home_price_pct": d_hpi,
-               "used_car_pct": d_car, "cre_price_pct": d_cre, "sloos": shock.sloos,
-               "ebitda_pct": d_ebitda}
-    out = LinkedScenario(scenario.name, scenario.label, drivers)
+               "tbill_pp": cfg.tbill_per_policy * tx.d_policy_bp / 100.0,
+               "real_wage_pct": cfg.real_wage_per_core_pp * shock.core_pce_pp
+               + scenario.real_wage_pct,
+               "home_price_pct": driver("hpi", scenario.hpi_pct),
+               "used_car_pct": driver("car", scenario.car_pct),
+               "cre_price_pct": driver("cre_price", scenario.cre_price_pct),
+               "sloos": shock.sloos, "ebitda_pct": tx.d_ebitda_pct + scenario.ebitda_pct}
+    res = linked_response(linked_block(store), drivers)
+    out = LinkedScenario(scenario.name, scenario.label, drivers, **res)
     out.losses = {"corp_loss_pp": tx.d_corp_loss_pp, "card_loss_pp": tx.d_consumer_loss_pp,
                   "hy_oas_pp": tx.d_hy_oas_pp, "ig_oas_pp": tx.d_ig_oas_pp}
-
-    u = _points(store, "unemployment_direct")
-    if "unrate_h12" in u:
-        out.unemployment = {"now": u.get("unrate_h0", float("nan")),
-                            "baseline_12m": u["unrate_h12"],
-                            "scenario_12m": u["unrate_h12"] + du}
-
-    cd = _points(store, "consumer_delinquency")
-    if cd:
-        rows = []
-        for p in PRODUCTS:
-            for stage in ("serious", "early"):
-                k = f"cd_{p}_{stage}"
-                if f"{k}_level" not in cd:
-                    continue
-                d = (cd.get(f"{k}_beta_u", 0.0) * du + cd.get(f"{k}_beta_rw", 0.0) * d_rw
-                     + cd.get(f"{k}_beta_hpi", 0.0) * d_hpi
-                     + cd.get(f"{k}_beta_car", 0.0) * d_car)
-                lvl = cd[f"{k}_level"]
-                rows.append({"product": p, "stage": stage, "level": lvl, "change_pp": d,
-                             "stressed": max(lvl + d, 0.0),
-                             "change_rel_pct": 100 * d / lvl if lvl > 0 else None})
-        out.delinquency = rows
-
-    cs = _points(store, "consumer_spending")
-    if cs:
-        out.spending = [{"group": g, "change_pct": cs[f"cs_{g}_beta_u"] * du
-                         + cs.get(f"cs_{g}_beta_rw", 0.0) * d_rw}
-                        for g in GROUPS if f"cs_{g}_beta_u" in cs]
-
-    cre = _points(store, "cre_cycle")
-    if "cre_dq_h4" in cre and "cre_sat_price_chg4" in cre:
-        base = cre["cre_dq_h4"]
-        out.cre = {"now": cre.get("cre_dq_h0", float("nan")), "baseline_4q": base,
-                   "scenario_4q": _expit(_logit(base) + cre["cre_sat_price_chg4"] * d_cre
-                                         + cre["cre_sat_sloos"] * shock.sloos)}
-
-    cc = _points(store, "corporate_coverage")
-    if cc:
-        rows = []
-        for c in COVERAGE_CLASSES:
-            k = f"cc_{c}"
-            if not {f"{k}_icr", f"{k}_rate_pct", f"{k}_beta"} <= cc.keys():
-                continue
-            icr, rate, beta = cc[f"{k}_icr"], cc[f"{k}_rate_pct"], cc[f"{k}_beta"]
-            stressed = icr * (1 + d_ebitda / 100) / (1 + beta * d_tbill / rate)
-            rows.append({"class": c.upper(), "icr": icr, "stressed": stressed})
-        out.coverage = rows
     return out
+
+
+def flatten_linked(res: dict) -> dict[str, float]:
+    """Linked results as `section:key` → number (the kit's check format)."""
+    flat: dict[str, float] = {}
+    if res.get("unemployment"):
+        flat["u:scenario_12m"] = res["unemployment"]["scenario_12m"]
+    for r in res.get("delinquency") or []:
+        flat[f"dq:{r['product']}:{r['stage']}"] = r["stressed"]
+    for r in res.get("spending") or []:
+        flat[f"sp:{r['group']}"] = r["change_pct"]
+    if res.get("cre"):
+        flat["cre:scenario_4q"] = res["cre"]["scenario_4q"]
+    for r in res.get("coverage") or []:
+        flat[f"cov:{r['class']}"] = r["stressed"]
+    return flat

@@ -19,11 +19,19 @@ Inputs (all deltas over the next 12 months unless noted):
                                                                        shock on top of what
                                                                        unemployment implies
                                                                        (coverage chart only)
-    hpi_pct, car_pct, oil_pct                                        — extra home-price,
-                                                                       used-car and oil & gas
-                                                                       price moves on top of
+    hpi_pct, car_pct, oil_pct, cre_price_pct                         — extra home-price,
+                                                                       used-car, oil & gas and
+                                                                       CRE price moves on top of
                                                                        what unemployment implies
-                                                                       (ABF collateral only)
+    real_wage_pct                                                    — extra real-wage change on
+                                                                       top of the inflation-implied
+                                                                       one (linked models)
+
+Linked models (`kit["linked"]`, `synthesis.scenario_link`): consumer
+delinquency by product, discretionary / essential spending, the unemployment
+path, bank CRE delinquency and interest coverage by firm size, computed by
+`scenario_link.linked_response` on the same drivers the scenario library uses,
+so a slider setting equal to a preset gives that preset's Scenario Chain row.
 
 ABF collateral (`kit["abf"]`, from the `abf_collateral` model): per asset class,
 the 12-month change in its loss / delinquency rate, and per collateral-value
@@ -50,6 +58,7 @@ import numpy as np
 
 from macrobot.forecasts.store import ForecastStore
 from macrobot.synthesis.abf_structures import structure_response, structures_block
+from macrobot.synthesis.scenario_link import flatten_linked, linked_block, linked_response
 from macrobot.synthesis.transmission import TransmissionConfig, _satellites
 
 HORIZON_M = 12
@@ -80,10 +89,15 @@ INPUT_SPEC: list[dict[str, Any]] = [
      "min": -30.0, "max": 30.0, "step": 1.0, "default": 0.0},
     {"key": "oil_pct", "label": "Extra oil & gas prices", "unit": "%",
      "min": -60.0, "max": 60.0, "step": 5.0, "default": 0.0},
+    {"key": "cre_price_pct", "label": "Extra CRE prices", "unit": "%",
+     "min": -40.0, "max": 20.0, "step": 1.0, "default": 0.0},
+    {"key": "real_wage_pct", "label": "Extra real-wage change", "unit": "%",
+     "min": -8.0, "max": 4.0, "step": 0.5, "default": 0.0},
 ]
 # input → the abf driver targets it adds to
 ABF_OVERLAYS: dict[str, tuple[str, ...]] = {
     "hpi_pct": ("p_hpi",), "car_pct": ("p_car",), "oil_pct": ("p_oil", "p_gas"),
+    "cre_price_pct": ("p_cre",),
 }
 
 
@@ -291,11 +305,25 @@ def stress_response(kit: dict, inputs: dict[str, float] | None = None, *,
     abf_structures = (structure_response(abf["structures"], abf["classes"], abf_out)
                       if abf and abf.get("structures") else [])
 
+    # 9) linked models (synthesis.scenario_link): the same drivers the scenario
+    #    library uses — collateral prices are the ABF driver moves left in `reg`
+    linked = None
+    if kit.get("linked"):
+        linked = linked_response(kit["linked"], {
+            "unrate_pp": d_u, "sloos": x["sloos"], "ebitda_pct": d_ebitda,
+            "tbill_pp": pol["tbill_per_policy"] * d_policy / 100.0,
+            "real_wage_pct": pol["real_wage_per_core_pp"] * x["core_pce_pp"]
+            + x["real_wage_pct"],
+            "home_price_pct": reg.get("p_hpi", x["hpi_pct"]),
+            "used_car_pct": reg.get("p_car", x["car_pct"]),
+            "cre_price_pct": reg.get("p_cre", x["cre_price_pct"])})
+
     return {
         "abf": abf_out,
         "abf_structures": abf_structures,
         "consumer": consumer_out,
         "metros": metro_out,
+        "linked": linked,
         "deltas": {"d_policy_bp": d_policy, "d_2y_bp": d_2y, "d_10y_bp": d_10y,
                    "d_slope_bp": d_slope, "d_unrate_pp": d_u, "d_baa_pp": d_baa,
                    "d_hy_oas_pp": d_hy, "d_ig_oas_pp": d_ig, "d_corp_loss_pp": d_corp,
@@ -438,7 +466,8 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
                       "sloos": m.sloos, "term_premium_bp": m.term_premium_bp,
                       "policy_bp": m.policy_bp}),
                   "vol_mult": sc.vol_mult, "funding_z": sc.funding_z,
-                  "ebitda_pct": sc.ebitda_pct}
+                  "ebitda_pct": sc.ebitda_pct, "hpi_pct": sc.hpi_pct, "car_pct": sc.car_pct,
+                  "cre_price_pct": sc.cre_price_pct, "real_wage_pct": sc.real_wage_pct}
         presets.append({"name": sc.name, "label": sc.label, "inputs": inputs})
         si = scenario_impact(store, sc, tr_config=tr_cfg, transmission_config=transmission)
         checks.append({
@@ -449,6 +478,8 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
         })
     kit["presets"], kit["checks"] = presets, checks
     kit["abf"] = _abf_block(store)
+    block = linked_block(store)
+    kit["linked"] = block if any(v is not None for v in block.values()) else None
     kit["consumer"] = _consumer_block(store)
     if kit["consumer"]:
         for chk in checks:
@@ -457,6 +488,11 @@ def build_stress_kit(store: ForecastStore, payload: dict, *,
             chk["expected_metros"] = {
                 f"{code}:{m}": d for code, ms in list(ref["metros"].items())[:CHECK_METROS]
                 for m, d in ms.items()}
+    if kit["linked"]:
+        # Linked-model answers: the reference engine's own, for the client mirror.
+        for chk in checks:
+            chk["expected_linked"] = flatten_linked(
+                stress_response(kit, chk["inputs"])["linked"])
     if kit["abf"]:
         # ABF answers have no second engine; ship the reference's own so the
         # client mirror is still checked.

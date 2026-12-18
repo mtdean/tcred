@@ -9,6 +9,7 @@ import pytest
 from macrobot.forecasts.store import ForecastStore
 from macrobot.models.base import Forecast
 from macrobot.reporting.tcred import tcred_views_payload
+from macrobot.synthesis.scenario_link import flatten_linked
 from macrobot.synthesis.stress_kit import default_inputs, stress_response
 
 
@@ -57,7 +58,8 @@ def _store(tmp_path) -> ForecastStore:
             ("student", {"d_u": -0.05}, 0.0, 7.7),
             ("resi", {"d_u": 0.2, "p_hpi": -0.01}, 0.4, 0.1),
             ("hpi", {"d_u": -3.0}, 0.3, 330.0), ("car", {"d_u": -2.0}, 0.1, 180.0),
-            ("oil", {"d_u": -7.5, "d_vix": -0.8}, 0.1, 100.0), ("gas", {"d_u": -15.0}, 0.1, 3.0)):
+            ("oil", {"d_u": -7.5, "d_vix": -0.8}, 0.1, 100.0), ("gas", {"d_u": -15.0}, 0.1, 3.0),
+            ("cre_price", {"d_u": -5.0}, 0.3, 300.0)):
         abf += [(f"abf_{key}_{reg}", 0, b) for reg, b in coefs.items()]
         abf += [(f"abf_{key}_t_{reg}", 0, 3.0) for reg in coefs]
         abf += [(f"abf_{key}_r2", 0, r2), (f"abf_{key}_n", 0, 100.0),
@@ -98,6 +100,23 @@ def _store(tmp_path) -> ForecastStore:
            ("cfg_leverage_median", 0, 5.5), ("cfg_leverage_log_sd", 0, 0.45),
            ("cfg_ebitda_growth_pct", 0, 3.0)]
     s.append(_fc("floating_rate_credit", fl))
+    # linked models (synthesis.scenario_link)
+    s.append(_fc("unemployment_direct", [("unrate_h0", 0, 4.0), ("unrate_h12", 12, 4.1)]))
+    s.append(_fc("consumer_delinquency", [
+        ("cd_card_serious_level", 0, 6.0), ("cd_card_serious_beta_u", 0, 0.5),
+        ("cd_card_serious_beta_rw", 0, 0.3),
+        ("cd_mortgage_serious_level", 0, 1.5), ("cd_mortgage_serious_beta_u", 0, 0.9),
+        ("cd_mortgage_serious_beta_rw", 0, -0.1), ("cd_mortgage_serious_beta_hpi", 0, 0.02),
+        ("cd_auto_serious_level", 0, 3.0), ("cd_auto_serious_beta_u", 0, 0.02),
+        ("cd_auto_serious_beta_car", 0, -0.02)]))
+    s.append(_fc("consumer_spending", [
+        ("cs_discretionary_beta_u", 0, -2.0), ("cs_discretionary_beta_rw", 0, 0.7),
+        ("cs_essential_beta_u", 0, -0.4), ("cs_essential_beta_rw", 0, 0.25)]))
+    s.append(_fc("cre_cycle", [("cre_dq_h0", 0, 1.5), ("cre_dq_h4", 4, 1.3),
+                               ("cre_sat_price_chg4", 0, -0.005), ("cre_sat_sloos", 0, 0.01)]))
+    s.append(_fc("corporate_coverage", [
+        ("cc_mm_icr", 0, 4.6), ("cc_mm_rate_pct", 0, 7.3), ("cc_mm_beta", 0, 0.47),
+        ("cc_10_icr", 0, 7.0), ("cc_10_rate_pct", 0, 4.9), ("cc_10_beta", 0, 0.21)]))
     return s
 
 
@@ -171,7 +190,40 @@ def test_every_input_moves_a_path(kit):
         r = stress_response(kit, {spec["key"]: spec["max"]})
         moved = [k for k, v in r["paths"].items() if v != base["paths"][k]]
         moved += [k for k, v in r["abf"].items() if v != base["abf"][k]]
+        moved += [k for k, v in flatten_linked(r["linked"]).items()
+                  if v != flatten_linked(base["linked"])[k]]
         assert moved, spec["key"]
+
+
+def test_linked_models_match_the_scenario_library(kit, tmp_path, monkeypatch):
+    """A preset's slider settings reproduce that scenario's linked results
+    (Scenario Chain row), and the checks ship them for the client mirror."""
+    from macrobot.synthesis.views import SCENARIO_LIBRARY, scenario_impact
+
+    store = _store(tmp_path / "s")
+    for chk in kit["checks"]:
+        assert "expected_linked" in chk
+        sc = next(x for x in SCENARIO_LIBRARY if x.name == chk["name"])
+        lk = scenario_impact(store, sc).linked
+        want = flatten_linked({"unemployment": lk.unemployment, "delinquency": lk.delinquency,
+                               "spending": lk.spending, "cre": lk.cre, "coverage": lk.coverage})
+        got = flatten_linked(stress_response(kit, chk["inputs"])["linked"])
+        assert got.keys() == want.keys()
+        for k in want:
+            assert got[k] == pytest.approx(want[k], rel=1e-9, abs=1e-12), (chk["name"], k)
+
+
+def test_linked_sliders_move_the_right_models(kit):
+    base = flatten_linked(stress_response(kit)["linked"])
+    rw = flatten_linked(stress_response(kit, {"real_wage_pct": -4.0})["linked"])
+    assert rw["sp:discretionary"] < base["sp:discretionary"]
+    assert rw["dq:card:serious"] < base["dq:card:serious"]      # card β_rw > 0 in the store
+    assert rw["cre:scenario_4q"] == base["cre:scenario_4q"]
+    cre = flatten_linked(stress_response(kit, {"cre_price_pct": -30.0})["linked"])
+    assert cre["cre:scenario_4q"] > base["cre:scenario_4q"]
+    assert cre["sp:discretionary"] == base["sp:discretionary"]
+    hike = flatten_linked(stress_response(kit, {"policy_bp": 200.0})["linked"])
+    assert hike["cov:MM"] < base["cov:MM"]
 
 
 def test_rates_vol_and_funding_overlays_reach_spreads(kit):
