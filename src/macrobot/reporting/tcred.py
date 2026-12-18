@@ -23,7 +23,9 @@ v0.2.0 bundle (`export_tcred_bundle`):
   surface. Optional key `live_skill` (added 2026-12-18, additive): stored
   forecasts scored against outcomes published since (`forecasts/scoring.py`),
   one row per (concept, model_id, horizon) with n, rmse, mae, bias, bench_rmse,
-  rel_rmse (vs no-change), coverage, first_run, last_run.
+  rel_rmse (vs no-change), coverage, first_run, last_run. Optional key
+  `shock_decomposition` (2026-12-18, additive): the last 12 quarters of the
+  Smets-Wouters historical decomposition of dy, pinfobs and robs.
 """
 from __future__ import annotations
 
@@ -464,6 +466,38 @@ def live_skill_block(path: Path | None = None) -> list[dict] | None:
     return out
 
 
+def shock_decomposition_block(path: Path | None = None, n_quarters: int = 12,
+                              observables: tuple[str, ...] = ("dy", "pinfobs", "robs"),
+                              ) -> dict | None:
+    """Last `n_quarters` of the SW historical decomposition (from
+    `sw_shock_decomposition.csv`): per observable, per quarter, the observed
+    value and each component's contribution (% per quarter). None if absent."""
+    from macrobot.config import SETTINGS
+    from macrobot.models.dsge.smets_wouters import SHOCK_LABELS
+
+    p = path or SETTINGS.forecast_dir / "sw_shock_decomposition.csv"
+    if not p.exists():
+        return None
+    df = pd.read_csv(p, parse_dates=["date"])
+    df = df[df["observable"].isin(observables)]
+    if df.empty:
+        return None
+    dates = sorted(df["date"].unique())[-n_quarters:]
+    df = df[df["date"].isin(dates)]
+    out: dict = {"components": SHOCK_LABELS, "unit": "% per quarter",
+                 "note": "Smets-Wouters (2007) at 1966-2004 posterior means; positive "
+                         "risk premium (eb) = a fall in the premium.",
+                 "series": {}}
+    for o, g in df.groupby("observable"):
+        rows = []
+        for when, q in g.groupby("date"):
+            parts = dict(zip(q["component"], q["value"].round(4), strict=True))
+            rows.append({"date": pd.Timestamp(when).date().isoformat(),
+                         "observed": round(float(q["value"].sum()), 4), **parts})
+        out["series"][o] = rows
+    return out
+
+
 def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:
     """Write the latest-per-(model, scenario, variable, horizon) cut as a tidy artifact."""
     df = store.load()
@@ -745,6 +779,11 @@ def tcred_views_payload(
     live = live_skill_block()
     if live is not None:
         payload["live_skill"] = live
+
+    # What has driven growth, inflation and the policy rate (SW shock decomposition).
+    sd = shock_decomposition_block()
+    if sd is not None:
+        payload["shock_decomposition"] = sd
 
     # Methodology + sources so the dashboard can justify each credit read and
     # link out to the paper and the runnable notebook.

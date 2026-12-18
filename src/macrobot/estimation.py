@@ -249,6 +249,97 @@ def kalman_smoother(
     return KalmanSmootherResult(float(ll), a_sm, V_sm, V_lag)
 
 
+@dataclass
+class DisturbanceSmootherResult:
+    """Output of `disturbance_smoother`."""
+
+    loglik: float
+    eta: np.ndarray        # (n_obs, k)  E[η_t | Y], the shock moving α_t → α_{t+1}
+    a_smooth: np.ndarray   # (n_obs, m)  E[α_t | Y], rebuilt forward from α̂_1 and η̂
+
+
+def disturbance_smoother(
+    y: np.ndarray,
+    Z: np.ndarray,
+    H: np.ndarray,
+    T: np.ndarray,
+    R: np.ndarray,
+    Q: np.ndarray,
+    *,
+    a0: np.ndarray | None = None,
+    P0: np.ndarray | None = None,
+) -> DisturbanceSmootherResult:
+    """Durbin-Koopman disturbance smoother (Koopman 1993; Durbin & Koopman 2012, §4.5).
+
+    State:        α_{t+1} = T α_t + R η_t,   η_t ~ N(0, Q)
+    Measurement:  y_t     = Z α_t + ε_t,     ε_t ~ N(0, H)
+
+    Backward recursion r_{t−1} = Z'F_t⁻¹v_t + L_t'r_t with L_t = T − K_t Z, then
+    η̂_t = Q R' r_t and α̂_1 = a_1 + P_1 r_0, α̂_{t+1} = T α̂_t + R η̂_t. The
+    smoothed states therefore satisfy the transition equation exactly, which
+    a historical shock decomposition needs (the state RTS smoother inverts the
+    predicted covariance and drifts when it is near-singular, as in a DSGE
+    with H = 0). Missing entries of `y_t` (NaN) are dropped at that date.
+    """
+    y = np.asarray(y, float)
+    Z, H, T, R, Q = (np.asarray(x, float) for x in (Z, H, T, R, Q))
+    n_obs = y.shape[0]
+    m = T.shape[0]
+    RQR = R @ Q @ R.T
+    a = np.zeros(m) if a0 is None else np.asarray(a0, float)
+    if P0 is None:
+        P = np.eye(m)
+        for _ in range(2000):
+            P_new = T @ P @ T.T + RQR
+            if np.max(np.abs(P_new - P)) < 1e-10:
+                P = P_new
+                break
+            P = P_new
+        if not np.all(np.isfinite(P)):
+            P = 1e6 * np.eye(m)
+    else:
+        P = np.asarray(P0, float)
+
+    a1, P1 = a.copy(), P.copy()
+    store: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
+    ll = 0.0
+    log2pi = np.log(2.0 * np.pi)
+    for t in range(n_obs):
+        obs = ~np.isnan(y[t])
+        if obs.any():
+            Zt = Z[obs]
+            v = y[t, obs] - Zt @ a
+            F = Zt @ P @ Zt.T + H[np.ix_(obs, obs)]
+            F = 0.5 * (F + F.T)
+            Finv = np.linalg.inv(F)
+            with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+                _, logdet = np.linalg.slogdet(F)
+            ll += -0.5 * (obs.sum() * log2pi + logdet + v @ Finv @ v)
+            K = T @ P @ Zt.T @ Finv
+            L = T - K @ Zt
+            a = T @ a + K @ v
+            store.append((Zt, Finv, v, L))
+        else:
+            L = T
+            a = T @ a
+            store.append((np.zeros((0, m)), np.zeros((0, 0)), np.zeros(0), L))
+        P = T @ P @ L.T + RQR
+        P = 0.5 * (P + P.T)
+
+    r = np.zeros(m)
+    r_after = np.zeros((n_obs, m))          # r_t: drives η̂_t
+    for t in range(n_obs - 1, -1, -1):
+        r_after[t] = r
+        Zt, Finv, v, L = store[t]
+        r = Zt.T @ Finv @ v + L.T @ r
+    eta = r_after @ (Q @ R.T).T
+    a_sm = np.zeros((n_obs, m))
+    a_sm[0] = a1 + P1 @ r
+    for t in range(1, n_obs):
+        a_sm[t] = T @ a_sm[t - 1] + R @ eta[t - 1]
+    return DisturbanceSmootherResult(float(ll), eta, a_sm)
+
+
 def var1_bias_correct(
     X: np.ndarray,
     *,

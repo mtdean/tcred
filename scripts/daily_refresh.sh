@@ -31,6 +31,8 @@ echo "--- update_forecasts exit=$upd"
 # bundle's live_skill block). A failure here must not block the bundle.
 "$PY" scripts/score_live.py
 echo "--- score_live exit=$?"
+"$PY" scripts/sw_decomposition.py
+echo "--- sw_decomposition exit=$?"
 
 # Rebuild the bundle even if some models were skipped (exit 1 only means no model ran).
 if [[ $upd -eq 0 ]]; then

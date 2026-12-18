@@ -86,6 +86,26 @@ extra inventory-driven movement that SW2007 deliberately excludes.
   (still far from a fitted optimum because parameters are calibrated, not estimated, and
   the data vintage drifts from SW's 2007 vintage). The dual-channel `b`-shock behavior is
   now an asserted test (`tests/test_dsge.py::test_sw_risk_premium_shock_has_dual_channel_dynamics`).
+- **Spec correction reversed (2026-12-18).** The 2026-05-29 change above was wrong. In
+  SW2007's own code (and Pfeifer's replication) the consumption Euler reads
+  `cf = ... − d7·(rrf + 0*b) + b`: `b` is the paper's risk-premium wedge rescaled to
+  consumption units, entering the Euler with coefficient 1 and the value-of-capital
+  equation with `1/d7`, and the posterior σ_b = 0.24 is in those units. The 05-29 edit
+  moved only the Euler rows to rate units (`+d7·b`) while E6/E17 kept `rp = 1/d7`, so a
+  positive `b` cut consumption but raised investment. With the Euler coefficient back at
+  −1 in canonical LHS form (consumption *and* investment rise together, as SW intend):
+  loglik at the posterior means on 1966–2004 FRED data is **−947** (was −10,086; SW2007's
+  log marginal data density is about −923), and the smoothed shocks' SDs are 0.94–1.37 of
+  their calibrated σ (σ_b had been 10.6×, σ_qs 3.6×). The 05-29 posterior run below
+  (σ_b 1.07 vs 0.24, habit 0.49 vs 0.71) was estimated under the misscaled `b`, which
+  explains those gaps; it should be rerun. Test:
+  `tests/test_dsge.py::test_sw_risk_premium_shock_moves_consumption_and_investment_together`.
+- **Historical shock decomposition (2026-12-18).** `historical_decomposition()` uses the
+  Durbin-Koopman disturbance smoother (`estimation.disturbance_smoother`); components add
+  up to the observables exactly. Matches SW2007's narrative: 2008Q4 GDP collapse from
+  risk-premium, investment and spending shocks; 1974 inflation from price and wage
+  markups; 1980–81 rates from monetary shocks; wage markups carry 61% of 1966–2004
+  inflation contribution variance.
 - **IRF verification.** At the calibrated SW posterior means, the one-σ monetary shock
   (σ_em = 0.24) produces r peak ≈ +0.18 (SW2007 Fig 4: ≈+0.15), y trough ≈ −0.32 at q3
   (Fig 4: ≈−0.30 at q4–5), π trough ≈ −0.05 (Fig 4: ≈−0.075), inve trough ≈ −0.51 at q3

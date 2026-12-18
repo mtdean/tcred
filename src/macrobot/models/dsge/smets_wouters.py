@@ -14,9 +14,20 @@ estimation runs on the user's machine (needs FRED data + MCMC); see scripts/esti
 
 VALIDATION STATUS: the DSGE *machinery* (solver, IRFs, Kalman likelihood) is verified
 offline on the small NK model (`nk_small.py`). For SW, `solve()` reports determinacy and
-`irf()` the responses; the monetary-shock IRF sign check is asserted in tests. The exact
-equation coefficients should still be validated against the published SW2007 IRFs on your
-machine before being treated as `reproduced`.
+`irf()` the responses; the monetary-shock IRF sign check is asserted in tests. Checked on
+FRED data 2026-12-18 (after fixing the risk-premium scaling in the Euler rows): at the
+posterior means the 1966-2004 log-likelihood is −947 (SW2007 report a log marginal data
+density of about −923 for that sample), and every smoothed shock has a standard deviation
+within 0.94-1.37 of its calibrated σ. The model stays `experimental` until it is checked
+against the published IRFs.
+
+Historical shock decomposition (`historical_decomposition`): smoothed structural shocks
+from the Durbin-Koopman disturbance smoother, propagated shock by shock through the state
+equation; the parts add up exactly to each observable. On FRED data it attributes the
+2008Q4 GDP collapse mainly to risk-premium, investment and spending shocks, 1974
+inflation to price- and wage-markup shocks, and the 1980-81 rate spikes to monetary
+shocks; wage markups carry 61% of the 1966-2004 inflation contribution variance,
+in line with SW2007's finding that markup shocks dominate inflation.
 """
 from __future__ import annotations
 
@@ -26,7 +37,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from macrobot.estimation import kalman_loglik, kalman_smoother
+from macrobot.estimation import disturbance_smoother, kalman_loglik, kalman_smoother
 from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
 from macrobot.solvers import impulse_response, solve_linear_re
 from macrobot.solvers.linre import REState
@@ -43,6 +54,12 @@ VARS = [
     "epinfma", "ewma",
 ]
 SHOCKS = ["ea", "eb", "eg", "eqs", "em", "epinf", "ew"]
+# Plain names for reports. A positive `eb` is a *fall* in the risk premium.
+SHOCK_LABELS = {
+    "ea": "productivity", "eb": "risk premium", "eg": "exogenous spending",
+    "eqs": "investment-specific", "em": "monetary policy", "epinf": "price markup",
+    "ew": "wage markup", "constant": "steady state", "initial": "initial condition",
+}
 IX = {v: i for i, v in enumerate(VARS)}
 SK = {s: i for i, s in enumerate(SHOCKS)}
 
@@ -227,16 +244,20 @@ def build_canonical(
     rp = (1 / ((1 - h_g) / (csig * (1 + h_g))))
     setrow(cur={"pkf": 1.0, "rrf": 1.0, "b": -rp},
            fwd={"rkf": -(crk / (crk + 1 - ctou)), "pkf": -((1 - ctou) / (crk + 1 - ctou))})
-    # E7: consumption Euler (flex). Canonical SW2007 (Pfeifer's Smets_Wouters_2007.mod):
-    # `b` enters as an additive wedge inside the real-rate term `(rrf + b)`, so its
-    # coefficient in canonical LHS form is `+d7` — the SAME as the coefficient on `rrf`.
-    # A positive `b` (risk-premium shock) therefore acts like a higher effective real
-    # rate and pulls consumption down, matching SW2007's interpretation.
+    # E7: consumption Euler (flex), as in SW2007's own code:
+    #     cf = a7·cf(-1) + b7·cf(+1) + c7·(labf − labf(+1)) − d7·rrf + b
+    # `b` is the paper's risk-premium wedge rescaled to consumption units
+    # (b = −d7·ε^b), which is why it enters E6/E17 with 1/d7 and why the
+    # posterior σ_b = 0.24 is in these units. A positive `b` is a *fall* in the
+    # risk premium: consumption and investment both rise. (Until 2026-12-18 this
+    # row used `+d7·b`, rate units, while E6/E17 kept consumption units, so `b`
+    # cut consumption but raised investment, and the smoothed `b` shocks ran at
+    # 10× their calibrated size.)
     a7 = h_g / (1 + h_g)
     b7 = 1 / (1 + h_g)
     c7 = (csig - 1) * cwhlc / (csig * (1 + h_g))
     d7 = (1 - h_g) / (csig * (1 + h_g))
-    setrow(cur={"cf": 1.0, "labf": -c7, "rrf": d7, "b": d7},
+    setrow(cur={"cf": 1.0, "labf": -c7, "rrf": d7, "b": -1.0},
            fwd={"cf": -b7, "labf": c7}, lag={"cf": -a7})
     # E8: yf - (ccy*cf + ciy*invef + g + crkky*zcapf) = 0
     setrow(cur={"yf": 1.0, "cf": -ccy, "invef": -ciy, "g": -1.0, "zcapf": -crkky})
@@ -266,9 +287,8 @@ def build_canonical(
     setrow(cur={"pk": 1.0, "r": 1.0, "b": -rp},
            fwd={"pinf": -1.0, "rk": -(crk / (crk + 1 - ctou)),
                 "pk": -((1 - ctou) / (crk + 1 - ctou))})
-    # E18 consumption Euler (sticky), real rate = r - E_t π_{t+1}. As in E7, `b` enters
-    # additively inside the real-rate term, so its canonical-form coefficient is `+d7`.
-    setrow(cur={"c": 1.0, "lab": -c7, "r": d7, "b": d7},
+    # E18 consumption Euler (sticky), real rate = r - E_t π_{t+1}; `b` as in E7.
+    setrow(cur={"c": 1.0, "lab": -c7, "r": d7, "b": -1.0},
            fwd={"c": -b7, "lab": c7, "pinf": -d7}, lag={"c": -a7})
     # E19
     setrow(cur={"y": 1.0, "c": -ccy, "inve": -ciy, "g": -1.0, "zcap": -crkky})
@@ -528,6 +548,79 @@ class SmetsWoutersModel(MacroModel):
              "point": float(m["pinf"].min()), "lower": np.nan, "upper": np.nan},
         ])
         return Forecast(model_id=self.model_id, frame=pd.DataFrame(rows), vintage=None)
+
+    # --- historical shock decomposition ---------------------------------------------
+
+    def smoothed_shocks(self, observations: pd.DataFrame | None = None) -> pd.DataFrame:
+        """E[ε_t | all data] for the 7 structural shocks, one row per quarter, in
+        the shocks' own units (divide by `sig_*` for standard deviations).
+
+        From the Durbin-Koopman disturbance smoother. The first quarter is NaN:
+        its state is the initial condition in `historical_decomposition`.
+        """
+        obs_frame = self._observations(observations)
+        eps, _ = self._disturbances(obs_frame)
+        return pd.DataFrame(eps, index=obs_frame.index, columns=list(SHOCKS))
+
+    def historical_decomposition(self, observations: pd.DataFrame | None = None
+                                 ) -> pd.DataFrame:
+        """Each observable split into the contribution of every structural shock.
+
+        With s_t = T·s_{t−1} + R·ε_t and the smoothed state s_0 at the first
+        quarter:
+
+            obs_t = d + Z·T^t·s_0 + Σ_k Σ_{j=1..t} Z·T^{t−j}·R[:, k]·ε_{j,k}
+
+        so each quarter's observable equals `constant` (the measurement
+        constant d: trend growth, mean inflation and rate) + `initial` (the
+        decaying effect of the state at the start of the sample) + one term per
+        shock. The smoothed states obey the transition equation exactly, so the
+        parts add up to the observable (to numerical precision, since H = 0).
+        Smets & Wouters (2007, §V) use this decomposition to attribute output
+        growth and inflation to shocks. Long format: (date, observable,
+        component, value).
+        """
+        obs_frame = self._observations(observations)
+        eps, s0 = self._disturbances(obs_frame)
+        T, _, Z, d, obs = self._state_space()
+        n, k = len(VARS), len(SHOCKS)
+        R = np.zeros((2 * n, k))
+        R[:n, :] = self.state.Q
+        contrib = np.zeros((k, 2 * n))
+        init = s0.copy()
+        rows: list[dict] = []
+        for t, when in enumerate(obs_frame.index):
+            if t > 0:
+                init = T @ init
+                contrib = contrib @ T.T + (R * eps[t]).T
+            parts = {"constant": d, "initial": Z @ init}
+            for j, shock in enumerate(SHOCKS):
+                parts[shock] = Z @ contrib[j]
+            for comp, vec in parts.items():
+                for i, name in enumerate(obs):
+                    rows.append({"date": when, "observable": name, "component": comp,
+                                 "value": float(vec[i])})
+        return pd.DataFrame(rows)
+
+    def _observations(self, observations: pd.DataFrame | None) -> pd.DataFrame:
+        if observations is not None:
+            return observations[OBSERVABLES].dropna()
+        if self._cond is None:
+            raise RuntimeError("no observations: pass them or build with from_fred()")
+        return self._cond[2][OBSERVABLES].dropna()
+
+    def _disturbances(self, observations: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+        """(ε̂ with row t the shock that moves the state into quarter t, s_0)."""
+        T, _, Z, d, obs = self._state_space()
+        n, k = len(VARS), len(SHOCKS)
+        R = np.zeros((2 * n, k))
+        R[:n, :] = self.state.Q
+        Qe = np.diag([getattr(self.config, f"sig_{s}") ** 2 for s in SHOCKS])
+        y = observations[obs].to_numpy() - d
+        ds = disturbance_smoother(y, Z, np.zeros((len(obs), len(obs))), T, R, Qe)
+        eps = np.full((len(y), k), np.nan)
+        eps[1:] = ds.eta[:-1]
+        return eps, ds.a_smooth[0]
 
     # --- scenario simulation & observable inversion --------------------------------
 

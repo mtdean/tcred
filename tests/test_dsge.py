@@ -86,25 +86,18 @@ def test_sw_monetary_shock_peak_magnitudes_match_swfig4():
     assert inve_trough < -0.30, f"inve trough {inve_trough} not deeper than -0.30"
 
 
-def test_sw_risk_premium_shock_has_dual_channel_dynamics():
-    """SW2007's `b` shock should enter both the consumption Euler and the value-of-capital
-    (Tobin's Q) equation. A positive `b` therefore (i) raises the effective real rate in
-    the Euler and pulls consumption down, and (ii) raises pk and drives investment up via
-    the Q channel. Catching only one of the two channels means a coefficient was lost in
-    `build_canonical`."""
+def test_sw_risk_premium_shock_moves_consumption_and_investment_together():
+    """SW2007's `b` shock enters the consumption Euler (coefficient 1, consumption
+    units) and the value of capital (coefficient 1/d7). A positive `b` (a fall in
+    the risk premium) raises consumption, investment and output together; that
+    comovement is what distinguishes it from a pure preference shock. Until
+    2026-12-18 the Euler rows used rate units (`+d7·b`) and consumption fell while
+    investment rose, and the 1966-2004 likelihood was −10,086 instead of −947."""
     m = SmetsWoutersModel()
     m.solve()
     rp = m.irf("eb", horizon=10)
-    # Euler channel: positive b → c falls on impact (contractionary on consumption)
-    assert rp["c"].iloc[0] < -0.01, (
-        f"b-shock consumption response on impact {rp['c'].iloc[0]:+.4f} should be "
-        "clearly negative — Euler channel may be missing (check coefficient on `b` in E7/E18)"
-    )
-    # Q channel: positive b raises pk → investment rises
-    assert rp["pk"].iloc[0] > 0.05 and rp["inve"].iloc[0] > 0.10, (
-        f"b-shock pk={rp['pk'].iloc[0]:+.4f} inve={rp['inve'].iloc[0]:+.4f} — Tobin's Q "
-        "channel may be missing (check coefficient on `b` in E6/E17)"
-    )
+    assert rp["c"].iloc[0] > 0.1 and rp["inve"].iloc[0] > 0.1 and rp["y"].iloc[0] > 0.1
+    assert rp["pk"].iloc[0] > 0.05
 
 
 def test_sw_fevd_shares_sum_to_one():

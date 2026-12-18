@@ -11,7 +11,7 @@ _Last updated: 2026-12-18._
 
 - **35 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 395 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 400 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -75,10 +75,29 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 | Nowcast | `mixed_frequency_dfm`, `stock_watson_dfm` | Bańbura-Modugno 2014, Stock-Watson 2002 | reproduced: BM2014 trace R² 0.939 |
 | Macro | `bvar_minnesota` | Litterman 1986 | prior fixed 2026-12-15 (see §4). At or below the historical mean at 1-8 quarters |
 | Macro | `component_inflation` | Atkeson-Ohanian 2001 | beats Atkeson-Ohanian |
-| DSGE | `smets_wouters_2007` | Smets-Wouters 2007 | reproduced: IRFs match Figs 3-6. Calibrated at posterior means, not re-estimated live |
+| DSGE | `smets_wouters_2007` | Smets-Wouters 2007 | reproduced: monetary IRFs match Fig 4; 1966-2004 loglik −947 at posterior means (paper's marginal density ≈ −923). Calibrated, not re-estimated live. Historical shock decomposition |
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Smets-Wouters: risk-premium bug fixed, historical shock decomposition added** (2026-12-18).
+  - Bug: `b` entered the consumption Euler rows in rate units (`+d7·b`, a 2026-05-29 edit)
+    but the value-of-capital rows in consumption units (`1/d7`), so a fall in the risk premium
+    cut consumption while raising investment. Restored SW2007's own scaling (coefficient 1 in
+    the Euler). Log-likelihood at the posterior means on 1966-2004 went from −10,086 to −947
+    (SW2007's log marginal density is about −923); smoothed shocks now run at 0.94-1.37σ
+    (σ_b was 10.6×). SW forecasts move: next-quarter GDP growth 1.57 → 1.53 %/q, 4q-out
+    inflation 0.28 → 0.18 %/q. The 2026-05-29 posterior run was made under the bad scaling.
+  - `historical_decomposition()` splits each observable into steady state, initial condition and
+    the 7 shocks, from the Durbin-Koopman disturbance smoother (`estimation.disturbance_smoother`).
+    The parts add up exactly (tested to 1e-8). It matches SW2007's history: 2008Q4 GDP from
+    risk-premium, investment and spending shocks; 1974 inflation from markups; 1980-81 rates
+    from monetary shocks; wage markups carry 61% of 1966-2004 inflation variance.
+  - Latest quarter (2026Q3): GDP growth 0.91 %/q = 0.43 trend + productivity 0.42 +
+    investment 0.32 + lower risk premium 0.18 − spending 0.37 − price markup 0.14; inflation
+    0.46 %/q, with price markups +0.60 offset by wage markups −0.45.
+  - `scripts/sw_decomposition.py` writes `data/forecasts/sw_shock_decomposition.csv`; the daily
+    refresh runs it, and the TCRED views payload carries the last 12 quarters as the additive key
+    `shock_decomposition` (not yet displayed in TCRED).
 - **Live forecast scoring** (2026-12-18). `forecasts/scoring.py` scores the forecasts the
   refresh *stored* against outcomes published since, with no refit. Each scored (concept,
   model) has a `Target` that places step 0: the run month (market models), the run quarter,
@@ -195,11 +214,13 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 2. **Proprietary-data plug-ins:** a Moody's/S&P HY default series would
    be the natural target for `default_cycle_direct`; rating migration, recovery/LGD, card-by-score, and an interface for
    the user's auto loan tapes. Those tapes are processed outside this repo; do not build ingestion for them here.
-3. SW historical shock decomposition (Kalman smoother), the last open DSGE piece.
-4. Experimental models (`filings_distress`, `floating_rate_credit`): reproduce or retire.
-5. Live scoring follow-ups: a TCRED panel for `live_skill`; score volatility and the
+3. Experimental models (`filings_distress`, `floating_rate_credit`): reproduce or retire.
+4. Live scoring follow-ups: a TCRED panel for `live_skill`; score volatility and the
    recession probabilities once 12 months have passed; use live scores in ensemble weights
    once each concept has enough run dates.
+5. Smets-Wouters follow-ups: rerun `scripts/estimate_sw.py` now that `b` is scaled correctly;
+   check why the live forecast expects 1.5 %/q GDP growth next quarter (trend 0.43, last 0.91),
+   likely the demeaned-hours observable; a TCRED panel for `shock_decomposition`.
 
 ## 7. Environment notes
 
