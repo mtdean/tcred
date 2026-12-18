@@ -31,7 +31,9 @@ v0.2.0 bundle (`export_tcred_bundle`):
   sensitivities when `data/desk/private/bureau_sensitivities.csv` exists.
   Optional key `consumer_spending` (2026-12-18, additive): discretionary vs
   essential real-spending sensitivities, stress, episodes and the essential
-  share of nominal spending.
+  share of nominal spending. Optional key `corporate_coverage` (2026-12-18,
+  additive): interest coverage, leverage, rate paid and pass-through by firm size
+  (Census QFR manufacturing), scenario grid and coverage history.
 """
 from __future__ import annotations
 
@@ -255,6 +257,19 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
         ),
         "paper": {"cite": "Ganong & Noel (2019, AER)",
                   "link": "https://doi.org/10.1257/aer.20170537"},
+        "notebook": None,
+    },
+    "corporate_coverage": {
+        "label": "Interest Coverage by Firm Size",
+        "explanation": (
+            "Census Quarterly Financial Report, manufacturing corporations by asset size, "
+            "2000-2026: EBITDA / interest (4-quarter sums), debt / EBITDA, the rate paid on "
+            "debt and the bank-loan share. Bank-dependent firms under $1B pass about twice "
+            "as much of a T-bill move into their interest bill within a year as firms over "
+            "$5B (the floating-rate channel)."
+        ),
+        "paper": {"cite": "Ippolito, Ozdagli & Perez-Orive (2018, JME)",
+                  "link": "https://doi.org/10.1016/j.jmoneco.2018.02.001"},
         "notebook": None,
     },
     "floating_rate": {
@@ -589,6 +604,40 @@ def consumer_spending_block(directory: Path | None = None, share_quarters: int =
                      "beta_rw: per +1% real wage; essential_share: share of nominal PCE"}
 
 
+def corporate_coverage_block(directory: Path | None = None, history_quarters: int = 40
+                             ) -> dict | None:
+    """Interest coverage by firm size (QFR): latest per class, scenario grid and
+    coverage history, from the `corporate_coverage` artifacts. None if absent."""
+    from macrobot.config import SETTINGS
+    from macrobot.models.credit.corporate_coverage import CorporateCoverageConfig
+
+    d = directory or SETTINGS.forecast_dir
+    paths = {k: d / f"corporate_coverage_{k}.csv" for k in ("latest", "scenarios", "history")}
+    if not all(p.exists() for p in paths.values()):
+        return None
+
+    def rows(p: Path) -> list[dict]:
+        df = pd.read_csv(p, index_col=0, dtype={"class": str})
+        return [{k: (None if isinstance(v, float) and not np.isfinite(v) else v)
+                 for k, v in r.items()} for r in df.to_dict("records")]
+
+    hist = pd.read_csv(paths["history"], index_col=0, dtype={"class": str},
+                       parse_dates=["quarter"])
+    history: dict[str, list[dict]] = {}
+    for c, g in hist.groupby("class"):
+        g = g.sort_values("quarter").tail(history_quarters)
+        history[str(c)] = [{"quarter": q.date().isoformat(), "icr": float(i),
+                            "rate_pct": float(r)}
+                           for q, i, r in zip(g["quarter"], g["icr"], g["rate_pct"], strict=True)]
+    cfg = CorporateCoverageConfig()
+    return {"latest": rows(paths["latest"]), "scenarios": rows(paths["scenarios"]),
+            "history": history, "weak_icr": cfg.weak_icr,
+            "stress": {"rate_pp": cfg.stress[0], "ebitda_pct": cfg.stress[1]},
+            "units": "icr: EBITDA / interest (x); leverage: debt / EBITDA (x); rate_pct: "
+                     "interest / average debt (%); beta: pp of a 1pp T-bill move reaching the "
+                     "trailing 4-quarter interest bill within a year"}
+
+
 def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:
     """Write the latest-per-(model, scenario, variable, horizon) cut as a tidy artifact."""
     df = store.load()
@@ -875,6 +924,10 @@ def tcred_views_payload(
     cd = consumer_delinquency_block()
     if cd is not None:
         payload["consumer_delinquency"] = cd
+
+    cov = corporate_coverage_block()
+    if cov is not None:
+        payload["corporate_coverage"] = cov
 
     csp = consumer_spending_block()
     if csp is not None:

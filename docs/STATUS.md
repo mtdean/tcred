@@ -9,9 +9,9 @@ _Last updated: 2026-12-18._
 
 ## 1. Snapshot
 
-- **38 registered models** run live from public data (table in §3), plus
+- **39 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 423 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 429 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -71,6 +71,7 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 | ABF | `consumer_early_warning` | Armantier et al. 2017 | 7 of 11 indicators lead card charge-offs by 4-5 quarters. Small sample: about 40 quarters with one upswing |
 | Credit | `beige_book_credit` | Balke-Petersen 2002 | the 4-quarter change leads charge-offs; the level is coincident |
 | Credit | `filings_distress` | Mayew et al. 2015 | reproduced (aggregate analogue): going-concern Δ4q leads C&I charge-offs, corr +0.50 on the cached 2001-2026 EDGAR fixture; forbearance recession AUC 0.74 |
+| Credit | `corporate_coverage` | Ippolito-Ozdagli-Perez-Orive 2018 | reproduced: floating-rate channel in the Census QFR, 1-year pass-through β ≈ 0.35-0.54 for bank-dependent classes under $1B vs 0.21 for $5B+. Coverage, leverage, rate paid by asset size (manufacturing, 2000-2026) |
 | Credit | `floating_rate_credit` | IMF 2024 | **calculator**: arithmetic from rate path + assumed leverage distribution; no public number to reproduce (IMF uses proprietary data). Pensford curve used only if at most 7 days old |
 | Credit | `volatility` | Bollerslev 1986 | rates-vol GARCH beats naive |
 | Credit | `funding_stress` | Brunnermeier-Pedersen 2009 | loses to random walk out of sample |
@@ -83,6 +84,16 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Interest coverage by firm size** (2026-12-18). New `data/census_qfr.py` reads the Census QFR
+  historical database (keyless zip, 2000-2026, manufacturing by 11 asset-size classes).
+  `corporate_coverage` computes EBITDA / interest, debt / EBITDA, the rate paid and the bank-loan
+  share per class and for a middle-market aggregate ($50M-1B), plus each class's 1-year pass-through
+  of T-bill moves. 2026Q3: middle-market coverage 4.65x (rate paid 7.3%, 59% bank debt), the
+  $250M-1B class thinnest at 3.8x, $5B+ firms 6.95x (4.9%, 12% bank debt). Under +2pp and EBITDA
+  −15%, middle-market coverage falls to 3.5x. Reproduces the floating-rate channel (Ippolito et al.
+  2018): β ≈ 0.35-0.54 under $1B vs 0.21 for $5B+; 2021Q4-2024Q4 rates paid rose 2.2-3.6pp for most
+  smaller classes vs 1.3pp for the largest. TCRED views key `corporate_coverage`. Limits:
+  manufacturing only; class ratios are aggregates, so the weak tail within a class is not visible.
 - **Unemployment forecast** (2026-12-18). `unemployment_direct` forecasts the unemployment rate
   1-24 months ahead from the 3-month change in initial claims and the 10y-3m slope (direct
   regressions, 1968+, regressors clipped at ±2 sd, change shrunk halfway to no-change; bands
@@ -279,7 +290,8 @@ assumptions with no estimated parameters and no public number to reproduce; trus
    check why the live forecast expects 1.5 %/q GDP growth next quarter (trend 0.43, last 0.91),
    likely the demeaned-hours observable; a TCRED panel for `shock_decomposition`.
 5. `floating_rate_credit`: take leverage median and dispersion from the desk's book (a desk-input
-   file like `abf_deals.csv`) instead of the stylized defaults.
+   file like `abf_deals.csv`) instead of the stylized defaults. `corporate_coverage` gives the
+   public QFR middle-market aggregate (debt/EBITDA 3.3x, rate 7.3%) as a reference point.
 
 ## 7. Environment notes
 
