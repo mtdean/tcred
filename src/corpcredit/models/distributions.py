@@ -12,6 +12,7 @@ Sections
   systematic             the default-implied Z series: moments, Jarque-Bera, Student-t df by MLE, AR(1); whether a Gaussian
                          factor is adequate or a t-mixing variable is warranted.
   ead                    public-company revolver utilisation distribution and the 2020 draw-down (when edgar_revolvers is loaded).
+  covenants              covenant trends and headroom from edgar_covenants (models/covenants.py).
 """
 from __future__ import annotations
 
@@ -328,6 +329,14 @@ def to_reference_rows(res: dict) -> pd.DataFrame:
         add("ead_ccf", "public_revolver_12m_cohort", "petition_date", pt["mean_trunc01"], n=pt["n"],
             extra={"pooled": pt["pooled"], "median": pt["median"], "p75": pt["p75"], "p90": pt["p90"], "ci": pt.get("ci"),
                    "basis": "drawn at default = petition-date revolver balance (edgar_petition: 8-K Item 2.04 / first-day declarations); reference 12m before last report"})
+    cv = res.get("covenants") or {}
+    recent = [r for r in cv.get("trends", []) if r["agreements"] >= 50][-3:]
+    if recent:
+        for key in ("median_max_leverage", "median_min_interest_coverage", "median_min_fccr", "share_cov_lite"):
+            vals = [r[key] for r in recent if r[key] == r[key]]
+            if vals:
+                add("covenant_level", "public_credit_agreements", key, float(np.mean(vals)), n=sum(r["agreements"] for r in recent),
+                    extra={"years": [r["year"] for r in recent], "basis": "edgar_covenants; mean of the last 3 years with >= 50 agreements"})
     z = res.get("systematic", {}).get("z_chargeoff_fred")
     if z:
         add("systematic_factor", "us_ci", "student_t_df", z["student_t_df"]); add("systematic_factor", "us_ci", "skew", z["skew"]); add("systematic_factor", "us_ci", "ar1_phi_quarterly", z["ar1_phi_quarterly"])
@@ -335,7 +344,15 @@ def to_reference_rows(res: dict) -> pd.DataFrame:
 
 
 def run_all(con) -> dict:
-    return {"pd_by_characteristic": pd_by_characteristic(con), "seasoning": seasoning(con), "lgd": lgd(con), "systematic": systematic(con), "ead": ead(con), "public_company_pd": public_company_pd(con)}
+    return {"pd_by_characteristic": pd_by_characteristic(con), "seasoning": seasoning(con), "lgd": lgd(con), "systematic": systematic(con), "ead": ead(con), "public_company_pd": public_company_pd(con), "covenants": _covenants(con)}
+
+
+def _covenants(con) -> dict:
+    try:
+        from . import covenants
+        return covenants.study(con)
+    except Exception as e:
+        return {"error": f"{type(e).__name__}: {str(e)[:200]}"}
 
 
 def save(res: dict) -> Path:
@@ -386,6 +403,9 @@ def summary_text(res: dict) -> str:
     if "all_defaults" in pdc:
         from . import ccf
         L.append(ccf.summary_text(pdc))
+    if (res.get("covenants") or {}).get("n_agreements"):
+        from . import covenants as _cv
+        L.append(_cv.summary_text(res["covenants"]))
     pr = (res.get("lgd") or {}).get("ch11_plan_recovery_by_bucket") or {}
     if pr:
         order =["abl_revolver", "first_lien", "second_lien", "unsecured_notes", "general_unsecured", "subordinated", "equity"]
