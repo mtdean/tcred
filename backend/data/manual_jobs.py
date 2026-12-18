@@ -33,6 +33,9 @@ MANUAL_JOBS = {
     "edgar": sched._edgar_inner,
     "bdc": sched._bdc_inner,
     "regulatory": sched._regulatory_inner,
+    # Re-reads the macrobot hand-off bundle; in the publish refresh so gh-pages
+    # picks up a fresh run_synthesis without waiting for the hourly ingest.
+    "macro_forecasts": sched._macro_forecasts_inner,
 }
 # Every pluggable source (data/sources.py) is refreshable by its id unless it
 # opts out with manual_refresh=False.

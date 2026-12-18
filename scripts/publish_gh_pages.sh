@@ -36,7 +36,7 @@ cd "$REPO_ROOT"
 # Starting them all at once made jobs fail with "database is locked" and get
 # silently left out of the snapshot. Failures are non-fatal — a stale snapshot
 # beats no snapshot. Awake, the full sequence takes ~10 min.
-CORE_JOBS="feeds market fred edgar bdc regulatory"
+CORE_JOBS="feeds market fred edgar bdc regulatory macro_forecasts"
 JOB_TIMEOUT=${JOB_TIMEOUT:-900}  # per job; give up waiting (job keeps running)
 
 refresh_all() {
