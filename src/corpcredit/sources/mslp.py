@@ -55,8 +55,10 @@ class MSLP(Source):
         d = pd.read_excel(p, dtype=str, engine="openpyxl")
         d.columns = [c.strip() for c in d.columns]
         col = lambda pat: next(c for c in d.columns if pat.lower() in c.lower())  # noqa: E731
-        orig = pd.to_datetime(d[col("Date of Loan Origination")], errors="coerce")
-        mat = pd.to_datetime(d[col("Maturity Date")], errors="coerce")
+        # dtype=str leaves Excel dates as text in mixed formats; without format="mixed" pandas infers one format from the first
+        # row and coerces the rest to NaT (1,671 of 1,831 origination dates were lost before 2026-12-18)
+        orig = pd.to_datetime(d[col("Date of Loan Origination")], errors="coerce", format="mixed")
+        mat = pd.to_datetime(d[col("Maturity Date")], errors="coerce", format="mixed")
         princ = pd.to_numeric(d[col("Principal Amount of Loan")], errors="coerce")
         part = pd.to_numeric(d[col("Principal Amount of Participation")], errors="coerce")
         rate = pd.to_numeric(d[col("Interest Rate")], errors="coerce")

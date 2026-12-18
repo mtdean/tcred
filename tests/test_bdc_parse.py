@@ -27,3 +27,29 @@ def test_facility_classes():
     assert bdc._facility("Delayed draw term loan") == ("ddtl", "first") or bdc._facility("Delayed draw term loan")[0] == "ddtl"
     assert bdc._facility("Class A common units")[0] == "equity"
     assert bdc._facility("Senior subordinated notes") == ("bond", "subordinated")
+
+
+# ---------------------------------------------------------------- non-accrual from XBRL footnotes / company tags
+import pandas as _pd  # noqa: E402
+
+from corpcredit.sources import bdc as _B  # noqa: E402
+
+
+def test_footnote_nonaccrual_positive_negative_and_dates():
+    ok, d = _B.footnote_nonaccrual("Loan was on non-accrual status as of June 30, 2026. | Investments include Payment-in-Kind Interest.")
+    assert ok and d == [_pd.Timestamp("2026-06-30")]
+    assert _B.footnote_nonaccrual("Non-accrual investment.")[0]
+    assert _B.footnote_nonaccrual("The investment is on non-accrual status. See Note 2.")[0]
+    assert not _B.footnote_nonaccrual("As of June 30, 2026, the Company had no portfolio company investments on non-accrual status.")[0]
+    assert not _B.footnote_nonaccrual("The interest rate on the below list of investments, which excludes those on non-accrual, contains a PIK provision.")[0]
+    assert not _B.footnote_nonaccrual("All funded debt investments are income-producing. As of June 30, 2026, there were no investments that were on a non-accrual status.")[0]
+    assert not _B.footnote_nonaccrual("Investments include Payment-in-Kind Interest.")[0]
+
+
+def test_company_measure_mapping():
+    assert _B.company_measure("PercentageOfNonAccrualInvestmentAtFairValue", "pure") == "pct_fv"
+    assert _B.company_measure("LoansNonAccrualStatusCostPercentage", "pure") == "pct_cost"
+    assert _B.company_measure("InvestmentOwnedNonaccrualAmortizedCost", "USD") == "cost"
+    assert _B.company_measure("FairValueOptionLoansHeldAsAssetsAggregateAmountInNonaccrualStatus", "USD") == "fv"
+    assert _B.company_measure("InvestmentOwnedNonaccrualNumberOfLoans", "loan") == "count"
+    assert _B.company_measure("InvestmentOwnedAtFairValueNonaccrualAdditions", "USD") is None

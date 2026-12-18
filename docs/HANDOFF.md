@@ -30,6 +30,23 @@ to-do list across sessions.
 - [ ] **Alert routing / scheduling** on the work box (launchd as in `oil-and-gas/scripts/`) and
       where the HTML monitor and JSON endpoints for TCRED should be served from.
 
+## Work queue (agreed 2026-12-18; work top to bottom, update status here as each lands)
+
+Each item: build the source / model, add tests, document it in `docs/sources.md` (URLs, gotchas, loaded counts, caveats) and here, commit.
+
+| # | Item | Why | Status |
+|---|---|---|---|
+| 1 | MSLP borrowers → bankruptcy filings (`courtlistener_bk` + `models/mslp_match.py`, `corpcredit mslp-match`) | borrower-level default labels for the 2020 mid-market cohort | **done 2026-12-18**: 64 / 1,831 loans (3.5 %, lower bound); fixed MSLP date parsing |
+| 2 | BDC non-accruals from the BDC data sets' XBRL footnotes (`datasets/num.tsv`) + company-level non-accrual tags | private middle-market default panel (800k loan-quarters) | **done 2026-12-18**: 4,391 flagged observations; `bdc_nonaccrual:*` series (reported FV-weighted 0.7–1.4 %); fixed BDC fair value missing before 2025Q2 and price artefacts (undrawn, currency, scale) |
+| 3 | FJC bankruptcy IDB (fjc.gov, case level FY2008+) | chapter and debtor size for CourtListener matches; business-filing counts | todo |
+| 4 | Covenants from EX-10 credit agreements (EFTS) joined to `edgar_debt` | cov-lite flag, leverage / coverage covenant levels, pricing grids | todo |
+| 5 | Rule 17g-7 rating histories (Egan-Jones open; KBRA headless; big three need login) | PIT transitions, ratings for `edgar_debt` borrowers (internal use only) | todo |
+| 6 | Early warning: WARN notices, Connecticut UCC (Socrata `xfev-8smz`), Census BDS / BLS firm exits | private-borrower distress signals; private-firm exit rates | todo |
+| 7 | Pricing: JAAA daily holdings, LSTA quarterly MTM file, N-PORT SOI spreads | market-implied PD, spread-by-rating curves | todo |
+| 8 | Aggregates: SNC appendices, Z.1 private-credit tables, US Courts F-2 | benchmarks and dashboard series | todo |
+
+Blocked on the user: CourtListener API token (private-case first-day declarations and plan recoveries via RECAP); desk data below.
+
 ## TODO — public data, no desk access needed (in priority order)
 
 - [x] Pre-default CCF study (`models/ccf.py`, in `corpcredit distributions` → `ead.pre_default_ccf`, fitted rows `ead_ccf` / `public_revolver_12m_cohort`): 117 default episodes with a 12-month revolver pair; mean CCF 22 % (90 % CI 17–27 %), pooled 14 %, bankruptcies 24 %, vs 10 % / pooled 1 % for non-defaulters; median utilisation 27 % two years out → 53 % the quarter before default. Lower bound: draws between the last 10-Q and the petition are not observed (CCF 25 % when the gap ≤ 3 months, 13 % at 6–9 months); fully drawn facilities drop out by construction.
@@ -59,7 +76,7 @@ to-do list across sessions.
 - [x] DFAST results CSV + modeled loss rates + scenario paths → `dfast` source (hand-keyed rows removed); engine benchmark on the Fed's hypothetical corporate portfolios in `corpcredit calibrate`.
 - [ ] SNC Appendix B/C, Z.1 private-credit tables, FJC bankruptcy IDB, US Courts F-2 → `macro_series` / `credit_events`.
 - [ ] Rule 17g-7 rating histories (Egan-Jones open zip first; KBRA via headless browser) → `ratings`.
-- [ ] BDC parser: borrower-name cleanup for the remaining prefixed styles; non-accrual from `txt.tsv` footnotes.
+- [ ] BDC parser: borrower-name cleanup for the remaining prefixed styles. (Non-accrual from XBRL footnotes done 2026-12-18; recall is limited by filers who do not footnote — a text pass over the 10-Q SOI HTML would close it.)
 - [ ] N-PORT: pull floating-rate `DBT` rows from loan funds (some filers tag loans as DBT); spread parsing from SOI exhibits for interval funds.
 
 ## Decisions already made (do not reopen without reason)

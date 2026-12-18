@@ -5,7 +5,7 @@ to `reference_tables` (publisher 'corpcredit_fit', so the engine can read it) an
 Sections
   pd_by_characteristic   SBA 7(a) 5-year charge-off rate by NAICS-2, approval amount, term, business age, revolver flag, state;
                          N-PORT annualised new-default rate by spread over SOFR, prior price, fund type, remaining maturity;
-                         BDC stress proxy (non-accrual text or price < 80) by facility type, lien, spread, PIK.
+                         BDC stress proxy (non-accrual from identifier text or XBRL footnote, or price < 80 for funded facilities) by facility type, lien, spread, PIK.
   seasoning              SBA charge-off hazard by year on book (relative to the life average) and payoff hazard by age.
   lgd                    SBA loss-given-charge-off: single beta vs three-component mixture (near-full recovery, beta body, total
                          loss) by maximum likelihood; N-PORT price at first default flag as a trading-recovery proxy.
@@ -82,9 +82,13 @@ def pd_by_characteristic(con) -> dict:
         bd = con.execute("""
             select l.facility_type, l.lien, l.spread_bps, l.pik_rate, o.price, o.status, o.pik
             from loan_observations o join loans l on l.loan_id=o.loan_id and l.source='bdc'
-            where o.source='bdc' and o.as_of = (select max(as_of) from loan_observations where source='bdc' and as_of < date_trunc('quarter', current_date)) and o.par > 0 and o.price is not null
+            where o.source='bdc' and o.as_of = (select max(as_of) from (select as_of from loan_observations where source='bdc' and as_of < date_trunc('quarter', current_date)
+                                                group by as_of having count(distinct holder_id) >= 50) d)  -- latest broadly reported date, not an off-cycle fiscal date
+              and o.par > 0 and o.price is not null
               and l.facility_type in ('term_loan','revolver','ddtl','unitranche','second_lien')""").df()
-        bd["y"] = ((bd["status"] != "performing") | (bd["price"] < 80)).astype(int)
+        # price < 80 counts only for funded facilities: revolver / DDTL fair value / commitment is depressed by the unfunded part
+        funded = ~bd["facility_type"].isin(["revolver", "ddtl"])
+        bd["y"] = ((bd["status"] != "performing") | (funded & (bd["price"] < 80))).astype(int)
         bd["spread_bucket"] = pd.cut(bd["spread_bps"], [0, 400, 500, 600, 750, 5000], labels=["<400", "400-500", "500-600", "600-750", ">750"]).astype(str)
         bd["pik_flag"] = np.where(bd["pik"].fillna(False).astype(bool) | (bd["pik_rate"].fillna(0) > 0), "PIK", "cash pay")
         out["bdc_stress_overall"] = float(bd["y"].mean()); out["bdc_n"] = int(len(bd))
@@ -355,7 +359,7 @@ def summary_text(res: dict) -> str:
     L.append("  by prior price: " + ", ".join(f"{r['price_bucket']} {r['annualised']:.1%}" for r in pc["nport_by_price"]) + " | by spread over SOFR (bps): " + ", ".join(f"{r['spread_bucket']} {r['annualised']:.1%}" for r in pc["nport_by_spread"]))
     L.append("  by fund type: " + ", ".join(f"{r['fund_type']} {r['annualised']:.1%}" for r in pc["nport_by_fund_type"]) + " | by holders: " + ", ".join(f"{r['holders_bucket']} {r['annualised']:.1%}" for r in pc["nport_by_holders"]))
     if "bdc_stress_overall" in pc:
-        L.append(f"BDC stress proxy (non-accrual text or price<80) {pc['bdc_stress_overall']:.1%} of {pc['bdc_n']:,} debt holdings: " + ", ".join(f"{r['facility_type']} {r['rate']:.1%}" for r in pc["bdc_stress_by_facility_type"]) + " | " + ", ".join(f"{r['pik_flag']} {r['rate']:.1%}" for r in pc["bdc_stress_by_pik_flag"]) + " | spread " + ", ".join(f"{r['spread_bucket']} {r['rate']:.1%}" for r in pc["bdc_stress_by_spread"]))
+        L.append(f"BDC stress proxy (non-accrual, or price<80 on funded facilities) {pc['bdc_stress_overall']:.1%} of {pc['bdc_n']:,} debt holdings: " + ", ".join(f"{r['facility_type']} {r['rate']:.1%}" for r in pc["bdc_stress_by_facility_type"]) + " | " + ", ".join(f"{r['pik_flag']} {r['rate']:.1%}" for r in pc["bdc_stress_by_pik_flag"]) + " | spread " + ", ".join(f"{r['spread_bucket']} {r['rate']:.1%}" for r in pc["bdc_stress_by_spread"]))
     se = res["seasoning"]; L.append(f"Seasoning (SBA): relative hazard years 0-7 = {se['relative_hazard_years_0_7']} (peak year {se['peak_year']}).")
     s = res["lgd"]["sba_all"]; m = s["mixture"]
     L.append(f"LGD (SBA, n={s['n']:,}): mean {s['mean']:.2f} sd {s['sd']:.2f}; single beta a={s['beta']['a']:.2f} b={s['beta']['b']:.2f}; mixture: near-full {m['p_near_full_recovery']:.1%}, total loss {m['p_total_loss']:.1%}, body beta mean {m['body_mean']:.2f} sd {m['body_sd']:.2f}; log-lik gain {s['loglik_gain_per_obs']:+.3f}/obs for the mixture.")

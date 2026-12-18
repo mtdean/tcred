@@ -8,9 +8,14 @@ PIK rate, floor, basis spread, maturity and acquisition date when the filer tags
 
 We emit one `loans` row per (BDC, identifier) and one `loan_observations` row per (BDC, identifier, ddate),
 deduplicated across filings by latest `filed`. Identifier text is parsed heuristically into borrower,
-facility type, lien and spread; the raw text is kept in `extra`. Non-accrual is not a typed fact; we
-flag it from the text when the filer appends it. The whole history is rebuilt on every run (fast: the
-files are small) so comparatives restated in later filings win.
+facility type, lien and spread; the raw text is kept in `extra`. Non-accrual is not a typed fact; it is
+flagged from the identifier text or from the XBRL footnotes attached to the holding's facts
+(datasets/num.tsv, `footnote_nonaccrual`), and filers' company-level non-accrual tags become per-BDC and
+all-BDC series in `macro_series` (`bdc_nonaccrual:*`). Fair value / cost carry two labels across files
+('Initial fair value of Investment' / 'Adjusted cost basis' vs 'Investment Owned, Fair Value' / '..., Cost');
+prices are suppressed for undrawn commitments, par not in cost units and filing-wide scale errors.
+The whole history is rebuilt on every run (fast: the files are small) so comparatives restated in later
+filings win. See docs/sources.md for counts and caveats.
 """
 from __future__ import annotations
 
@@ -21,6 +26,7 @@ import zipfile
 from pathlib import Path
 from typing import Iterator
 
+import numpy as np
 import pandas as pd
 
 from ..http import download
@@ -52,6 +58,45 @@ LIEN_RE = {"first": re.compile(r"first[- ]lien|1st lien|\b1L\b|senior secured|un
            "unsecured": re.compile(r"unsecured", re.I)}
 SPREAD_RE = re.compile(r"(?:SOFR|LIBOR|SF|S|L|TSFR|E|EURIBOR|SONIA|PRIME|P|BSBY)\s*\+\s*(\d{1,2}(?:\.\d+)?)\s*%?", re.I)
 NONACCRUAL_RE = re.compile(r"non[- ]?accrual", re.I)
+
+# --- non-accrual from XBRL footnotes (datasets/num.tsv `footnote`, attached to each holding's facts) -------------------------------
+# Footnotes on one fact are joined with ' | '. Each part is classed on its own: a negation ('the Company had no investments on
+# non-accrual status', '... which excludes those on non-accrual', 'not on non-accrual') cancels that part; otherwise an explicit
+# statement ('Loan was on non-accrual status as of June 30, 2026', 'Non-accrual investment.', 'Asset is on non-accrual status') flags it.
+NA_POS = re.compile(r"\b(?:is|was|were|are|been|placed)\s+(?:on|in|placed on)\s+(?:a\s+)?non[- ]?accrual|non[- ]?accrual\s+(?:status|investments?|securit\w+|loans?|assets?|debt|positions?)"
+                    r"|^\W*(?:pik\s+|partial\s+)?non[- ]?accrual\b|\bon\s+non[- ]?accrual", re.I)
+NA_NEG = re.compile(r"\bno\b[^.|]{0,90}non[- ]?accrual|non[- ]?accrual[^.|]{0,40}\b(?:none|nil)\b|exclud\w*[^.|]{0,60}non[- ]?accrual|\bnot\b[^.|]{0,30}non[- ]?accrual"
+                    r"|other than[^.|]{0,40}non[- ]?accrual|removed from non[- ]?accrual|(?:returned|restored) to accrual", re.I)
+NA_DATE = re.compile(r"as of ((?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4})", re.I)
+SEG_ID_RE = re.compile(r"InvestmentIdentifierAxis\([^)]*\)=(.*?)\((?:[^()]*)\);")
+COMPANY_NA_TAG = re.compile(r"non[- ]?accru", re.I)
+
+
+def footnote_nonaccrual(text: str | None) -> tuple[bool, list[pd.Timestamp]]:
+    """(flagged, dates stated in the flagging parts). Dates let a comparative-period fact keep its own status."""
+    if not isinstance(text, str) or not NONACCRUAL_RE.search(text):
+        return False, []
+    flagged, dates = False, []
+    for part in text.split(" | "):
+        if not NONACCRUAL_RE.search(part) or NA_NEG.search(part) or not NA_POS.search(part):
+            continue
+        flagged = True
+        dates += [d for d in pd.to_datetime([m for m in NA_DATE.findall(part)], errors="coerce") if pd.notna(d)]
+    return flagged, dates
+
+
+def company_measure(tag: str, uom: str) -> str | None:
+    """Map a filer's custom company-level non-accrual tag to one of: fv, cost, pct_fv, pct_cost, count (None = not a stock measure)."""
+    t, u = tag.lower(), (uom or "").lower()
+    if re.search(r"addition|reduction|pastdue|paidinkindpartial|partial|interestincome|income|change", t):
+        return None
+    if u == "pure" and re.search(r"percent", t):
+        return "pct_cost" if re.search(r"cost", t) else "pct_fv" if re.search(r"fairvalue|fairmarketvalue|marketvalue", t) else None
+    if u == "usd":
+        return "cost" if re.search(r"cost", t) else "fv"
+    if re.search(r"number", t):
+        return "count"
+    return None
 
 
 def _sort_key(path: str) -> tuple:
@@ -130,12 +175,12 @@ class BDC(Source):
     title = "SEC BDC data sets: schedules of investments for ~130 BDCs (loan-level marks, PIK, rates)"
     url = INDEX
     segment = "middle_market"
-    tables = ("loans", "loan_observations")
+    tables = ("loans", "loan_observations", "macro_series")
     cadence = "monthly (SEC refresh); filings quarterly"
     granularity = "fund_holding"
     history = "2022-08 reporting periods (10-K comparatives reach back one year)"
     loan_level = True
-    notes = "Identifier text parsed heuristically; non-accrual only when the filer writes it into the identifier."
+    notes = "Identifier text parsed heuristically; non-accrual from the identifier text or the XBRL footnotes on each holding (datasets/num.tsv)."
 
     def fetch(self, ctx: RunContext) -> list[Path]:
         idx = download(INDEX, self.raw / "index.html", sess=ctx.sess, force=True, max_age_hours=0)
@@ -163,6 +208,12 @@ class BDC(Source):
         df.columns = [c.strip() for c in df.columns]
         if ID_AXIS not in df.columns:
             return None
+        # The SEC labels the same elements differently across files: through 2025 (and some 2026 months) fair value is in
+        # 'Initial fair value of Investment' and cost in 'Adjusted cost basis'; other files use 'Investment Owned, Fair Value' / '..., Cost'.
+        # (Verified 2026-12-18: implied prices from the relabelled column are current marks, median 99.2, 6.8 % below 80 in 2024q4.)
+        for canon, alt in (("Investment Owned, Fair Value", "Initial fair value of Investment"), ("Investment Owned, Cost", "Adjusted cost basis")):
+            if alt in df.columns:
+                df[canon] = df[canon].fillna(df[alt]) if canon in df.columns else df[alt]
         df = df[df[ID_AXIS].notna() & (df[ID_AXIS].str.strip() != "")]
         for ax in ROLLUP_AXES + OTHER_BREAKDOWN:
             if ax in df.columns:
@@ -174,8 +225,99 @@ class BDC(Source):
         df["_file"] = zp.name
         return df
 
+    def _read_num(self, zp: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """From datasets/num.tsv: (holding non-accrual flags: cik, ident, date) and (company-level non-accrual facts: cik, ddate, tag, uom, value).
+        Malformed lines (stray tabs) are skipped."""
+        import csv
+        empty = (pd.DataFrame(columns=["cik", "ident", "date"]), pd.DataFrame(columns=["cik", "ddate", "tag", "uom", "value"]))
+        with zipfile.ZipFile(zp) as z:
+            names = {Path(n).name: n for n in z.namelist()}
+            if "num.tsv" not in names or "sub.tsv" not in names:
+                return empty
+            try:
+                num = pd.read_csv(z.open(names["num.tsv"]), sep="\t", dtype=str, quoting=csv.QUOTE_NONE, on_bad_lines="skip",
+                                  usecols=["adsh", "tag", "ddate", "uom", "segments", "value", "footnote"])
+                sub = pd.read_csv(z.open(names["sub.tsv"]), sep="\t", dtype=str, quoting=csv.QUOTE_NONE, on_bad_lines="skip", usecols=["adsh", "cik"])
+            except (pd.errors.EmptyDataError, ValueError):
+                return empty
+        num = num.merge(sub.drop_duplicates("adsh"), on="adsh", how="left")
+        seg = num["segments"].fillna("")
+        # holding-level flags
+        h = num[num["footnote"].notna() & seg.str.contains("InvestmentIdentifierAxis") & num["footnote"].str.contains(NONACCRUAL_RE)]
+        rows = []
+        for cik, s, dd, fn in zip(h["cik"], h["segments"], h["ddate"], h["footnote"]):
+            ok, dates = footnote_nonaccrual(fn)
+            m = SEG_ID_RE.search(s)
+            if not ok or not m:
+                continue
+            ident = re.sub(r"\s+", " ", m.group(1)).strip()
+            for d in (dates or [pd.to_datetime(dd, format="%Y%m%d", errors="coerce")]):
+                rows.append({"cik": cik, "ident": ident, "date": d})
+        flags = pd.DataFrame(rows, columns=["cik", "ident", "date"]).drop_duplicates()
+        # company-level stock measures (no segments)
+        c = num[(seg == "") & num["tag"].str.contains(COMPANY_NA_TAG, na=False)].copy()
+        c["ddate"] = pd.to_datetime(c["ddate"], format="%Y%m%d", errors="coerce")
+        c["value"] = pd.to_numeric(c["value"], errors="coerce")
+        return flags, c[["cik", "ddate", "tag", "uom", "value", "adsh"]]
+
+    @staticmethod
+    def _nonaccrual_series(obs: pd.DataFrame, df: pd.DataFrame, cna: pd.DataFrame) -> pd.DataFrame:
+        """Per-BDC and all-BDC non-accrual share of portfolio fair value by period.
+        Per BDC × date the best available measure wins: reported percentage of fair value > reported non-accrual fair value / total
+        holdings fair value > bottom-up (flagged holdings' fair value / total). All-BDC aggregate = fair-value-weighted mean."""
+        o = obs.assign(cik=df["cik"].astype(str).str.lstrip("0").values, name=df["name"].values)
+        o = o[o["fair_value"].notna() & (o["fair_value"] > 0)].copy()
+        o["na_fv"] = o["fair_value"].where(o["status"] == "non_accrual", 0.0)
+        o["na_cost"] = o["cost"].where(o["status"] == "non_accrual", 0.0)
+        g = o.groupby(["cik", "as_of"]).agg(name=("name", "last"), fv=("fair_value", "sum"), cost=("cost", "sum"), na_fv=("na_fv", "sum"),
+                                             na_cost=("na_cost", "sum"), n_na=("status", lambda s: int((s == "non_accrual").sum()))).reset_index()
+        g["bottom_up"] = 100 * g["na_fv"] / g["fv"]
+        if not cna.empty:
+            c = cna.assign(cik=cna["cik"].astype(str).str.lstrip("0"), measure=[company_measure(t, u) for t, u in zip(cna["tag"], cna["uom"])])
+            c = c.dropna(subset=["measure", "value", "ddate"])
+            c.loc[c["measure"].str.startswith("pct") & (c["value"] <= 1), "value"] *= 100  # XBRL 'pure' is a decimal; some filers tag percent
+            rep_ = c.groupby(["cik", "ddate", "measure"])["value"].max().unstack("measure").reset_index()
+            rep_ = rep_.rename(columns={"ddate": "as_of", "fv": "rep_fv", "cost": "rep_cost"})
+            g = g.merge(rep_, on=["cik", "as_of"], how="left")
+        for c_ in ("rep_fv", "rep_cost", "pct_fv", "pct_cost", "count"):
+            if c_ not in g.columns:
+                g[c_] = np.nan
+        from_amt = 100 * g["rep_fv"] / g["fv"]
+        g["best"] = g["pct_fv"].where(g["pct_fv"].between(0, 100)).fillna(from_amt.where(from_amt.between(0, 100))).fillna(g["bottom_up"])
+        g["basis"] = np.where(g["pct_fv"].between(0, 100), "reported_pct", np.where(from_amt.between(0, 100), "reported_amount", "bottom_up"))
+        rows = []
+        for r in g.itertuples():
+            ex = json.dumps({"bdc": r.name, "basis": r.basis, "bottom_up_pct": round(r.bottom_up, 4), "n_holdings_flagged": r.n_na, "portfolio_fv": r.fv})
+            rows.append({"series_id": f"bdc_nonaccrual:{r.cik}:pct_fv", "name": f"{r.name}: non-accrual % of portfolio fair value", "units": "percent",
+                         "frequency": "Q", "region": "US", "period": r.as_of, "value": r.best, "extra": ex})
+        q = g.assign(q=pd.to_datetime(g["as_of"]).dt.to_period("Q").dt.end_time.dt.normalize())
+        # Aggregates. Holding flags are high-precision / low-recall (many filers do not footnote non-accruals in XBRL: on BDCs that also
+        # report a company measure, flags recover 5-20 % of it in 2023-24), so they are not mixed into the headline:
+        #   pct_fv_reported  fair-value-weighted over BDCs that report a non-accrual % or amount (headline)
+        #   pct_fv_flagged   flagged holdings' fair value / total, all BDCs (lower bound)
+        # Quarters with < 15 BDCs (off-cycle fiscal dates) are dropped.
+        rq = q[q["basis"] != "bottom_up"]
+        series = {
+            "pct_fv_reported": ("All BDCs reporting a non-accrual measure: non-accrual % of portfolio fair value (FV-weighted)",
+                                rq.groupby("q").apply(lambda x: pd.Series({"v": float((x["best"] * x["fv"]).sum() / x["fv"].sum()), "n": len(x),
+                                                                          "median": float(x["best"].median())}), include_groups=False)),
+            "pct_fv_flagged": ("All BDCs: fair value of holdings flagged non-accrual (identifier text or XBRL footnote) / portfolio fair value (lower bound)",
+                               q.groupby("q").apply(lambda x: pd.Series({"v": float(100 * x["na_fv"].sum() / x["fv"].sum()), "n": len(x),
+                                                                         "median": float(x["bottom_up"].median())}), include_groups=False)),
+        }
+        for sid, (label, agg) in series.items():
+            for qq, r in agg[agg["n"] >= 15].iterrows():
+                rows.append({"series_id": f"bdc_nonaccrual:all:{sid}", "name": label, "units": "percent", "frequency": "Q", "region": "US", "period": qq,
+                             "value": r["v"], "extra": json.dumps({"n_bdcs": int(r["n"]), "median_bdc": round(r["median"], 4)})})
+        return pd.DataFrame(rows)
+
     def transform(self, ctx: RunContext, changed: list[Path] | None) -> Iterator[Frame]:
-        frames = [d for zp in sorted(self.raw.glob("*_bdc.zip"), key=lambda p: _sort_key(p.name)) if (d := self._read_soi(zp)) is not None]
+        zips = sorted(self.raw.glob("*_bdc.zip"), key=lambda p: _sort_key(p.name))
+        num_parts = [self._read_num(zp) for zp in zips]
+        fn_flags = pd.concat([p[0] for p in num_parts], ignore_index=True).drop_duplicates() if num_parts else pd.DataFrame(columns=["cik", "ident", "date"])
+        company_na = pd.concat([p[1] for p in num_parts], ignore_index=True) if num_parts else pd.DataFrame()
+        flag_keys = set(zip(fn_flags["cik"].astype(str).str.lstrip("0"), fn_flags["ident"].str.lower(), pd.to_datetime(fn_flags["date"])))
+        frames = [d for zp in zips if (d := self._read_soi(zp)) is not None]
         if not frames:
             return
         df = pd.concat(frames, ignore_index=True)
@@ -195,12 +337,35 @@ class BDC(Source):
             "par": par, "funded": par, "cost": cost, "fair_value": fv,
             "price": (fv / par * 100).where(par > 0),
             "coupon_pct": col("Investment Interest Rate").map(_pct),
-            "status": df["_ident"].map(lambda t: "non_accrual" if NONACCRUAL_RE.search(t) else "performing"),
+            "status": "performing",
             "pik": pik.notna() & (pik.fillna(0) > 0),
-            "extra": [json.dumps({"adsh": a, "file": f, "pct_nav": n}) for a, f, n in zip(df["adsh"], df["_file"], col("Investment Owned, Net Assets, Percentage"))],
         })
+        by_text = df["_ident"].str.contains(NONACCRUAL_RE)
+        by_note = pd.Series([(str(c).lstrip("0"), i.lower(), d) in flag_keys for c, i, d in zip(df["cik"], df["_ident"], df["ddate"])], index=df.index)
+        obs.loc[by_text | by_note, "status"] = "non_accrual"
+        src = np.where(by_text & by_note, "identifier+footnote", np.where(by_note, "footnote", np.where(by_text, "identifier", None)))
+        obs["extra"] = [json.dumps({"adsh": a, "file": f, "pct_nav": n, **({"nonaccrual_source": s} if s else {})})
+                        for a, f, n, s in zip(df["adsh"], df["_file"], col("Investment Owned, Net Assets, Percentage"), src)]
         obs.loc[obs["price"] > 400, "price"] = None  # unit mismatches (shares tagged as principal)
+        # Filer-level scale errors: some BDCs tag fair value and principal with different decimals for a whole filing (prices ~0.1-1).
+        # When a BDC's median price on a date (positive prices only) is outside 50-150, that date's prices are set to null and flagged.
+        # Holding-level: price = FV / par is meaningless when par is not in the same units as cost — undrawn / unfunded commitments
+        # ('First Lien - Undrawn': par = commitment, cost ~ 0) and foreign-currency par (par in JPY / SEK, cost and FV in USD).
+        ratio = obs["cost"] / obs["par"]
+        undrawn = df["_ident"].str.contains(r"undrawn|unfunded|unused|uncalled", case=False, regex=True)
+        mism = ratio.notna() & ((ratio < 0.3) | (ratio > 3)) | undrawn
+        obs.loc[mism, "price"] = None
+        if mism.any():
+            obs.loc[mism, "extra"] = [json.dumps({**json.loads(e), "price_suppressed": "undrawn commitment" if u else "par not in cost units (unfunded or currency)"})
+                                      for e, u in zip(obs.loc[mism, "extra"], undrawn[mism])]
+        pos = obs["price"].where(obs["price"] > 0)
+        med = pos.groupby([obs["holder_id"], obs["as_of"]]).transform("median")
+        bad = med.notna() & ~med.between(50, 150)
+        obs.loc[bad, "price"] = None
+        if bad.any():
+            obs.loc[bad, "extra"] = [json.dumps({**json.loads(e), "price_suppressed": "filer-level scale mismatch (median price outside 50-150)"}) for e in obs.loc[bad, "extra"]]
         yield "loan_observations", "data", obs
+        yield "macro_series", "nonaccrual", self._nonaccrual_series(obs, df, company_na)
 
         last = df.sort_values("ddate").drop_duplicates("loan_id", keep="last")
         parsed = last["_ident"].map(_split_identifier)

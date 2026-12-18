@@ -109,6 +109,7 @@ def main(argv=None):
     sm.add_argument("--json"); sm.add_argument("--html")
     sm.set_defaults(fn=cmd_simulate)
     sp.add_parser("calibrate", help="grounding checks on the loaded panels: SBA implied rho, SBA PD model AUC, severity").set_defaults(fn=cmd_calibrate)
+    sp.add_parser("mslp-match", help="match Main Street Lending Program borrowers to bankruptcy filings (CourtListener + EDGAR) -> default labels").set_defaults(fn=cmd_mslp_match)
     db = sp.add_parser("dashboard", help="build dashboards/corp_monitor.html (credit cycle, loan-fund stress, SBA, revolvers, 8-K events)")
     db.add_argument("--out"); db.set_defaults(fn=cmd_dashboard)
     ds = sp.add_parser("distributions", help="distribution study: PD by characteristic (SBA, N-PORT, BDC), seasoning, LGD mixture fits, systematic-factor shape, revolver utilisation")
@@ -184,6 +185,24 @@ def cmd_nowcast(args):
     _build_views_retry()
     print(nowcast.summary_text(df))
     print(f"-> {p}")
+
+
+def cmd_mslp_match(args):
+    import json as _json
+    from .models import mslp_match
+    from .paths import PARQUET
+    con = storage.connect(read_only=True)
+    o = mslp_match.run(con)
+    con.close()
+    ev = mslp_match.to_events(o)
+    storage.clear_source("credit_events", "mslp_match")
+    if len(ev):
+        storage.write_table("credit_events", "mslp_match", ev)
+    _build_views_retry()
+    o.pop("_accepted", None)
+    mdir = PARQUET / "models"; mdir.mkdir(parents=True, exist_ok=True)
+    (mdir / "mslp_match.json").write_text(_json.dumps(o, indent=1, default=str))
+    print(mslp_match.summary_text(o))
 
 
 def cmd_calibrate(args):
