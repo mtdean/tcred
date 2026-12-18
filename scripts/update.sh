@@ -1,12 +1,23 @@
 #!/bin/zsh
-# Daily incremental update: fetch + transform every active source, rebuild DuckDB views, archive today's ETF holdings.
+# Scheduled update (launchd, daily 02:30). Daily: sources that must be captured every day or are cheap (ETF holdings are not
+# archived by anyone else, so a missed day is lost). On the 5th of the month, or with `all`: every active source.
+# Then rebuild DuckDB views and export the dashboard datasets.   usage: scripts/update.sh [daily|all]
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ulimit -n 65536 2>/dev/null
 mkdir -p logs
-LOG="logs/update-$(date +%Y%m%d-%H%M%S).log"
-.venv/bin/corpcredit update >> "$LOG" 2>&1
+MODE="${1:-daily}"
+[[ "$(date +%d)" == "05" ]] && MODE=all
+DAILY=(etf_holdings fred edgar_events)
+LOG="logs/update-$(date +%Y%m%d-%H%M%S)-$MODE.log"
+if [[ "$MODE" == all ]]; then
+  .venv/bin/corpcredit update >> "$LOG" 2>&1
+else
+  .venv/bin/corpcredit update "${DAILY[@]}" >> "$LOG" 2>&1
+fi
 STATUS=$?
+.venv/bin/corpcredit build-db >> "$LOG" 2>&1
+.venv/bin/corpcredit export-dashboard >> "$LOG" 2>&1 || echo "export-dashboard failed" >> "$LOG"
 .venv/bin/corpcredit status >> "$LOG" 2>&1
-find logs -name 'update-*.log' -mtime +30 -delete
+find logs -name 'update-*.log' -mtime +60 -delete
 exit $STATUS
