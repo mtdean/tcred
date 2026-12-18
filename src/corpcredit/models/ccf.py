@@ -133,10 +133,69 @@ def study(con, horizon_m: int = 12) -> dict:
     out["control_by_util_at_reference"] = {str(k): _stats(g) for k, g in ctl.groupby(ubc, observed=True)}
     per = pd.cut(dflt["anchor_date"].dt.year, [2008, 2012, 2019, 2021, 2030], labels=["2009-12", "2013-19", "2020-21", "2022+"])
     out["by_period"] = {str(k): _stats(g) for k, g in dflt.groupby(per, observed=True)}
+    # petition-date estimator: drawn at default = revolver balance stated at the petition date (edgar_petition)
+    try:
+        out["petition_date"] = petition_estimator(con, panel, horizon_m)
+    except Exception as e:
+        out["petition_date"] = {"note": f"{type(e).__name__}: {str(e)[:160]}"}
     # utilisation path: median utilisation by quarters before default vs control
     out["utilisation_path"] = _path(panel, eps)
     out["sample"] = dflt.sort_values("anchor_date", ascending=False).head(25)[["name", "anchor_date", "types", "t_r", "t_d", "L_r", "D_r", "D_d", "ccf", "gap_days"]].astype({"anchor_date": str, "t_r": str, "t_d": str}).round(3).to_dict(orient="records")
     out["_pairs"] = dflt  # dropped before serialising
+    return out
+
+
+PETITION_SQL = """select ltrim(json_extract_string(extra, '$.cik'), '0') cik, event_date anchor_date, amount D_p,
+       json_extract_string(extra, '$.fully_drawn') = 'true' fully_drawn, try_cast(json_extract_string(extra, '$.commitment') as double) commit_p,
+       try_cast(json_extract_string(extra, '$.lc') as double) lc_p, json_extract_string(extra, '$.doc_url') doc_url
+from credit_events where source = 'edgar_petition' and json_extract_string(extra, '$.mixed') = 'false'
+  and (amount is not null or json_extract_string(extra, '$.fully_drawn') = 'true')"""
+
+
+def petition_estimator(con, panel: pd.DataFrame, horizon_m: int = 12) -> dict:
+    """CCF with drawn-at-default = the petition-date revolver balance (bankruptcy 8-K Item 2.04 / first-day declarations), reference
+    point as in the cohort estimator (12 months before the last pre-petition report). Petition balances above 1.25 × the reference limit
+    are dropped (the clause covered more than the tracked facility). Also: share of the 12-month draw that happened after the last report."""
+    pet = con.execute(PETITION_SQL).df()
+    if pet.empty:
+        return {"note": "edgar_petition not loaded"}
+    pet["anchor_date"] = pd.to_datetime(pet["anchor_date"])
+    # reference: each facility's observation closest to 12 months before the petition (±3 months); largest limit per episode
+    p = panel.merge(pet[["cik", "anchor_date"]], on="cik")
+    p["months_before"] = (p["anchor_date"] - p["as_of"]).dt.days / 30.44
+    r = p[(p["months_before"] - horizon_m).abs() <= 3].copy()
+    r["dist"] = (r["months_before"] - horizon_m).abs()
+    r = r.sort_values("dist").groupby(["cik", "anchor_date", "loan_id"]).head(1)
+    r = r.sort_values("limit_amt", ascending=False).groupby(["cik", "anchor_date"]).head(1)
+    x = r.rename(columns={"as_of": "t_r", "limit_amt": "L_r", "drawn": "D_r"})[["cik", "anchor_date", "loan_id", "name", "t_r", "L_r", "D_r"]].merge(pet, on=["cik", "anchor_date"])
+    # last pre-petition report of the same facility (when within 9 months) for the 'draw after last report' split
+    last = p[(p["as_of"] < p["anchor_date"]) & (p["months_before"] <= 9)].sort_values("as_of").groupby(["cik", "anchor_date", "loan_id"]).tail(1)
+    x = x.merge(last.rename(columns={"drawn": "D_last", "limit_amt": "L_d"})[["cik", "anchor_date", "loan_id", "D_last", "L_d"]], on=["cik", "anchor_date", "loan_id"], how="left")
+    x["undrawn_r"] = x["L_r"] - x["D_r"]
+    x = x[x["undrawn_r"] >= 0.05 * x["L_r"]].copy()
+    x.loc[x["fully_drawn"].fillna(False), "D_p"] = x[["L_r", "L_d"]].max(axis=1)  # 'the RBL facility was fully drawn'
+    n_all = len(x)
+    ratio = x["commit_p"] / x["L_r"]
+    mismatch = ratio.notna() & ((ratio < 0.5) | (ratio > 2.0))  # the clause is about a different facility than the one tracked
+    over = x["D_p"] > 1.25 * x[["L_r", "L_d"]].max(axis=1)
+    x = x[~mismatch & ~over].copy()
+    x = x.sort_values(["anchor_date", "cik"], key=lambda c: c.astype(int) if c.name == "cik" else c).drop_duplicates(["anchor_date", "D_p", "L_r"])  # parent and subsidiary filers reporting the same facility (EP Energy Corp / LLC)
+    x["D_d"] = x["D_p"]
+    x["ccf"] = (x["D_d"] - x["D_r"]) / x["undrawn_r"]
+    x["u_r"] = x["D_r"] / x["L_r"]
+    x["u_d"] = x["D_d"] / x["L_d"].where(x["L_d"] > 0, x["L_r"])
+    x["ead_over_limit"] = x["D_d"] / x["L_r"]
+    x["limit_change"] = (x["L_d"] / x["L_r"] - 1).fillna(0)
+    both = x.dropna(subset=["D_last"]).copy()
+    lastrep = both.assign(D_d=both["D_last"], ccf=(both["D_last"] - both["D_r"]) / both["undrawn_r"])
+    tot = (both["D_p"] - both["D_r"]).sum()
+    out = {"n_petitions_with_reference": int(n_all), "n_used": int(len(x)), "dropped_over_limit": int(over.sum()), "dropped_facility_mismatch": int(mismatch.sum()),
+           "fully_drawn_at_petition": int(x["fully_drawn"].fillna(False).sum()),
+           "petition": _stats(x), "zero_drawn_at_petition": int((x["D_p"] == 0).sum()),
+           "with_last_report": {"n": int(len(both)), "petition": _stats(both), "last_report": _stats(lastrep),
+                                "share_of_draw_after_last_report_pooled": float((both["D_p"] - both["D_last"]).sum() / tot) if tot > 0 else None},
+           "lc_share_of_limit_median": float((x["lc_p"] / x["L_r"]).median()) if x["lc_p"].notna().any() else None}
+    out["sample"] = x.sort_values("anchor_date", ascending=False).head(25)[["name", "anchor_date", "L_r", "D_r", "D_last", "D_p", "lc_p", "ccf", "doc_url"]].astype({"anchor_date": str}).round(3).to_dict(orient="records")
     return out
 
 
@@ -150,6 +209,19 @@ def _path(panel: pd.DataFrame, eps: pd.DataFrame, quarters: int = 8) -> list[dic
     return g.reset_index().round(4).to_dict(orient="records")
 
 
+def _petition_lines(p: dict) -> list[str]:
+    if p.get("n_used", 0) < 10:
+        return []
+    t, w = p["petition"], p["with_last_report"]
+    ci = (t.get("ci") or {}).get("mean_trunc01_90") or [float("nan")] * 2
+    L = [f"  petition-date balances (8-K Item 2.04 / first-day declarations) n={p['n_used']} ({p['zero_drawn_at_petition']} undrawn): mean {t['mean_trunc01']:.0%} (90% CI {ci[0]:.0%}-{ci[1]:.0%}),"
+         f" pooled {t['pooled']:.0%}, median {t['median']:.0%}, p75 {t['p75']:.0%}, p90 {t['p90']:.0%}; utilisation at reference {t['u_r_median']:.0%}, EAD/limit {t['ead_over_limit_mean']:.0%}"]
+    if w["n"] >= 10:
+        L.append(f"    same episodes with a last report (n={w['n']}): last report {w['last_report']['mean_trunc01']:.0%} vs petition {w['petition']['mean_trunc01']:.0%};"
+                 f" {w['share_of_draw_after_last_report_pooled']:.0%} of the 12-month draw (pooled) came after the last report")
+    return L
+
+
 def summary_text(o: dict) -> str:
     if "all_defaults" not in o:
         return str(o.get("note", ""))
@@ -160,5 +232,6 @@ def summary_text(o: dict) -> str:
          f"  control (no default within 24m) n={c['n']:,}: mean {c['mean_trunc01']:.0%}, median {c['median']:.0%}, pooled {c['pooled']:.0%}",
          "  by gap from last report to default: " + ", ".join(f"{k} n={v['n']} mean {v.get('mean_trunc01', float('nan')):.0%}" for k, v in o["by_gap"].items()),
          "  by utilisation at reference: " + ", ".join(f"{k} n={v['n']} {v.get('mean_trunc01', float('nan')):.0%} (control {o['control_by_util_at_reference'].get(k, {}).get('mean_trunc01', float('nan')):.0%})" for k, v in o["by_util_at_reference"].items()),
+         *(_petition_lines(o.get("petition_date") or {})),
          "  utilisation path (median, quarters before default): " + ", ".join(f"q-{r['q_before']} {r['median_u']:.0%}" for r in sorted(o["utilisation_path"], key=lambda r: -r["q_before"]))]
     return "\n".join(L)

@@ -33,7 +33,8 @@ to-do list across sessions.
 ## TODO — public data, no desk access needed (in priority order)
 
 - [x] Pre-default CCF study (`models/ccf.py`, in `corpcredit distributions` → `ead.pre_default_ccf`, fitted rows `ead_ccf` / `public_revolver_12m_cohort`): 117 default episodes with a 12-month revolver pair; mean CCF 22 % (90 % CI 17–27 %), pooled 14 %, bankruptcies 24 %, vs 10 % / pooled 1 % for non-defaulters; median utilisation 27 % two years out → 53 % the quarter before default. Lower bound: draws between the last 10-Q and the petition are not observed (CCF 25 % when the gap ≤ 3 months, 13 % at 6–9 months); fully drawn facilities drop out by construction.
-- [ ] Decide whether the engine's revolver CCF (45 %, `params.CCF_DEFAULTS`, from Araten-Jacobs / Jacobs / Basel) moves toward the public-company evidence (22 %, lower bound) or stays; the desk's own revolver draw history is the better calibration. Next data step: 8-K Item 2.03 / bankruptcy first-day declarations give drawn amounts at the petition date and would close the missed-draw gap.
+- [x] Petition-date revolver balances → `edgar_petition` (bankruptcy 8-K Item 2.04 + first-day declarations); CCF with drawn-at-default = petition balance: 21 episodes, mean 38 % (90 % CI 25–50 %), pooled 35 %; on 17 episodes with both, pooled 18 % at the last 10-Q → 32 % at the petition.
+- [ ] Decide the engine's revolver CCF (45 %, `params.CCF_DEFAULTS`). Public evidence: 23 % (last 10-Q, n = 117, lower bound) to 38 % (petition date, n = 21, larger borrowers) vs 10 % for non-defaulters; literature 39–60 %. A 35–40 % default with a utilisation-dependent schedule is defensible; the desk's own revolver draw history is the better calibration. Owner: desk.
 
 - [ ] Pre-existing test failure: `tests/test_engine.py::test_small_business_pd_uses_sba_industry_and_size` (seasoning hazard assertion `h[:12].mean() < 0.3 * h[36:48].mean()`); fails on the 2026-12-18 initial commit too.
 

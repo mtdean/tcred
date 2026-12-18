@@ -65,6 +65,15 @@ def write_html(res: dict, path: str | Path) -> Path:
                  f"bankruptcies {b['mean_trunc01']:.0%} (n={b['n']}); non-defaulting control {c['mean_trunc01']:.0%} (pooled {c['pooled']:.0%}, n={c['n']:,}). "
                  f"Utilisation {a['u_r_median']:.0%} → {a['u_d_median']:.0%}. Draws in the weeks between the last report and the petition are not observed "
                  f"(CCF by gap: " + ", ".join(f"{k} {v.get('mean_trunc01', float('nan')):.0%}" for k, v in pdc["by_gap"].items()) + "), so this is a lower bound.</p>")
+        pt = pdc.get("petition_date") or {}
+        if pt.get("n_used", 0) >= 10:
+            t, w = pt["petition"], pt["with_last_report"]
+            pci = (t.get("ci") or {}).get("mean_trunc01_90") or [float("nan")] * 2
+            etxt += (f"<p><b>Petition-date balances</b> (bankruptcy 8-K Item 2.04 and first-day declarations, edgar_petition; n={pt['n_used']}): "
+                     f"mean CCF {t['mean_trunc01']:.0%} (90% CI {pci[0]:.0%}–{pci[1]:.0%}), pooled {t['pooled']:.0%}, median {t['median']:.0%}; EAD / limit {t['ead_over_limit_mean']:.0%}. "
+                     + (f"On the {w['n']} episodes that also have a last pre-petition report: mean {w['last_report']['mean_trunc01']:.0%} → {w['petition']['mean_trunc01']:.0%}, "
+                        f"pooled {w['last_report']['pooled']:.0%} → {w['petition']['pooled']:.0%} ({w['share_of_draw_after_last_report_pooled']:.0%} of the pooled draw came after the last report)." if w["n"] >= 10 else "")
+                     + "</p>")
         upath = sorted(pdc.get("utilisation_path") or [], key=lambda r: -r["q_before"])
         if upath:
             etxt += "<p>Median utilisation by quarters before default: " + ", ".join(f"q−{r['q_before']} {r['median_u']:.0%}" for r in upath) + ".</p>"

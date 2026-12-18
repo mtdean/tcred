@@ -319,6 +319,11 @@ def to_reference_rows(res: dict) -> pd.DataFrame:
             add("ead_ccf", "public_revolver_12m_cohort", key, s["mean_trunc01"], n=s["n"],
                 extra={"pooled": s["pooled"], "median": s["median"], "p75": s["p75"], "p90": s["p90"], "ci": s.get("ci"),
                        "basis": "edgar_debt facility revolvers x edgar_events defaults; CCF=(D_d-D_r)/(L_r-D_r), truncated [0,1]; final pre-petition draws missed"})
+    pt = (pc.get("petition_date") or {}).get("petition") or {}
+    if pt.get("n"):
+        add("ead_ccf", "public_revolver_12m_cohort", "petition_date", pt["mean_trunc01"], n=pt["n"],
+            extra={"pooled": pt["pooled"], "median": pt["median"], "p75": pt["p75"], "p90": pt["p90"], "ci": pt.get("ci"),
+                   "basis": "drawn at default = petition-date revolver balance (edgar_petition: 8-K Item 2.04 / first-day declarations); reference 12m before last report"})
     z = res.get("systematic", {}).get("z_chargeoff_fred")
     if z:
         add("systematic_factor", "us_ci", "student_t_df", z["student_t_df"]); add("systematic_factor", "us_ci", "skew", z["skew"]); add("systematic_factor", "us_ci", "ar1_phi_quarterly", z["ar1_phi_quarterly"])
