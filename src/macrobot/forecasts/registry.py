@@ -44,6 +44,7 @@ def register_defaults() -> None:
     )
     from macrobot.models.credit.credit_spread import CreditSpreadModel
     from macrobot.models.credit.default_cycle import (
+        DefaultCycleDirectModel,
         DefaultCycleFilingsModel,
         DefaultCycleModel,
         DefaultCycleSoftModel,
@@ -84,6 +85,7 @@ def register_defaults() -> None:
         ExcessBondPremiumModel,
         CreditSpreadModel,
         DefaultCycleModel,
+        DefaultCycleDirectModel,
         DefaultCycleSoftModel,
         DefaultCycleFilingsModel,
         ConsumerCreditModel,

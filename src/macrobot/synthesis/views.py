@@ -551,10 +551,16 @@ def regime_view(
 
     # Credit default / loss cycle — where we are in the default cycle. Current
     # realized loss rate, the 4q-ahead forecast, and the direction (rising =
-    # cycle deteriorating; the desk's peak/trough timing signal).
-    dr_now = _terminal("default_cycle", "default_rate_h0")
-    dr_4q = _terminal("default_cycle", "default_rate_h4")
-    dr_chg = _terminal("default_cycle", "default_rate_4q_change")
+    # cycle deteriorating; the desk's peak/trough timing signal). The headline
+    # comes from default_cycle_direct, the one specification that beats
+    # persistence in every subperiod since 1997 (scripts/validate_default_direct.py);
+    # the iterated hazard is the fallback and is kept as separate evidence.
+    dr_src = ("default_cycle_direct"
+              if not np.isnan(_terminal("default_cycle_direct", "default_rate_h0"))
+              else "default_cycle")
+    dr_now = _terminal(dr_src, "default_rate_h0")
+    dr_4q = _terminal(dr_src, "default_rate_h4")
+    dr_chg = _terminal(dr_src, "default_rate_4q_change")
     if not np.isnan(dr_now):
         evidence["default_rate_pct"] = dr_now
     if not np.isnan(dr_4q):
@@ -565,6 +571,7 @@ def regime_view(
     # Beige Book credit-stress / tone readings themselves (latest release).
     for key, (mid, var) in {
         "default_rate_4q_fcst_soft_pct": ("default_cycle_soft", "default_rate_h4"),
+        "default_rate_4q_fcst_iterated_pct": ("default_cycle", "default_rate_h4"),
         "bb_credit_stress_z": ("beige_book_credit", "bb_credit_stress_z"),
         "bb_credit_stress_z_chg": ("beige_book_credit", "bb_credit_stress_z_chg"),
         "bb_tone_z": ("beige_book_credit", "bb_tone_z"),

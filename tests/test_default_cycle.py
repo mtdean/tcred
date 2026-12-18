@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from macrobot.data.base import Panel
 from macrobot.models.credit.default_cycle import (
@@ -87,3 +88,83 @@ def test_consumer_credit_model_config_and_repro():
     assert m.config.loss_series == "CORCCACBS"
     assert m.drivers() == ("credit", "slope", "unrate", "saving")
     assert m.reproduce().passed
+
+
+# --- default_cycle_direct -------------------------------------------------------------
+
+def _direct_panel(seed: int = 5, n: int = 200) -> pd.DataFrame:
+    from macrobot.models.credit.default_cycle import _synthetic_direct_panel
+
+    rng = np.random.default_rng(seed)
+    df = _synthetic_direct_panel(rng, n=n, h=4, coef=np.array([0.0, 0.4, -0.4, 0.01]))
+    df.index = pd.date_range("1975-03-31", periods=n, freq="QE")
+    return df
+
+
+def _direct(cfg=None, df=None):
+    from macrobot.models.credit.default_cycle import DefaultCycleDirectModel
+
+    df = _direct_panel() if df is None else df
+    return DefaultCycleDirectModel(cfg).fit(Panel(frame=df, source="synthetic"))
+
+
+def test_direct_reproduce_recovers_unemployment_loading():
+    from macrobot.models.credit.default_cycle import DefaultCycleDirectModel
+
+    assert DefaultCycleDirectModel().reproduce().passed
+
+
+def test_direct_forecast_shape_and_bounds():
+    m = _direct()
+    fc = m.forecast().frame.set_index("variable")
+    assert {f"default_rate_h{h}" for h in range(9)} <= set(fc.index)
+    assert abs(fc.loc["default_rate_h0", "point"] - m._fit.last_rate) < 1e-9
+    for h in range(1, 9):
+        row = fc.loc[f"default_rate_h{h}"]
+        assert 0 < row["lower"] < row["point"] < row["upper"] < 50
+    chg = fc.loc["default_rate_4q_change", "point"]
+    assert abs(chg - (fc.loc["default_rate_h4", "point"] - m._fit.last_rate)) < 1e-12
+
+
+def test_direct_shrink_zero_is_persistence_and_one_is_full_model():
+    from macrobot.models.credit.default_cycle import DefaultCycleDirectConfig
+
+    df = _direct_panel()
+    flat = _direct(DefaultCycleDirectConfig(shrink=0.0), df).forecast().frame.set_index("variable")
+    assert np.allclose(flat.loc[[f"default_rate_h{h}" for h in range(9)], "point"],
+                       flat.loc["default_rate_h0", "point"])
+    half = _direct(DefaultCycleDirectConfig(shrink=0.5), df)
+    full = _direct(DefaultCycleDirectConfig(shrink=1.0), df)
+    z0 = half._fit.last_z
+    zh = np.log(half.forecast().frame.set_index("variable").loc["default_rate_h4", "point"] / 100)
+    zf = np.log(full.forecast().frame.set_index("variable").loc["default_rate_h4", "point"] / 100)
+    # Same regression, so the half-shrunk step is about half the full step (logit≈log at low rates).
+    assert abs((zh - z0) / (zf - z0) - 0.5) < 0.05
+
+
+def test_direct_winsorizing_caps_extreme_driver():
+    from macrobot.models.credit.default_cycle import DefaultCycleDirectConfig
+
+    df = _direct_panel()
+    df.iloc[-1, df.columns.get_loc("unrate")] += 15.0     # a 2020-style spike
+    clipped = _direct(DefaultCycleDirectConfig(clip_sd=2.0), df)
+    raw = _direct(DefaultCycleDirectConfig(clip_sd=None), df)
+    assert abs(clipped.predicted_change(4)) < abs(raw.predicted_change(4))
+
+
+def test_direct_missing_driver_at_last_date_raises():
+    df = _direct_panel()
+    df.iloc[-1, df.columns.get_loc("sloos")] = np.nan
+    with pytest.raises(ValueError, match="drivers missing"):
+        _direct(df=df)
+
+
+def test_direct_registered_and_in_default_ensemble():
+    from macrobot.forecasts.registry import REGISTRY, register_defaults
+    from macrobot.models.credit.default_cycle import DefaultCycleDirectModel
+    from macrobot.synthesis.ensemble import CONCEPTS
+
+    register_defaults()
+    assert REGISTRY.get("default_cycle_direct") is DefaultCycleDirectModel
+    spec = next(c for c in CONCEPTS if c.key == "default_rate")
+    assert "default_cycle_direct" in {m.model_id for m in spec.members}

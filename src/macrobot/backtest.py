@@ -599,8 +599,8 @@ def backtest_policy_path(
 def backtest_default_cycle(
     n_quarters: int = 16, *, include_soft: bool = True, return_details: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
-    """4q-ahead loss-rate accuracy for default_cycle (and, with `include_soft`,
-    default_cycle_soft: + SLOOS tightening + Beige Book credit stress, and
+    """4q-ahead loss-rate accuracy for default_cycle, default_cycle_direct (and,
+    with `include_soft`, default_cycle_soft: + SLOOS tightening + Beige Book credit stress, and
     default_cycle_filings: + SEC going-concern language) vs
     persistence. Forecast = `default_rate_h4` after refitting through the origin;
     realized = the charge-off rate 4 quarters later; benchmark = the loss rate at
@@ -611,6 +611,7 @@ def backtest_default_cycle(
     normalization adds no look-ahead; the text itself is never revised."""
     from macrobot.data.fred import FredSource
     from macrobot.models.credit.default_cycle import (
+        DefaultCycleDirectModel,
         DefaultCycleFilingsModel,
         DefaultCycleModel,
         DefaultCycleSoftModel,
@@ -626,7 +627,7 @@ def backtest_default_cycle(
         return float(loss.loc[pd.Timestamp(t) + pd.DateOffset(months=12)
                               + pd.offsets.QuarterEnd(0)])
 
-    def model_fc_for(cls: type[DefaultCycleModel]) -> Callable[[date], float]:
+    def model_fc_for(cls: Any) -> Callable[[date], float]:
         def model_fc(t: date) -> float:
             m = cls.from_fred(end=t)
             fc = m.forecast().frame
@@ -640,6 +641,11 @@ def backtest_default_cycle(
     rows, details = _paired_metrics(
         "default_rate", "default_cycle", model_fc_for(DefaultCycleModel),
         "persistence_benchmark", persistence, realized, org, horizon_m=12)
+    d_rows, d_det = _paired_metrics(
+        "default_rate", "default_cycle_direct", model_fc_for(DefaultCycleDirectModel),
+        "persistence_benchmark", persistence, realized, org, horizon_m=12)
+    rows.append(d_rows[0])
+    details.update({k: v for k, v in d_det.items() if "default_cycle_direct" in k})
     if include_soft:
         for mid, cls in (("default_cycle_soft", DefaultCycleSoftModel),
                          ("default_cycle_filings", DefaultCycleFilingsModel)):

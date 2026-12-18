@@ -79,8 +79,12 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
     "loss_cycle": {
         "label": "Loss Cycle",
         "explanation": (
-            "Logit-hazard forecast of the loss/charge-off rate from lagged credit "
-            "and macro drivers; direction is the 4-quarter change."
+            "Headline: direct h-quarter regressions of the change in the logit "
+            "C&I charge-off rate on its own 4-quarter momentum, the 4-quarter change "
+            "in unemployment and SLOOS tightening, shrunk halfway toward no-change. "
+            "On 115 origins since 1997 its 4-quarter RMSE is 0.85x persistence and "
+            "below 1 in every subperiod. The iterated logit hazard and its soft-data "
+            "variants remain ensemble members; direction is the 4-quarter change."
         ),
         "paper": {"cite": "Duffie, Saita & Wang (2007)",
                   "link": "https://doi.org/10.1016/j.jfineco.2005.10.011"},

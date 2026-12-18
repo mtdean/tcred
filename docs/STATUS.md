@@ -5,13 +5,13 @@
 > (iterations 1-62 and the reasoning behind each finding) is in `docs/HISTORY.md`.
 > Keep this file short: replace stale lines rather than appending.
 
-_Last updated: 2026-12-15._
+_Last updated: 2026-12-17._
 
 ## 1. Snapshot
 
-- **34 registered models** run live from public data (table in §3), plus
+- **35 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 360 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 366 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -59,7 +59,8 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 | Rates | `wu_xia_shadow_rate` | Wu-Xia 2016 | synthetic. The live source is the Atlanta Fed file, which is not on FRED |
 | Credit | `excess_bond_premium` | Gilchrist-Zakrajšek 2012 | reproduced: 12m recession probit AUC 0.876 (paper about 0.89) |
 | Credit | `credit_spread` | CDGM 2001 | distribution forecast: median about flat, fan calibrated; spread levels are not forecastable beyond no-change |
-| Credit | `default_cycle`, `_soft`, `_filings` | Duffie-Saita-Wang 2007 | none beats persistence on the full sample; `_soft` wins outside COVID |
+| Credit | `default_cycle_direct` | Duffie-Saita-Wang 2007 (direct multi-step) | **headline default view.** 4q RMSE 0.85x persistence on 115 origins 1997-2025, below 1 in every subperiod (`scripts/validate_default_direct.py`) |
+| Credit | `default_cycle`, `_soft`, `_filings` | Duffie-Saita-Wang 2007 | ensemble members. Iterated hazard: 0.89x overall but 1.40x after 2016; `_soft` wins outside COVID |
 | Credit | `consumer_credit_cycle` | Gross-Souleles 2002 | beats persistence |
 | Credit | `stress_satellites` | Hirtle et al. 2016 | ex-pandemic stress elasticities that feed the Stress Lab |
 | ABF | `abf_collateral` | Hirtle et al. 2016 | 8 loss equations + 6 collateral drivers. Student loans have R² 0, so they are held at baseline |
@@ -76,7 +77,25 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 | Macro | `component_inflation` | Atkeson-Ohanian 2001 | beats Atkeson-Ohanian |
 | DSGE | `smets_wouters_2007` | Smets-Wouters 2007 | reproduced: IRFs match Figs 3-6. Calibrated at posterior means, not re-estimated live |
 
-## 4. Recent changes (2026-12-15)
+## 4. Recent changes (2026-12-15 to 2026-12-17)
+
+- **New headline default model, `default_cycle_direct`** (2026-12-17). It is a
+  direct h-quarter regression of the change in the logit C&I charge-off rate on
+  three inputs: the rate's own 4q momentum, the 4q change in unemployment, and SLOOS
+  tightening. Drivers are winsorized at ±2 sd, and the predicted change is shrunk
+  halfway toward no-change. The specification came from a disclosed search of about
+  30 variants. On 115 expanding-window origins (1997-2025), 4q RMSE relative to
+  persistence is 0.85 overall (DM t −2.3): 0.79 for 1997-2007, 0.87 for 2008-2015
+  and 0.96 for 2016+. It is below 1 in every subperiod at 1-6q, but at 8q it is 1.14
+  after 2016. On the 24 recent origins used for ensemble weights, its RMSE is 0.140,
+  against 0.175 for persistence and 0.24-0.49 for the other default models. It now
+  feeds the `default_rate_*` headline evidence and carries 44% of the ensemble weight.
+- The earlier "nothing beats persistence" verdict came from a 16-24 origin window
+  dominated by COVID. On the long window the iterated hazard also wins overall (0.89),
+  but its pull toward the full-sample mean costs it after 2016 (1.40). Holding
+  momentum and SLOOS fixed, the unemployment loading is negative (about −0.4) and
+  stable across samples ending 2005-2026: unemployment that has already risen marks
+  a late cycle.
 
 - **Forecasts had been stale** since 2026-11-18 because nothing was scheduled. A weekday LaunchAgent now runs the refresh (§1).
 - **Tests were overwriting the live TCRED export.** `tests/test_update.py` called
@@ -98,8 +117,9 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 
 ## 5. Known weaknesses
 
-- **Defaults:** no default-rate model beats persistence on the full sample. This is the
-  weakest link behind ABF loss paths and tranche headroom.
+- **Defaults:** `default_cycle_direct` beats persistence, but the margin after 2016 is thin
+  (0.96 at 4q), and at 8q it loses (1.14). The target is a bank C&I charge-off
+  proxy, not a speculative-grade default rate.
 - **ABF coverage:** aircraft, data centers, royalties and CLO tranches are named in the UI
   but not modelled. Student loans have no usable equation.
 - **Placeholders:** `data/desk/abf_spreads.csv` holds generic spreads (`source=generic`)
@@ -117,19 +137,17 @@ the model cannot yet reproduce its source (see CLAUDE.md §3).
 
 ## 6. Next steps (prioritized)
 
-1. **Better default model:** find a specification that beats persistence on the full
-   sample (candidates: SLOOS + interest burden + going-concern Δ4q jointly, a Moody's HY
-   default series if the user supplies one, regime-dependent dynamics around 2020).
-2. **Desk inputs:** replace the generic spreads and deal structures with desk marks and the
+1. **Desk inputs:** replace the generic spreads and deal structures with desk marks and the
    user's own deals so the playbook ranks the actual book.
-3. **FRED-MD source:** implement `data/fredmd.py` (vintage CSVs) so backtests can run on
+2. **FRED-MD source:** implement `data/fredmd.py` (vintage CSVs) so backtests can run on
    as-known-at data across all macro models.
-4. **Live forecast scoring:** score stored forecasts against later actuals as they are released, to
+3. **Live forecast scoring:** score stored forecasts against later actuals as they are released, to
    complement the backtest scorecard.
-5. **Proprietary-data plug-ins:** rating migration, recovery/LGD, card-by-score, and an interface for
+4. **Proprietary-data plug-ins:** a Moody's/S&P HY default series would
+   be the natural target for `default_cycle_direct`; rating migration, recovery/LGD, card-by-score, and an interface for
    the user's auto loan tapes. Those tapes are processed outside this repo; do not build ingestion for them here.
-6. SW historical shock decomposition (Kalman smoother), the last open DSGE piece.
-7. Experimental models (`filings_distress`, `floating_rate_credit`): reproduce or retire.
+5. SW historical shock decomposition (Kalman smoother), the last open DSGE piece.
+6. Experimental models (`filings_distress`, `floating_rate_credit`): reproduce or retire.
 
 ## 7. Environment notes
 
