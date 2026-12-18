@@ -9,9 +9,9 @@ _Last updated: 2026-12-18._
 
 ## 1. Snapshot
 
-- **36 registered models** run live from public data (table in §3), plus
+- **37 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 408 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 414 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -66,6 +66,7 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 | Credit | `stress_satellites` | Hirtle et al. 2016 | ex-pandemic stress elasticities that feed the Stress Lab |
 | ABF | `abf_collateral` | Hirtle et al. 2016 | 8 loss equations + 6 collateral drivers. Student loans have R² 0, so they are held at baseline |
 | ABF | `consumer_segments`, `consumer_metros` | Hirtle et al. 2016 | 256 segment equations (age, score, income, 51 states) and 386 metros |
+| Macro | `consumer_spending` | Ganong-Noel 2019 (aggregate analogue) | reproduced: discretionary real spending −2.1% per +1 pp unemployment (t −5.4) vs −0.4% essentials; 2008-09 discretionary −9.8%, essentials +0.6%. Real wages matter for discretionary (+0.7 per 1%) |
 | ABF | `consumer_delinquency` | Andersson et al. 2013 | reproduced: 2006-09 pecking order (mortgage/HELOC 90+ flows first above 1.25× 2005 in 2006Q3-Q4 and peak 6-12×; cards 2008Q3, 1.75×). Unemployment betas by product; real-wage term not significant |
 | ABF | `consumer_early_warning` | Armantier et al. 2017 | 7 of 11 indicators lead card charge-offs by 4-5 quarters. Small sample: about 40 quarters with one upswing |
 | Credit | `beige_book_credit` | Balke-Petersen 2002 | the 4-quarter change leads charge-offs; the level is coincident |
@@ -81,6 +82,15 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Discretionary vs essential spending** (2026-12-18). `consumer_spending` groups BEA real
+  consumption in 15 categories (monthly 1959+, complete quarters) into discretionary, essential
+  and mixed (Törnqvist aggregates), and regresses 4q growth on unemployment and real wages (1966+,
+  2020-21 excluded). Per +1 pp unemployment: discretionary −2.1% (t −5.4; vehicles −3.3%,
+  furnishings −3.0%, restaurants and travel −1.2%), essentials −0.4%. A 1% real-wage fall cuts
+  discretionary 0.7% (t 4.0): unlike delinquency, spending does register the squeeze. In 2022-23
+  real wages fell yet discretionary still grew 3.4% (strong jobs, pandemic savings). Essentials are
+  54% of nominal spending, flat over the year. New `data/bea.py` reads BEA's bulk NIPA files (no
+  key). TCRED views key `consumer_spending` (not yet displayed).
 - **Consumer delinquency by product** (2026-12-18). `consumer_delinquency` regresses NY Fed flows
   into 30+ and 90+ day delinquency, by loan type, on unemployment, real wages and collateral
   prices (4q changes, 2003-2026, 2020-21 forbearance excluded, Newey-West t). The NY Fed parser
@@ -224,7 +234,7 @@ assumptions with no estimated parameters and no public number to reproduce; trus
   but not modelled. Student loans have no usable equation.
 - **Placeholders:** until the desk files arrive in `data/desk/private/`, the playbook runs on
   generic spreads (`source=generic`) and 11 illustrative deals. Every loss multiple there is an assumption.
-- **Data stubs:** `data/bls.py` and `data/bea.py` raise `NotImplementedError`. The GDP,
+- **Data stubs:** `data/bls.py` raises `NotImplementedError` (`data/bea.py` reads BEA's bulk NIPA files). The GDP,
   inflation, unemployment, default-rate and core PCE backtests use ALFRED vintages; consumer
   credit, policy path and the market-data backtests use final data (market data is not revised).
 - **FRED-MD files** must be downloaded by hand (see §4).
@@ -272,7 +282,7 @@ docs/{ROADMAP,ARCHITECTURE,DATA_SOURCES}.md
 knowledge/              reading list, consolidated learnings, papers/*.md
 src/macrobot/
   data/        fred, treasury (GSW), nyfed_hhdc, nyfed_sce, phil_cce, beigebook, edgar_fts,
-               pensford, fredmd (FRED-MD/QD vintages); stubs: bls, bea
+               pensford, fredmd (FRED-MD/QD vintages), bea (bulk NIPA files); stub: bls
   models/      term_structure/ credit/ macro/ nowcasting/ dsge/   (see §3)
   solvers/     linre (numpy), gensys (scipy QZ)
   forecasts/   store (append-only parquet), registry, update, vintages, scoring (live)

@@ -29,6 +29,9 @@ v0.2.0 bundle (`export_tcred_bundle`):
   key `consumer_delinquency` (2026-12-18, additive): per-product delinquency
   sensitivities, stress ranking and 2006-09 ordering, plus the desk's bureau
   sensitivities when `data/desk/private/bureau_sensitivities.csv` exists.
+  Optional key `consumer_spending` (2026-12-18, additive): discretionary vs
+  essential real-spending sensitivities, stress, episodes and the essential
+  share of nominal spending.
 """
 from __future__ import annotations
 
@@ -238,6 +241,20 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
         ),
         "paper": {"cite": "Andersson, Chomsisengphet, Glennon & Li (2013, JMCB)",
                   "link": "https://doi.org/10.1111/jmcb.12008"},
+        "notebook": None,
+    },
+    "consumer_spending": {
+        "label": "Discretionary vs Essential Spending",
+        "explanation": (
+            "BEA real consumption in 15 categories, grouped into discretionary (vehicles, "
+            "furnishings, recreation, clothing, restaurants and travel), essential (food at "
+            "home, energy, housing, health care, other nondurables) and mixed. Per +1 pp "
+            "unemployment discretionary real spending falls about 2.1% vs 0.4% for "
+            "essentials (1966-2026, 2020-21 excluded); a 1% real-wage fall cuts "
+            "discretionary about 0.7%."
+        ),
+        "paper": {"cite": "Ganong & Noel (2019, AER)",
+                  "link": "https://doi.org/10.1257/aer.20170537"},
         "notebook": None,
     },
     "floating_rate": {
@@ -545,6 +562,33 @@ def consumer_delinquency_block(directory: Path | None = None) -> dict | None:
                      "per +1 pp unemployment; rel_u_pct: % of the mean flow"}
 
 
+def consumer_spending_block(directory: Path | None = None, share_quarters: int = 40
+                            ) -> dict | None:
+    """Discretionary vs essential spending: sensitivities, stress, episodes and
+    the essential budget share, from the `consumer_spending` artifacts."""
+    from macrobot.config import SETTINGS
+
+    d = directory or SETTINGS.forecast_dir
+    names = ("sensitivities", "stress", "episodes", "essential_share")
+    paths = {k: d / f"consumer_spending_{k}.csv" for k in names}
+    if not all(p.exists() for p in paths.values()):
+        return None
+
+    def rows(p: Path) -> list[dict]:
+        df = pd.read_csv(p, index_col=0)
+        return [{k: (None if isinstance(v, float) and not np.isfinite(v) else v)
+                 for k, v in r.items()} for r in df.to_dict("records")]
+
+    share = pd.read_csv(paths["essential_share"], index_col=0, parse_dates=True)
+    share = share["essential_share"].dropna().tail(share_quarters)
+    return {"sensitivities": rows(paths["sensitivities"]), "stress": rows(paths["stress"]),
+            "episodes": rows(paths["episodes"]),
+            "essential_share": [{"date": i.date().isoformat(), "value": float(v)}
+                                for i, v in share.items()],
+            "units": "beta_u: % change in real spending per +1 pp unemployment (4q); "
+                     "beta_rw: per +1% real wage; essential_share: share of nominal PCE"}
+
+
 def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:
     """Write the latest-per-(model, scenario, variable, horizon) cut as a tidy artifact."""
     df = store.load()
@@ -831,6 +875,10 @@ def tcred_views_payload(
     cd = consumer_delinquency_block()
     if cd is not None:
         payload["consumer_delinquency"] = cd
+
+    csp = consumer_spending_block()
+    if csp is not None:
+        payload["consumer_spending"] = csp
 
     # What has driven growth, inflation and the policy rate (SW shock decomposition).
     sd = shock_decomposition_block()
