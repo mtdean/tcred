@@ -28,6 +28,8 @@ export interface StressKit {
     two_year_passthrough: number;
     ten_year_passthrough: number;
     unrate_per_100bp: number;
+    real_wage_per_core_pp?: number;
+    tbill_per_policy?: number;
   };
   satellites: Record<string, number>;
   fair_value: {
@@ -66,7 +68,9 @@ export interface StressKit {
     expected_structures?: Record<string, number>;
     expected_consumer?: Record<string, number>;
     expected_metros?: Record<string, number>;
+    expected_linked?: Record<string, number>;
   }[];
+  linked?: LinkedBlock | null;
   consumer?: {
     classes: AbfClass[];
     metros?: {
@@ -88,6 +92,25 @@ export interface StressKit {
     };
     not_modelled: { label: string; reason: string }[];
   } | null;
+}
+
+// Linked models (macrobot synthesis.scenario_link): baselines + sensitivities.
+export interface LinkedBlock {
+  unemployment: { now: number; baseline_12m: number } | null;
+  delinquency: { product: string; stage: string; level: number;
+    b_u: number; b_rw: number; b_hpi: number; b_car: number }[] | null;
+  spending: { group: string; b_u: number; b_rw: number }[] | null;
+  cre: { now: number; baseline_4q: number; b_price: number; b_sloos: number } | null;
+  coverage: { class: string; icr: number; rate_pct: number; beta: number }[] | null;
+}
+
+export interface LinkedResult {
+  unemployment: { now: number; baseline_12m: number; scenario_12m: number } | null;
+  delinquency: { product: string; stage: string; level: number; change_pp: number;
+    stressed: number; change_rel_pct: number | null }[] | null;
+  spending: { group: string; change_pct: number }[] | null;
+  cre: { now: number; baseline_4q: number; scenario_4q: number } | null;
+  coverage: { class: string; icr: number; stressed: number }[] | null;
 }
 
 export interface AbfStructure {
@@ -142,7 +165,47 @@ export interface AbfClass {
 // input → the ABF driver targets it adds to
 const ABF_OVERLAYS: Record<string, string[]> = {
   hpi_pct: ['p_hpi'], car_pct: ['p_car'], oil_pct: ['p_oil', 'p_gas'],
+  cre_price_pct: ['p_cre'],
 };
+
+const logit = (p: number) => {
+  const q = Math.min(Math.max(p, 1e-6), 100 - 1e-6);
+  return Math.log(q / (100 - q));
+};
+const expit = (z: number) => 100 / (1 + Math.exp(-z));
+
+// Mirror of macrobot `scenario_link.linked_response`.
+export function linkedResponse(block: LinkedBlock, d: Record<string, number>): LinkedResult {
+  const du = d.unrate_pp;
+  const dRw = d.real_wage_pct;
+  const u = block.unemployment;
+  const c = block.cre;
+  return {
+    unemployment: u ? { now: u.now, baseline_12m: u.baseline_12m, scenario_12m: u.baseline_12m + du } : null,
+    delinquency: block.delinquency?.map((r) => {
+      const ch = r.b_u * du + r.b_rw * dRw + r.b_hpi * d.home_price_pct + r.b_car * d.used_car_pct;
+      return { product: r.product, stage: r.stage, level: r.level, change_pp: ch,
+        stressed: Math.max(r.level + ch, 0), change_rel_pct: r.level > 0 ? 100 * ch / r.level : null };
+    }) ?? null,
+    spending: block.spending?.map((r) => ({ group: r.group, change_pct: r.b_u * du + r.b_rw * dRw })) ?? null,
+    cre: c ? { now: c.now, baseline_4q: c.baseline_4q,
+      scenario_4q: expit(logit(c.baseline_4q) + c.b_price * d.cre_price_pct + c.b_sloos * d.sloos) } : null,
+    coverage: block.coverage?.map((r) => ({ class: r.class, icr: r.icr,
+      stressed: r.icr * (1 + d.ebitda_pct / 100) / (1 + r.beta * d.tbill_pp / r.rate_pct) })) ?? null,
+  };
+}
+
+// Linked results as `section:key` → number (macrobot `flatten_linked`).
+export function flattenLinked(res: LinkedResult | null): Record<string, number> {
+  const flat: Record<string, number> = {};
+  if (!res) return flat;
+  if (res.unemployment) flat['u:scenario_12m'] = res.unemployment.scenario_12m;
+  for (const r of res.delinquency ?? []) flat[`dq:${r.product}:${r.stage}`] = r.stressed;
+  for (const r of res.spending ?? []) flat[`sp:${r.group}`] = r.change_pct;
+  if (res.cre) flat['cre:scenario_4q'] = res.cre.scenario_4q;
+  for (const r of res.coverage ?? []) flat[`cov:${r.class}`] = r.stressed;
+  return flat;
+}
 
 export interface ConsumerMetro {
   code: string; name: string;
@@ -164,6 +227,7 @@ export interface StressResult {
   abf_structures: AbfStructureResult[];
   consumer: Record<string, { delta: number; stressed: number | null }>;
   metros: Record<string, Record<string, number>>;
+  linked: LinkedResult | null;
   deltas: Record<string, number>;
   stance: {
     stance: string; score: number;
@@ -433,11 +497,23 @@ export function stressResponse(
     }
   }
 
+  // 9) linked models: the same drivers the scenario library uses; collateral
+  //    prices are the ABF driver moves left in `reg`
+  const linked = kit.linked ? linkedResponse(kit.linked, {
+    unrate_pp: dU, sloos: x.sloos, ebitda_pct: dEbitda,
+    tbill_pp: (pol.tbill_per_policy ?? 1) * dPolicy / 100,
+    real_wage_pct: (pol.real_wage_per_core_pp ?? 0) * x.core_pce_pp + (x.real_wage_pct ?? 0),
+    home_price_pct: reg.p_hpi ?? (x.hpi_pct ?? 0),
+    used_car_pct: reg.p_car ?? (x.car_pct ?? 0),
+    cre_price_pct: reg.p_cre ?? (x.cre_price_pct ?? 0),
+  }) : null;
+
   return {
     abf: abfOut,
     abf_structures: abfStructures,
     consumer: consumerOut,
     metros: metroOut,
+    linked,
     deltas: {
       d_policy_bp: dPolicy, d_2y_bp: d2y, d_10y_bp: d10y, d_slope_bp: dSlope, d_unrate_pp: dU,
       d_baa_pp: dBaa, d_hy_oas_pp: dHy, d_ig_oas_pp: dIg, d_corp_loss_pp: dCorp,
@@ -474,6 +550,11 @@ export function verifyKit(kit: StressKit): { passed: number; total: number; fail
     }
     for (const [key, want] of Object.entries(chk.expected_consumer ?? {})) {
       const have = got.consumer[key]?.delta;
+      if (have == null || Math.abs(have - want) > 1e-6) ok = false;
+    }
+    const gotLinked = flattenLinked(got.linked);
+    for (const [key, want] of Object.entries(chk.expected_linked ?? {})) {
+      const have = gotLinked[key];
       if (have == null || Math.abs(have - want) > 1e-6) ok = false;
     }
     for (const [id, want] of Object.entries(chk.expected_metros ?? {})) {

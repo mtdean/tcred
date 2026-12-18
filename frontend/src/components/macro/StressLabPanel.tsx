@@ -49,8 +49,8 @@ const pct = (x: number | undefined, dp = 2) => (x == null ? '—' : `${x.toFixed
 
 // What each input feeds, shown under its slider so none looks dead.
 const MOVES: Record<string, string> = {
-  core_pce_pp: 'Fed funds, 10y, coupon → unemployment → spreads, losses, EBITDA',
-  unrate_pp: 'spreads, corporate and card losses, borrower EBITDA',
+  core_pce_pp: 'Fed funds, 10y, coupon → unemployment → spreads, losses, EBITDA; real wages',
+  unrate_pp: 'spreads, losses, EBITDA, delinquency by product, spending, CRE',
   vix: 'spreads, rates vol, funding stress',
   sloos: 'corporate and card losses',
   term_premium_bp: '10y, curve slope → spreads',
@@ -61,9 +61,11 @@ const MOVES: Record<string, string> = {
   hpi_pct: 'home prices → mortgage losses (ABF view)',
   car_pct: 'used-car prices → auto delinquencies (ABF view)',
   oil_pct: 'oil and gas prices → PDP cash flow (ABF view)',
+  cre_price_pct: 'CRE prices → bank CRE delinquency (households & CRE view)',
+  real_wage_pct: 'real wages → spending and delinquency (households & CRE view)',
 };
-const OVERLAY_KEYS = ['vol_mult', 'funding_z', 'ebitda_pct'];
-const ABF_KEYS = ['hpi_pct', 'car_pct', 'oil_pct'];
+const OVERLAY_KEYS = ['vol_mult', 'funding_z', 'ebitda_pct', 'real_wage_pct'];
+const ABF_KEYS = ['hpi_pct', 'car_pct', 'oil_pct', 'cre_price_pct'];
 const REGRESSOR_LABEL: Record<string, string> = {
   d_u: 'unemployment', d_vix: 'VIX', sloos_card: 'bank tightening', sloos_ci: 'bank tightening',
   p_hpi: 'home prices', p_car: 'used-car prices',
@@ -302,6 +304,78 @@ function StructuresView({ kit, res }: { kit: StressKit; res: StressResult }) {
   );
 }
 
+// Linked models (macrobot scenario_link): the same drivers as the Scenario Chain.
+const PRODUCT_LABEL: Record<string, string> = {
+  mortgage: 'Mortgage', heloc: 'HELOC', auto: 'Auto loan', card: 'Credit card',
+  other: 'Other consumer', student: 'Student loan',
+};
+const CLASS_LABEL: Record<string, string> = {
+  '01': '<$10M', '02': '$10–25M', '03': '$25–50M', '06': '$50–100M', '07': '$100–250M',
+  '08': '$250M–1B', '09': '$1–5B', '10': '$5B+', '11': 'All sizes', MM: 'Middle market',
+};
+
+function HouseholdsView({ base, res }: { base: StressResult; res: StressResult }) {
+  const L = res.linked;
+  const B = base.linked;
+  if (!L || !B) {
+    return <div className="muted" style={{ fontSize: 11 }}>No linked models in this kit — re-run macrobot&apos;s update_forecasts and run_synthesis.</div>;
+  }
+  const head = (t: string) => (
+    <div className="muted" style={{ fontSize: 9, letterSpacing: '0.12em', textTransform: 'uppercase', margin: '6px 0 4px' }}>{t}</div>
+  );
+  const row = { display: 'flex', flexWrap: 'wrap' as const, gap: 8 };
+  const dqBase = new Map((B.delinquency ?? []).map((r) => [`${r.product}:${r.stage}`, r]));
+  const covBase = new Map((B.coverage ?? []).map((r) => [r.class, r]));
+  const spBase = new Map((B.spending ?? []).map((r) => [r.group, r]));
+  return (
+    <div className="stack">
+      {head('Labor market and commercial real estate')}
+      <div style={row}>
+        {L.unemployment && B.unemployment && (
+          <Compare label="Unemployment in 12 months" good="down" base={pct(B.unemployment.scenario_12m, 1)}
+            stressed={pct(L.unemployment.scenario_12m, 1)} sub={`now ${pct(L.unemployment.now, 1)}`} />
+        )}
+        {L.cre && B.cre && (
+          <Compare label="Bank CRE delinquency in 4 quarters" good="down" base={pct(B.cre.scenario_4q)}
+            stressed={pct(L.cre.scenario_4q)} sub={`now ${pct(L.cre.now)}`} />
+        )}
+      </div>
+      {L.delinquency && (<>
+        {head('Flow into 90+ day delinquency over the next year · % of balances')}
+        <div style={row}>
+          {L.delinquency.filter((r) => r.stage === 'serious').map((r) => (
+            <Compare key={r.product} label={PRODUCT_LABEL[r.product] ?? r.product} good="down"
+              base={pct(dqBase.get(`${r.product}:serious`)?.stressed)} stressed={pct(r.stressed)}
+              sub={r.change_rel_pct == null ? undefined : `${signed(r.change_rel_pct, 0, '%')} vs now`} />
+          ))}
+        </div>
+      </>)}
+      {L.spending && (<>
+        {head('Real consumer spending over the next year · change vs baseline path')}
+        <div style={row}>
+          {L.spending.map((r) => (
+            <Compare key={r.group} label={r.group[0].toUpperCase() + r.group.slice(1)} good="up"
+              base={signed(spBase.get(r.group)?.change_pct ?? 0, 1, '%')} stressed={signed(r.change_pct, 1, '%')} />
+          ))}
+        </div>
+      </>)}
+      {L.coverage && (<>
+        {head('Interest coverage by firm size · EBITDA / interest after a year')}
+        <div style={row}>
+          {L.coverage.filter((r) => r.class !== '11').map((r) => (
+            <Compare key={r.class} label={CLASS_LABEL[r.class] ?? r.class} good="up"
+              base={`${(covBase.get(r.class)?.stressed ?? r.icr).toFixed(2)}x`} stressed={`${r.stressed.toFixed(2)}x`} />
+          ))}
+        </div>
+      </>)}
+      <div className="muted" style={{ fontSize: 10, border: `1px solid ${COLORS.border}`, padding: '6px 10px', background: COLORS.bgPanel, lineHeight: 1.5 }}>
+        Same drivers as the Scenario Chain below: unemployment and the policy rate from the macro shock, real wages lose half of an inflation surprise (an assumption) plus the real-wage slider,
+        and home, used-car and CRE prices from the ABF collateral equations plus their sliders. Each model starts from its own baseline; coverage re-prices interest by each size class&apos;s one-year pass-through.
+      </div>
+    </div>
+  );
+}
+
 // ── panel ─────────────────────────────────────────────────────
 
 // `initialPreset` lets a link open the lab on a named scenario
@@ -309,8 +383,9 @@ function StructuresView({ kit, res }: { kit: StressKit; res: StressResult }) {
 export default function StressLabPanel({ views, initialPreset, initialPanel }: {
   views: MacroViews; initialPreset?: string | null; initialPanel?: string | null;
 }) {
-  const [panel, setPanel] = useState<'markets' | 'abf' | 'structures' | 'consumer'>(
-    initialPanel === 'abf' || initialPanel === 'structures' || initialPanel === 'consumer' ? initialPanel : 'markets');
+  const [panel, setPanel] = useState<'markets' | 'abf' | 'structures' | 'consumer' | 'households'>(
+    initialPanel === 'abf' || initialPanel === 'structures' || initialPanel === 'consumer'
+      || initialPanel === 'households' ? initialPanel : 'markets');
   const kit: StressKit | undefined = views.stress_kit;
   const start = kit?.presets.find((p) => p.name === initialPreset);
   const [inputs, setInputs] = useState<StressInputs>(
@@ -444,7 +519,7 @@ export default function StressLabPanel({ views, initialPreset, initialPanel }: {
           </div>
 
           <div style={{ display: 'flex', gap: 4 }}>
-            {([['markets', 'Markets & corporate'], ['abf', 'ABF collateral'], ['structures', 'ABF structures'], ['consumer', 'Consumer segments']] as const).map(([k, label]) => (
+            {([['markets', 'Markets & corporate'], ['households', 'Households, CRE & coverage'], ['abf', 'ABF collateral'], ['structures', 'ABF structures'], ['consumer', 'Consumer segments']] as const).map(([k, label]) => (
               <button key={k} type="button" onClick={() => setPanel(k)}
                 style={{ fontFamily: 'inherit', fontSize: 10, padding: '4px 12px', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.1em',
                   background: 'transparent', color: panel === k ? COLORS.accent : COLORS.textSecondary,
@@ -454,6 +529,7 @@ export default function StressLabPanel({ views, initialPreset, initialPanel }: {
             ))}
           </div>
 
+          {panel === 'households' && <HouseholdsView base={base} res={res} />}
           {panel === 'abf' && <AbfView kit={kit} res={res} />}
           {panel === 'structures' && <StructuresView kit={kit} res={res} />}
           {panel === 'consumer' && <ConsumerSegmentsView kit={kit} inputs={inputs} phase={phase} />}
