@@ -13,7 +13,7 @@ def register(cls: type[Source]) -> type[Source]:
 
 def _load() -> None:
     # import for side effect: each module decorates its Source with @register
-    from .sources import fred, bdc, refs, sba, fdic, nport, nrsro_ex1, ssbci, mslp, exim, cdfi, etf_holdings, edgar_events, edgar_revolvers, edgar_fundamentals, edgar_sic, edgar_debt, edgar_plans, dfast, edgar_petition, courtlistener_bk, fjc_bankruptcy, edgar_covenants, rating_history, census_bds, snc  # noqa: F401
+    from .sources import fred, bdc, refs, sba, fdic, nport, nrsro_ex1, ssbci, mslp, exim, cdfi, etf_holdings, edgar_events, edgar_revolvers, edgar_fundamentals, edgar_sic, edgar_debt, edgar_plans, dfast, edgar_petition, courtlistener_bk, fjc_bankruptcy, edgar_covenants, rating_history, census_bds, snc, ct_ucc  # noqa: F401
 
 
 _instances: dict[str, Source] | None = None

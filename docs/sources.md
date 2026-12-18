@@ -111,6 +111,11 @@ Grain is the thing to read first: only tiers A–C are loan-level. Full agent re
 * death rate = `firmdeath_firms(t)` / `firms(t−1)`. A firm death is the exit of every establishment of the firm (voluntary closures and sales as well as failures): an upper-bound proxy for private-firm default, informative for small / young firms, ~0 for large firms (they are acquired or restructured rather than dying).
 * Loaded: `macro_series` `bds:death_rate:sector=<s>:fsize=<a..j>` and `…:fage=<code>` (16k rows); `reference_tables` `firm_exit_rate` (universe `us_employer_firms`, from_rating '<sector>|<size code>', value = 1979–2023 mean, extra = latest / 2009 / 2020). Examples (mean): 1–4 employees 10–21 % (restaurants 72: 20.9 %), 20–99: 0.7–2.9 %, 100–499: 0.3–1.8 %.
 
+### Connecticut lien filings (`ct_ucc`, active)
+* Socrata `xfev-8smz` (https://data.ct.gov/resource/xfev-8smz.json, no key): ~852k **active** liens (lapsed ones drop out — a snapshot, not a history). The bulk CSV export returns 410; the API is paged at 50,000 rows ordered by `:id`, business debtors only (`debtor_nm_bus IS NOT NULL`, ~574k). ~1 min.
+* `credit_events` (releases / withdrawals / terminations / corrections dropped): `ucc_financing_statement` 224,724 (OFS UCC-1; `extra.secured_party` = lender of record — SBA is the largest, mostly EIDL; then Webster, Liberty, TD) and `tax_lien` 194,067 (municipal 156k — mostly property-tax liens on real-estate LLCs; CT Labor 16k; IRS 16k; Revenue Services 5k; state, judgments, attachments). borrower_key = `norm_name` without spaces, the same key as CourtListener / MSLP matching.
+* Use: distress signal (tax liens) and lender identification / lender switches for private borrowers in CT. Other states: TX bulk $1,150 + $65/day updates, ID $125 bi-weekly, most others pay-per-search.
+
 ### Still planned (see `docs/research/deeper_free_sources.md`)
 * **CourtListener RECAP** (free API token) — docket spine and plan documents for *private* chapter 11 cases, which `edgar_plans` cannot see. Claims-agent sites (Kroll `cases.ra.kroll.com`, Verita PrecedentSearch, Angeion, Stretto) return Cloudflare / reCAPTCHA challenges to scripts (checked 2026-12-18): do not build against them. EXIM authorisations (utilisation), Connecticut UCC liens (Socrata `xfev-8smz`), WARN notices, BLS QCEW as covariates.
 
