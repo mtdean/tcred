@@ -42,7 +42,7 @@ Each item: build the source / model, add tests, document it in `docs/sources.md`
 | 4 | Covenants from EX-10 credit agreements (EFTS) joined to `edgar_debt` | cov-lite flag, leverage / coverage covenant levels, pricing grids | in progress: `edgar_covenants` + new `covenants` table; backfill running |
 | 5 | Rule 17g-7 rating histories (Egan-Jones open; KBRA headless; big three need login) | PIT transitions, ratings for `edgar_debt` borrowers (internal use only) | **done 2026-12-18 (Egan-Jones)**: 880k actions, 1-year matrix; E-J withdraws instead of D, defaults understated vs S&P — use for migration, not PD. Big three / KBRA need a login or headless browser |
 | 6 | Early warning: WARN notices, Connecticut UCC (Socrata `xfev-8smz`), Census BDS / BLS firm exits | private-borrower distress signals; private-firm exit rates | partly done 2026-12-18: `census_bds` firm death rates by sector × size / age 1978+. WARN and CT UCC still todo |
-| 7 | Pricing: JAAA daily holdings, LSTA quarterly MTM file, N-PORT SOI spreads | market-implied PD, spread-by-rating curves | todo |
+| 7 | Pricing: JAAA daily holdings, LSTA quarterly MTM file, N-PORT SOI spreads | market-implied PD, spread-by-rating curves | partly done 2026-12-18: JAAA archived daily in `etf_holdings`. LSTA file needs a login (manual drop-in to `data/raw/lsta_mtm/`). N-PORT SOI spread parsing todo |
 | 8 | Aggregates: SNC appendices, Z.1 private-credit tables, US Courts F-2 | benchmarks and dashboard series | todo |
 
 Blocked on the user: CourtListener API token (private-case first-day declarations and plan recoveries via RECAP); desk data below.
