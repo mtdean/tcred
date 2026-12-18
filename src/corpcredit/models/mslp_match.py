@@ -136,7 +136,7 @@ def run(con) -> dict:
     if mslp.empty:
         return {"note": "mslp not loaded"}
     cl = con.execute("""select json_extract_string(extra, '$.norm_name') norm_name, json_extract_string(extra, '$.court') court, event_date,
-                               borrower_name, 'courtlistener' src, json_extract_string(extra, '$.url') ref
+                               borrower_name, 'courtlistener' src, json_extract_string(extra, '$.url') ref, json_extract_string(extra, '$.fjc_join_key') fjc_key
                         from credit_events where source = 'courtlistener_bk' and event_date >= '2020-06-01'""").df()
     ed = con.execute("""select borrower_name, event_date, 'edgar' src, json_extract_string(extra, '$.doc') ref
                         from credit_events where source = 'edgar_events' and event_type = 'bankruptcy' and event_date >= '2020-06-01'""").df()
@@ -167,6 +167,19 @@ def run(con) -> dict:
         .astype({"event_date": str}).to_dict(orient="records") if not acc.empty else []
     out["review"] = review[["loan_id", "entity", "state", "borrower_name_f" if "borrower_name_f" in review else "borrower_name", "court", "event_date", "score", "kind", "quality"]] \
         .astype({"event_date": str}).head(200).to_dict(orient="records") if not review.empty else []
+    # FJC IDB case record for each matched CourtListener case: chapter, liabilities band, small business / subchapter V, disposition
+    try:
+        fjc = con.execute("""select json_extract_string(extra, '$.join_key') fjc_key, json_extract_string(extra, '$.chapter_filed') chapter,
+                                    json_extract_string(extra, '$.est_liabilities_band') liab_band, json_extract_string(extra, '$.small_business') small_business,
+                                    json_extract_string(extra, '$.subchapter') subchapter, json_extract_string(extra, '$.disposition') disposition
+                             from credit_events where source = 'fjc_bankruptcy'""").df().drop_duplicates("fjc_key")
+    except Exception:
+        fjc = pd.DataFrame(columns=["fjc_key"])
+    if not acc.empty and "fjc_key" in acc and not fjc.empty:
+        acc = acc.merge(fjc, on="fjc_key", how="left")
+        out["by_chapter"] = acc["chapter"].fillna("unknown").value_counts().to_dict()
+        out["by_liabilities_band"] = acc["liab_band"].fillna("unknown").value_counts().sort_index().to_dict()
+        out["fjc_joined"] = int(acc["chapter"].notna().sum())
     out["_accepted"] = acc
     return out
 
@@ -176,10 +189,14 @@ def to_events(o: dict) -> pd.DataFrame:
     if a is None or a.empty:
         return pd.DataFrame()
     fname = "borrower_name_f" if "borrower_name_f" in a else "borrower_name"
+    for c in ("chapter", "liab_band", "disposition"):
+        if c not in a:
+            a = a.assign(**{c: None})
     return pd.DataFrame({"event_id": "mslp_bk:" + a["loan_id"], "loan_id": a["loan_id"], "borrower_name": a["entity"],
                          "borrower_key": a["norm"].str.replace(" ", "", regex=False).str[:40], "event_date": a["event_date"], "event_type": "bankruptcy",
                          "detail": "matched filing: " + a[fname].astype(str) + " (" + a["court"].fillna("EDGAR 8-K") + ")",
-                         "extra": [json.dumps({"score": s, "kind": k, "src": src, "ref": ref, "court": ct}) for s, k, src, ref, ct in zip(a["score"], a["kind"], a["src"], a["ref"], a["court"])]})
+                         "extra": [json.dumps({"score": s, "kind": k, "src": src, "ref": ref, "court": ct, "chapter": ch, "liabilities_band": lb, "disposition": dp}, default=str)
+                                   for s, k, src, ref, ct, ch, lb, dp in zip(a["score"], a["kind"], a["src"], a["ref"], a["court"], a["chapter"], a["liab_band"], a["disposition"])]})
 
 
 def summary_text(o: dict) -> str:
@@ -191,4 +208,7 @@ def summary_text(o: dict) -> str:
          "  by facility: " + ", ".join(f"{r['facility']} {r['rate']:.1%} (n={r['n']})" for r in o["by_facility"]),
          "  by size: " + ", ".join(f"{r['size']} {r['rate']:.1%} (n={r['n']})" for r in o["by_size"]),
          "  cumulative by years since origination: " + ", ".join(f"{y}y {v:.1%}" for y, v in o["months_to_filing"]["cum_by_year"].items())]
+    if o.get("by_chapter"):
+        L.append(f"  FJC case records joined for {o.get('fjc_joined', 0)}: chapter " + ", ".join(f"{k}: {v}" for k, v in o["by_chapter"].items())
+                 + " | est. liabilities band " + ", ".join(f"{k}: {v}" for k, v in o["by_liabilities_band"].items()) + " (E $1-10m, F $10-50m, G $50-100m, H $100-500m)")
     return "\n".join(L)

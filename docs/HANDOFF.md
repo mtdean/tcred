@@ -38,8 +38,8 @@ Each item: build the source / model, add tests, document it in `docs/sources.md`
 |---|---|---|---|
 | 1 | MSLP borrowers → bankruptcy filings (`courtlistener_bk` + `models/mslp_match.py`, `corpcredit mslp-match`) | borrower-level default labels for the 2020 mid-market cohort | **done 2026-12-18**: 64 / 1,831 loans (3.5 %, lower bound); fixed MSLP date parsing |
 | 2 | BDC non-accruals from the BDC data sets' XBRL footnotes (`datasets/num.tsv`) + company-level non-accrual tags | private middle-market default panel (800k loan-quarters) | **done 2026-12-18**: 4,391 flagged observations; `bdc_nonaccrual:*` series (reported FV-weighted 0.7–1.4 %); fixed BDC fair value missing before 2025Q2 and price artefacts (undrawn, currency, scale) |
-| 3 | FJC bankruptcy IDB (fjc.gov, case level FY2008+) | chapter and debtor size for CourtListener matches; business-filing counts | todo |
-| 4 | Covenants from EX-10 credit agreements (EFTS) joined to `edgar_debt` | cov-lite flag, leverage / coverage covenant levels, pricing grids | todo |
+| 3 | FJC bankruptcy IDB (fjc.gov, case level FY2008+) | chapter and debtor size for CourtListener matches; business-filing counts | **done 2026-12-18**: `fjc_bankruptcy`, ~234k business cases, 96 % of CourtListener cases joined, monthly `fjc_bk:*` series |
+| 4 | Covenants from EX-10 credit agreements (EFTS) joined to `edgar_debt` | cov-lite flag, leverage / coverage covenant levels, pricing grids | in progress: `edgar_covenants` + new `covenants` table; backfill running |
 | 5 | Rule 17g-7 rating histories (Egan-Jones open; KBRA headless; big three need login) | PIT transitions, ratings for `edgar_debt` borrowers (internal use only) | todo |
 | 6 | Early warning: WARN notices, Connecticut UCC (Socrata `xfev-8smz`), Census BDS / BLS firm exits | private-borrower distress signals; private-firm exit rates | todo |
 | 7 | Pricing: JAAA daily holdings, LSTA quarterly MTM file, N-PORT SOI spreads | market-implied PD, spread-by-rating curves | todo |

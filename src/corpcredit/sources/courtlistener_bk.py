@@ -11,7 +11,8 @@ bankruptcy courts, filed since 2010, main cases only (no 'X v. Y' adversary proc
 deleted unless CORPCREDIT_KEEP_BULK=1. Single-threaded bzip2 makes the pass ~20-40 minutes.
 
 transform: `credit_events`, event_type `bankruptcy_filing`, borrower_name = debtor (from case_name), borrower_key = normalised name,
-event_date = date filed, extra = court, district state, docket number, PACER case id, CourtListener URL. Chapter is not in the dockets
+event_date = date filed, extra = court, district state, docket number, PACER case id, CourtListener URL, and
+`fjc_join_key` ('<FJC district>:<yy><5-digit seq>') to join the FJC IDB case record (chapter, size band, disposition). Chapter is not in the dockets
 file (business cases are mostly chapter 11 or 7); joint-administration cases appear once per debtor entity.
 """
 from __future__ import annotations
@@ -56,6 +57,17 @@ def norm_name(s: str) -> str:
     t = re.sub(r"[^a-z0-9 ]", " ", t)
     t = LEGAL_SUFFIX.sub(" ", t)
     return re.sub(r"\s+", " ", t).strip()
+
+
+DOCKET_RE = re.compile(r"(?:^|[^\d])(\d{2})-(?:bk-|br-)?(\d{3,5})(?!\d)", re.I)
+
+
+def fjc_join_key(fjc_district: str | None, docket_number: str | None) -> str | None:
+    """'3E', '1:23-bk-10123-ABC' -> '3E:2310123' (FJC IDB DOCKET = 2-digit year + 5-digit sequence; see fjc_bankruptcy)."""
+    m = DOCKET_RE.search(docket_number or "")
+    if not fjc_district or not m:
+        return None
+    return f"{fjc_district}:{m.group(1)}{int(m.group(2)):05d}"
 
 
 def court_state(court_id: str) -> str | None:
@@ -158,11 +170,14 @@ class CourtListenerBankruptcy(Source):
         d["event_date"] = pd.to_datetime(d["date_filed"], errors="coerce")
         d = d[d["event_date"].notna()]
         name = d["case_name"].fillna(d["case_name_full"]).astype(str).str.replace(r"^\s*in re:?\s*", "", regex=True, flags=re.I).str.strip()
+        courts_f = self.raw / "courts.csv.bz2"
+        fjc = pd.read_csv(courts_f, dtype=str, compression="bz2").set_index("id")["fjc_court_id"].to_dict() if courts_f.exists() else {}
         ev = pd.DataFrame({
             "event_id": "cl:" + d["id"].astype(str), "borrower_name": name, "borrower_key": name.map(norm_name).str.replace(" ", "", regex=False).str[:40],
             "event_date": d["event_date"], "resolution_date": pd.to_datetime(d["date_terminated"], errors="coerce"), "event_type": "bankruptcy_filing",
             "detail": d["court_id"] + " " + d["docket_number"].fillna(""),
             "extra": [json.dumps({"court": c, "state": court_state(c), "docket_number": dn, "pacer_case_id": p, "norm_name": norm_name(n),
+                                  "fjc_join_key": fjc_join_key(fjc.get(c), dn),
                                   "url": f"https://www.courtlistener.com/docket/{i}/{s or ''}/", "snapshot": files[-1].stem.split("_")[-1]})
                       for c, dn, p, n, i, s in zip(d["court_id"], d["docket_number"], d["pacer_case_id"], name, d["id"], d["slug"])]})
         for y, g in ev.groupby(ev["event_date"].dt.year):

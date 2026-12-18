@@ -171,6 +171,28 @@ TABLES: dict[str, dict[str, str]] = {
         "interest_coverage": "Float64",
         "extra": "string",
     },
+    # Financial maintenance covenants from credit agreements (EDGAR EX-10 exhibits; desk credit agreements later). One row per
+    # (borrower, agreement document, covenant). `threshold` is the first / current level; `schedule` holds step-downs.
+    "covenants": {
+        "covenant_id": "string",
+        "source": "string",
+        "borrower_id": "string",        # CIK for public filers
+        "borrower_key": "string",
+        "borrower_name": "string",
+        "doc_date": "datetime64[ns]",   # filing date of the agreement / amendment
+        "doc_type": "string",           # credit_agreement | amendment
+        "covenant_type": "string",      # total_leverage | net_leverage | senior_secured_leverage | first_lien_leverage | secured_leverage | interest_coverage | fixed_charge_coverage | min_liquidity | min_ebitda | other
+        "comparator": "string",         # max | min
+        "threshold": "Float64",         # ratio (x:1) or amount / percent as stated (see `units`)
+        "units": "string",              # x | percent | usd
+        "schedule": "string",           # JSON list of thresholds in order of appearance (step-downs / step-ups)
+        "springing": "boolean",         # tested only when a condition holds (revolver usage, suspension period ...)
+        "trigger": "string",            # the springing condition as written
+        "applies_to": "string",         # revolver | all | unknown
+        "agreement_cov_lite": "boolean",  # no unconditional maintenance covenant found in the document
+        "doc_url": "string",
+        "extra": "string",
+    },
     # Long-format time series: FRED charge-off / delinquency, SLOOS, index default rates,
     # distress ratios, ETF prices, bankruptcy counts, macro drivers.
     "macro_series": {
