@@ -31,14 +31,16 @@ done
 
 cd "$REPO_ROOT"
 
-# Kick every refresh job via POST /api/jobs/run/{id} (the hand-wired jobs plus
-# every pluggable source from /api/sources), then wait for them all so the
-# snapshot below captures fresh data. Failures are non-fatal — a stale
-# snapshot beats no snapshot.
+# Run every refresh job via POST /api/jobs/run/{id} (the hand-wired jobs plus
+# every pluggable source from /api/sources) ONE AT A TIME, waiting for each.
+# Starting them all at once made jobs fail with "database is locked" and get
+# silently left out of the snapshot. Failures are non-fatal — a stale snapshot
+# beats no snapshot. Awake, the full sequence takes ~10 min.
 CORE_JOBS="feeds market fred edgar bdc regulatory"
+JOB_TIMEOUT=${JOB_TIMEOUT:-900}  # per job; give up waiting (job keeps running)
 
 refresh_all() {
-  local sources jobs job run_id
+  local sources jobs job run_id status deadline
   sources=$(curl -sf --max-time 10 "$API/sources" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
@@ -47,35 +49,23 @@ print(" ".join(s["id"] for s in (d["sources"] if isinstance(d, dict) else d)
     || { echo "  ! could not list sources (server down?)"; return 0; }
   jobs="$CORE_JOBS $sources"
 
-  local run_ids=()
   for job in $jobs; do
     run_id=$(curl -sf --max-time 10 -X POST "$API/jobs/run/$job" \
       | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_id"])' \
       2>/dev/null) || { echo "  ! could not start $job"; continue; }
-    echo "  … $job running (run $run_id)"
-    run_ids+=("$job:$run_id")
-  done
-
-  local deadline=$(( $(date +%s) + 1800 ))  # up to 30 min for the slowest job
-  local pending=("${run_ids[@]}")
-  while [ "${#pending[@]}" -gt 0 ] && [ "$(date +%s)" -lt "$deadline" ]; do
-    sleep 10
-    local still=()
-    for entry in "${pending[@]}"; do
-      local status
-      status=$(curl -sf --max-time 10 "$API/jobs/run/${entry#*:}" \
+    deadline=$(( $(date +%s) + JOB_TIMEOUT ))
+    status=running
+    while [ "$status" = "running" ] && [ "$(date +%s)" -lt "$deadline" ]; do
+      sleep 3
+      status=$(curl -sf --max-time 10 "$API/jobs/run/$run_id" \
         | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])' \
         2>/dev/null || echo running)
-      if [ "$status" = "running" ]; then
-        still+=("$entry")
-      else
-        echo "  ✓ ${entry%%:*}: $status"
-      fi
     done
-    pending=("${still[@]+"${still[@]}"}")
-  done
-  for entry in "${pending[@]+"${pending[@]}"}"; do
-    echo "  ! ${entry%%:*} still running after 30 min — snapshotting anyway"
+    if [ "$status" = "running" ]; then
+      echo "  ! $job still running after ${JOB_TIMEOUT}s — moving on"
+    else
+      echo "  ✓ $job: $status"
+    fi
   done
 }
 

@@ -140,7 +140,8 @@ def message_to_article(raw: bytes, fetched_at: str) -> Optional[dict]:
 
 
 def _connect() -> imaplib.IMAP4_SSL:
-    conn = imaplib.IMAP4_SSL(IMAP_HOST)
+    # timeout: a dead socket once hung the feeds job for 4 days (Dec 2026)
+    conn = imaplib.IMAP4_SSL(IMAP_HOST, timeout=60)
     conn.login(settings.GMAIL_ADDRESS, settings.GMAIL_APP_PASSWORD)
     return conn
 

@@ -379,7 +379,9 @@ CREATE INDEX IF NOT EXISTS idx_job_runs_started
 
 @contextmanager
 def get_conn() -> Generator[sqlite3.Connection, None, None]:
-    conn = sqlite3.connect(DB_PATH)
+    # 30s busy wait (default 5s): scheduled jobs + the publish refresh write
+    # concurrently, and short waits surfaced as "database is locked" failures.
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     try:
         yield conn
@@ -517,6 +519,9 @@ def _triage_baseline(conn) -> None:
 
 def init_db() -> None:
     with get_conn() as conn:
+        # WAL lets readers and the single writer proceed concurrently (rollback
+        # journal blocks writers behind any reader). Persistent per DB file.
+        conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(SCHEMA)
         _migrate(conn)
 
