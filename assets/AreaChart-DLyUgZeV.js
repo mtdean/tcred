@@ -1,1 +1,0 @@
-import{pn as e,un as t}from"./index-CCDyk1pM.js";import{A as n,n as r}from"./TooltipShell-Dha7rPp-.js";var i=e(t()),a=[`axis`],o=(0,i.forwardRef)((e,t)=>i.createElement(r,{chartName:`AreaChart`,defaultTooltipEventType:`axis`,validateTooltipEventTypes:a,tooltipPayloadSearcher:n,categoricalChartProps:e,ref:t}));export{o as t};
