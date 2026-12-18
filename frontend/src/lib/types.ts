@@ -325,6 +325,7 @@ export interface MacroViews {
   consumer_delinquency?: import('../components/macro/ProductDelinquencyPanel').ConsumerDelinquency;
   consumer_spending?: import('../components/macro/SpendingSplitPanel').ConsumerSpending;
   corporate_coverage?: import('../components/private_credit/CoverageBySizePanel').CorporateCoverage;
+  cre?: import('../components/private_credit/CommercialRealEstatePanel').CreBlock;
   policy_path?: {
     path: { h: number; point: number; lo: number; hi: number; raw: number | null; rule: number | null }[];
     rule_prescription: number | null;
