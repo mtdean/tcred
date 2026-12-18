@@ -28,6 +28,7 @@ import pandas as pd
 
 if TYPE_CHECKING:
     from macrobot.forecasts.store import ForecastStore
+from macrobot.synthesis.scenario_link import LinkedScenario, link_scenario
 from macrobot.synthesis.transmission import (
     MacroShock,
     Transmission,
@@ -1004,6 +1005,12 @@ class MacroScenario:
     # (stress_satellites `ebitda` equation, aggregate nonfinancial corporates —
     # levered middle-market borrowers are more cyclical than that).
     ebitda_pct: float = 0.0
+    # Extra moves on top of what the macro shock implies, for the linked models
+    # (`synthesis.scenario_link`): real wages, home / used-car / CRE prices (%).
+    real_wage_pct: float = 0.0
+    hpi_pct: float = 0.0
+    car_pct: float = 0.0
+    cre_price_pct: float = 0.0
 
 
 # The shipped library. Baseline first; each is a macro shock whose rate / spread /
@@ -1016,7 +1023,7 @@ SCENARIO_LIBRARY: tuple[MacroScenario, ...] = (
                   macro=MacroShock(core_pce_pp=2.0, vix=5.0), vol_mult=1.3),
     MacroScenario("recession", "Recession: unemployment +2.5pp, VIX +15, banks tighten, Fed cuts",
                   macro=MacroShock(unrate_pp=2.5, vix=15.0, sloos=40.0, policy_bp=-150.0),
-                  ebitda_pct=-10.0),
+                  ebitda_pct=-10.0, cre_price_pct=-10.0),
     MacroScenario("risk_off", "Risk-off: VIX +20, banks tighten, funding squeeze",
                   macro=MacroShock(vix=20.0, sloos=25.0, unrate_pp=0.5), funding_z=1.0,
                   ebitda_pct=-4.0),
@@ -1028,7 +1035,8 @@ SCENARIO_LIBRARY: tuple[MacroScenario, ...] = (
 @dataclass
 class ScenarioImpact:
     """One scenario's effect: the integrated credit stance + the total-return P&L,
-    plus the transmission chain that produced it (None for desk-only scenarios)."""
+    plus the transmission chain that produced it (None for desk-only scenarios)
+    and the same shock run through every linked model (`scenario_link`)."""
 
     name: str
     label: str
@@ -1036,6 +1044,7 @@ class ScenarioImpact:
     total_return: CreditTotalReturn
     transmission: Transmission | None = None
     d_hy_fair_value_pp: float | None = None   # how far HY fair value moves in the shock
+    linked: LinkedScenario | None = None
 
 
 def scenario_impact(
@@ -1072,7 +1081,8 @@ def scenario_impact(
         store, config=cfg, rate_shock_pp=d_rate, spread_shock_pp=d_hy,
         ig_spread_shock_pp=d_ig, loss_shock_pp=d_loss,
     )
-    return ScenarioImpact(scenario.name, scenario.label, stance, tr, tx, d_fv)
+    linked = link_scenario(store, scenario, transmission_config, tx=tx)
+    return ScenarioImpact(scenario.name, scenario.label, stance, tr, tx, d_fv, linked)
 
 
 def _hy_fair_value_shift_pp(

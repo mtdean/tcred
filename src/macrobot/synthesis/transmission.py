@@ -45,6 +45,10 @@ class TransmissionConfig:
     two_year_passthrough: float = 0.8    # Δ2y per Δpolicy
     ten_year_passthrough: float = 0.4    # Δ10y per Δpolicy (rest absorbed by curve)
     unrate_per_100bp: float = 0.3        # Δunemployment (pp) per +100bp policy, 4q
+    # Real-wage change (%) per pp core-inflation surprise within a year: wages
+    # catch up with a lag, so about half the surprise is lost in real terms.
+    real_wage_per_core_pp: float = -0.5
+    tbill_per_policy: float = 1.0        # Δ3m T-bill per Δpolicy (coverage re-pricing)
 
 
 @dataclass(frozen=True)

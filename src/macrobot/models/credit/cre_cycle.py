@@ -263,6 +263,9 @@ class CreCycleModel(MacroModel):
                          "lower": _expit(zp + f.q_lo), "upper": _expit(zp + f.q_hi)})
         rows.append({"variable": "cre_dq_h4_stress", "horizon": 4,
                      "point": self.stress_rate(), "lower": np.nan, "upper": np.nan})
+        for k in ("price_chg4", "sloos"):        # stress satellite, for scenario linking
+            rows.append({"variable": f"cre_sat_{k}", "horizon": 0,
+                         "point": self.satellite[k], "lower": np.nan, "upper": np.nan})
         for k, v in self.diagnostics().items():
             rows.append({"variable": f"cre_{k}", "horizon": 0, "point": v,
                          "lower": np.nan, "upper": np.nan})

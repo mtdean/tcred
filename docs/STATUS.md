@@ -11,7 +11,7 @@ _Last updated: 2026-12-18._
 
 - **40 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 436 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 440 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -85,6 +85,19 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Scenarios linked across models** (2026-12-18). New `synthesis/scenario_link.py`: each library
+  `MacroScenario` now runs through every model from stored outputs, on one set of drivers (Δunemployment
+  and Δpolicy from `transmit`, Δreal wage = −0.5 × the core-inflation surprise (assumption), Δhome /
+  used-car / CRE prices from the `abf_collateral` drivers plus overlays). It reaches the unemployment
+  path (baseline 12m + Δu), consumer delinquency by product, discretionary/essential spending, CRE
+  delinquency (4q forecast shifted by the satellite) and interest coverage by firm size (ICR re-priced
+  by each class's pass-through and the EBITDA shock), alongside the existing rates / spreads / losses.
+  Baseline reproduces every model's baseline. Recession (Δu +2.05pp after Fed cuts): unemployment 6.0%,
+  card 90+ flow 6.9→8.0%, mortgage 1.6→3.3%, discretionary spending −4.2%, CRE delinquency 2.1%,
+  middle-market coverage 4.65→4.37x. `MacroScenario` gained `real_wage_pct`, `hpi_pct`, `car_pct`,
+  `cre_price_pct` overlays; the models store the extra coefficients linking needs. TCRED scenarios carry
+  `linked`. Not linked: Smets-Wouters (needs its own inversion; see `scenarios.ccar`) and the
+  interactive Stress Lab sliders (TypeScript engine), which still cover the older chain only.
 - **Commercial real estate** (2026-12-18). `cre_cycle` tracks bank CRE delinquency (all, top-100,
   other banks), charge-offs, the Fed CRE price index, SLOOS CRE tightening (spliced 1990-2026) and
   CRE loan growth. Forecasts delinquency 1-4 quarters ahead (logit direct regressions on price
@@ -300,7 +313,9 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 4. Smets-Wouters follow-ups: rerun `scripts/estimate_sw.py` now that `b` is scaled correctly;
    check why the live forecast expects 1.5 %/q GDP growth next quarter (trend 0.43, last 0.91),
    likely the demeaned-hours observable; a TCRED panel for `shock_decomposition`.
-5. `floating_rate_credit`: take leverage median and dispersion from the desk's book (a desk-input
+5. Stress Lab sliders: extend the TypeScript engine (and `stress_kit`) to the linked models so a custom
+   shock reaches delinquency, spending, CRE and coverage, not only the library scenarios.
+6. `floating_rate_credit`: take leverage median and dispersion from the desk's book (a desk-input
    file like `abf_deals.csv`) instead of the stylized defaults. `corporate_coverage` gives the
    public QFR middle-market aggregate (debt/EBITDA 3.3x, rate 7.3%) as a reference point.
 

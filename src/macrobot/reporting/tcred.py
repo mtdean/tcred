@@ -42,6 +42,7 @@ from __future__ import annotations
 import json
 from datetime import date as _date
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -684,6 +685,23 @@ def cre_block(store: ForecastStore, directory: Path | None = None,
                      "% over 4 quarters; sloos: net % of banks tightening"}
 
 
+def _linked_json(link: Any) -> dict:
+    """A `LinkedScenario` as plain JSON (non-finite numbers → None)."""
+    from dataclasses import asdict
+
+    def clean(v: object) -> object:
+        if isinstance(v, float):
+            return v if np.isfinite(v) else None
+        if isinstance(v, dict):
+            return {k: clean(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [clean(x) for x in v]
+        return v
+    out = clean(asdict(link))
+    assert isinstance(out, dict)
+    return out
+
+
 def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:
     """Write the latest-per-(model, scenario, variable, horizon) cut as a tidy artifact."""
     df = store.load()
@@ -946,6 +964,8 @@ def tcred_views_payload(
             "transmission": (None if si.transmission is None else
                              {k: _clean(v) for k, v in vars(si.transmission).items()}),
             "d_hy_fair_value_pp": _clean(si.d_hy_fair_value_pp),
+            # The same shock through every linked model (synthesis.scenario_link).
+            "linked": None if si.linked is None else _linked_json(si.linked),
         }
         for si in scenario_grid(store)
     ]

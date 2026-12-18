@@ -289,6 +289,8 @@ class ConsumerDelinquencyModel(MacroModel):
         for (p, s), f in self._require().items():
             key = f"cd_{p}_{s}"
             for var, val, h in ((f"{key}_level", f.level, 0),
+                                *((f"{key}_beta_{r.removeprefix('d_')}", f.coefs[r], 0)
+                                  for r in ("d_rw", "d_hpi", "d_car") if r in f.coefs),
                                 (f"{key}_beta_u", f.coefs["d_u"], 0),
                                 (f"{key}_t_u", f.tstats["d_u"], 0),
                                 (f"{key}_rel_u_pct", 100 * f.coefs["d_u"] / f.mean, 0),
