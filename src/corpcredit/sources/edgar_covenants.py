@@ -7,10 +7,14 @@ fetch:
   1. EDGAR full-text search, monthly windows since 2015, one query per (phrase, form): '"credit agreement" "shall not permit" "leverage
      ratio"', '... "coverage ratio"', '"credit agreement" "springing" "leverage ratio"' over 8-K, 10-Q, 10-K; EX-10* exhibits only.
      Hits (CIK, name, adsh, file, file date) accumulate in raw/edgar_covenants/hits.json; later runs search from the newest hit − 45 days.
-  2. Per company and calendar year the latest exhibit is downloaded, parsed (`extract_covenants`) to raw/edgar_covenants/parsed/<doc>.json
-     and the HTML deleted (CORPCREDIT_KEEP_DOCS=1 keeps it). Parsed docs are never re-downloaded.
+  2. Per company and calendar year the latest exhibit is downloaded; the cleaned text is kept gzipped in raw/edgar_covenants/text/
+     (re-parsable offline; ~15 % of the HTML size), parsed (`extract_covenants`) to raw/edgar_covenants/parsed/<doc>.json, and the HTML
+     deleted (CORPCREDIT_KEEP_DOCS=1 keeps it). A doc counts as done once its text is stored; transform re-parses every doc whose parse is
+     older than this module, so extractor fixes apply without new downloads.
 
-extract_covenants: every 'shall not permit' / 'will not permit' / 'shall maintain' clause; the covenant metric is the first named within
+extract_covenants: every 'shall not permit' / 'will not permit' / 'shall maintain' clause, every capitalised 'Permit the … Ratio' item
+under a negative-covenant lead-in, and every '… Leverage / Coverage Ratio … shall not exceed / be less than' sentence (pricing grids carry
+no covenant verb, so they are not matched); the covenant metric is the first named within
 250 characters (first-lien / senior secured / secured / net / total leverage, interest coverage, fixed charge coverage, minimum liquidity,
 minimum EBITDA); comparator from 'greater than / exceed' (max) or 'less than' / 'at least' (min); thresholds are 'x.xx to 1.00' ratios
 (0.5–15), percentages (REIT-style leverage) or dollar amounts (liquidity / EBITDA), all in order as `schedule`, the first as `threshold`.
@@ -24,6 +28,7 @@ one-half to one') are missed; pricing grids are not extracted yet.
 """
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import re
@@ -46,8 +51,13 @@ PHRASES = ('"credit agreement" "shall not permit" "leverage ratio"', '"credit ag
 FORMS = ("8-K", "10-Q", "10-K")
 START = date(2015, 1, 1)
 
+# items under a negative-covenant lead-in ('(a) Consolidated Interest Coverage Ratio. Permit the … Ratio … to be less than 3.00 to 1.00')
+PERMIT_RE = re.compile(r"(?<![A-Za-z])Permit\s+(?:on\s+a\s+consolidated\s+basis\s+)?(?:the\s+)?(?:Consolidated\s+)?[A-Z][A-Za-z ,\-]{0,80}?(?:Ratio|EBITDA|Liquidity|Net\s+Worth)")
+# metric first, then the verb ('the Total Net Leverage Ratio … shall not exceed …'); requires a covenant verb, so pricing grids are not matched
+METRIC_FIRST_RE = re.compile(r"(?:(?:Total|Net|Senior|Secured|First|Lien|Consolidated|Fixed|Charge|Interest|Gross|Funded|Debt)[\s-]+){0,5}(?:Leverage|Coverage|Charge\s+Coverage)\s+Ratio[^.;]{0,200}?\b(?:shall|will)\s+not\s+(?:at\s+any\s+time\s+)?(?:exceed|be\s+(?:greater|less|more|lower))", re.I)
 CLAUSE_RE = re.compile(r"\b(?:shall|will)\s+not(?:\s*,[^,]{0,80},)?\s+permit|\bshall\s+not\s*,\s*as\s+of|\b(?:shall|will)\s+(?:at\s+all\s+times\s+)?maintain\b", re.I)
-TYPES = [(r"first[- ]lien(?:\s+net)?\s+leverage", "first_lien_leverage"), (r"senior\s+secured(?:\s+net)?\s+leverage", "senior_secured_leverage"),
+TYPES = [(r"ebitdar?\s+to\s+(?:consolidated\s+)?(?:fixed\s+charges|rent)", "fixed_charge_coverage"), (r"current\s+ratio", "current_ratio"),
+         (r"asset\s+coverage", "asset_coverage"), (r"first[- ]lien(?:\s+net)?\s+leverage", "first_lien_leverage"), (r"senior\s+secured(?:\s+net)?\s+leverage", "senior_secured_leverage"),
          (r"secured(?:\s+net)?\s+leverage", "secured_leverage"), (r"net\s+leverage|net\s+debt\s+to", "net_leverage"),
          (r"fixed\s+charge\s+coverage", "fixed_charge_coverage"), (r"interest\s+coverage|ebitda\s+to\s+(?:consolidated\s+)?(?:cash\s+)?interest", "interest_coverage"),
          (r"(?:total\s+|consolidated\s+|gross\s+)?leverage\s+ratio|(?:total\s+)?debt\s+to\s+(?:consolidated\s+)?(?:adjusted\s+)?ebitda", "total_leverage"),
@@ -62,7 +72,10 @@ SPRING_RE = re.compile(r"so\s+long\s+as\s+(?:any\s+)?[^.]{0,80}revolv|as\s+long\
                        r"if[^.]{0,120}(?:revolving|revolver)[^.]{0,100}(?:exceed|greater\s+than)", re.I)
 REVOLVER_ONLY_RE = re.compile(r"(?:required|majority)\s+(?:revolving|revolver|rcf)\s+(?:credit\s+|facility\s+|loan\s+)?lenders|for\s+the\s+(?:sole\s+)?benefit\s+of\s+the\s+revolving", re.I)
 MAX_RE = re.compile(r"greater\s+than|exceed|more\s+than|in\s+excess\s+of|not\s+(?:be\s+)?(?:more|greater)", re.I)
-MIN_RE = re.compile(r"less\s+than|lower\s+than|below|at\s+least|not\s+less|minimum", re.I)
+MAINT_RE = re.compile(r"at\s+any\s+time|reporting\s+period|twelve[- ]month|last\s+day\s+of\s+(?:any|each|the)|end\s+of\s+(?:any|each|the)\s+(?:fiscal\s+)?(?:quarter|period|month)|fiscal\s+quarter|test\s+period|"
+                      r"test\s+date|computation\s+period|at\s+all\s+times|as\s+of\s+the\s+end\s+of|four\s+(?:\(4\)\s+)?consecutive|measurement\s+period", re.I)
+INCURRENCE_RE = re.compile(r"pro\s+forma|after\s+giving\s+(?:pro\s+forma\s+)?effect|would\s+not\s+exceed|\bincur|permitted\s+(?:if|so\s+long)|in\s+connection\s+with\s+any", re.I)
+MIN_RE = re.compile(r"less\s+than|lower\s+than|below\s+\d|at\s+least|not\s+less|minimum", re.I)  # 'set forth below' is not a minimum
 
 
 def _metric(text: str) -> str | None:
@@ -75,12 +88,19 @@ def _metric(text: str) -> str | None:
 def extract_covenants(text: str) -> list[dict]:
     """Covenants in one credit agreement (cleaned text). One dict per distinct (type, comparator, threshold)."""
     out, seen = [], set()
-    starts = [m.start() for m in CLAUSE_RE.finditer(text)]
+    starts = sorted({m.start() for rx in (CLAUSE_RE, PERMIT_RE, METRIC_FIRST_RE) for m in rx.finditer(text)})
     for k, p in enumerate(starts):
         end = min(starts[k + 1] if k + 1 < len(starts) else len(text), p + 900)
         clause = text[p:end]
         metric = _metric(clause[:250])
         if not metric:
+            continue
+        # maintenance covenants are tested on a schedule; incurrence tests ('may incur … if, after giving pro forma effect, the Secured
+        # Leverage Ratio would not exceed …') are not covenants on the outstanding loan
+        first_num = RATIO_RE.search(clause) or PCT_RE.search(clause) or USD_RE.search(clause)
+        lead = clause[:first_num.start()] if first_num else clause[:400]
+        under_heading = re.search(r"financial\s+covenants?", text[max(0, p - 1500):p], re.I)
+        if INCURRENCE_RE.search(lead) or not (under_heading or MAINT_RE.search(text[max(0, p - 300):p + 600])):
             continue
         units, vals = "x", [float(a or b) for a, b in RATIO_RE.findall(clause)]
         vals = [v for v in vals if 0.5 <= v <= 15]
@@ -92,6 +112,8 @@ def extract_covenants(text: str) -> list[dict]:
             vals = [v for v in vals if v >= 1e5]
         if not vals:
             continue
+        if units == "x" and metric in ("min_ebitda", "min_liquidity", "min_tangible_net_worth"):
+            metric = "other_ratio"  # a ratio test whose name the TYPES list does not know (e.g. 'Consolidated EBITDA to Senior Debt')
         head = clause[:400]
         mx, mn = MAX_RE.search(head), MIN_RE.search(head)
         if mx and (not mn or mx.start() < mn.start()):
@@ -126,6 +148,12 @@ class EdgarCovenants(Source):
     granularity = "borrower"
     history = "2015"
     notes = "Latest agreement per company-year; HTML deleted after parsing. Amendments may restate only changed covenants."
+
+    @property
+    def text_dir(self) -> Path:
+        d = self.raw / "text"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
 
     @property
     def parsed_dir(self) -> Path:
@@ -180,13 +208,15 @@ class EdgarCovenants(Source):
         changed = []
         for r in pick.itertuples():
             out = self.parsed_dir / f"{r.cik}_{r.adsh}_{r.file}.json"
-            if out.exists():
+            txt = self.text_dir / f"{r.cik}_{r.adsh}_{r.file}.txt.gz"
+            if txt.exists():
                 continue
             url = f"https://www.sec.gov/Archives/edgar/data/{r.cik}/{r.adsh.replace('-', '')}/{r.file}"
             dest = self.raw / "docs" / f"{r.cik}_{r.adsh}_{r.file}"
             try:
                 download(url, dest, sess=ctx.sess, immutable=True)
                 text = clean_text(dest.read_text(encoding="utf-8", errors="replace"))
+                txt.write_bytes(gzip.compress(text.encode("utf-8")))  # re-parsable without re-downloading
                 covs = extract_covenants(text)
                 head = text[:3000].lower()
                 out.write_text(json.dumps({"meta": {**r._asdict(), "url": url, "chars": len(text),
@@ -203,8 +233,13 @@ class EdgarCovenants(Source):
 
     def transform(self, ctx: RunContext, changed: list[Path] | None) -> Iterator[Frame]:
         rows = []
+        code_mtime = Path(__file__).stat().st_mtime
         for f in sorted(self.parsed_dir.glob("*.json")):
             d = json.loads(f.read_text())
+            txt = self.text_dir / (f.name[:-5] + ".txt.gz")
+            if txt.exists() and f.stat().st_mtime < code_mtime:  # extractor changed since this doc was parsed: re-parse from stored text
+                d["covenants"] = extract_covenants(gzip.decompress(txt.read_bytes()).decode("utf-8"))
+                f.write_text(json.dumps(d))
             m, covs = d["meta"], d["covenants"]
             if not covs:
                 continue

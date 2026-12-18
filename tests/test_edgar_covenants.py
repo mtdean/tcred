@@ -35,3 +35,32 @@ def test_percent_leverage_and_liquidity():
     assert (c["units"], c["threshold"]) == ("percent", 60.0)
     c = one("The Borrower shall maintain Liquidity of not less than $25,000,000 at all times.")
     assert (c["covenant_type"], c["comparator"], c["units"], c["threshold"]) == ("min_liquidity", "min", "usd", 25e6)
+
+
+def test_permit_items_and_metric_first_sentences():
+    c = one("7.11 Financial Covenants. (a) Consolidated Interest Coverage Ratio. Permit the Consolidated Interest Coverage Ratio as of the end of any period of "
+            "four consecutive fiscal quarters of the Borrowers to be less than 3.00 to 1.00.")
+    assert (c["covenant_type"], c["comparator"], c["threshold"]) == ("interest_coverage", "min", 3.0)
+    c = one("The Total Net Leverage Ratio as of the last day of any fiscal quarter shall not exceed 4.25 to 1.00.")
+    assert (c["covenant_type"], c["comparator"], c["threshold"]) == ("net_leverage", "max", 4.25)
+
+
+def test_pricing_grid_is_not_a_covenant():
+    assert extract_covenants("Applicable Rate Pricing Level Consolidated Leverage Ratio Commitment Fee 1 < 1.0:1.0 0.25% 2 >= 1.0:1.0 but < 1.5:1.0 0.30% "
+                             "3 >= 1.5:1.0 0.35%. Total Leverage Ratio: ABR Spread Category 1 <= 1.25 to 1.00 0.75 %") == []
+
+
+def test_ebitda_to_fixed_charges_is_fccr():
+    c = one("The Borrower shall not permit the ratio of Consolidated EBITDA to Consolidated Fixed Charges as of the last day of any fiscal quarter to be less than 1.25 to 1.00.")
+    assert c["covenant_type"] == "fixed_charge_coverage"
+
+
+def test_incurrence_test_is_not_a_maintenance_covenant():
+    assert extract_covenants("The Borrower may incur Incremental Term Loans so long as, after giving pro forma effect thereto, the Borrower shall not permit the "
+                             "Secured Leverage Ratio to exceed 4.25 to 1.00.") == []
+
+
+def test_items_under_financial_covenants_heading():
+    c = extract_covenants("7.11 Financial Covenants. (a) Fixed Charge Coverage Ratio. Permit on a consolidated basis the Fixed Charge Coverage Ratio to be less "
+                          "than 2.00 to 1.0. (b) Total Lease Adjusted Leverage Ratio. Permit the Total Lease Adjusted Leverage Ratio at any time to be greater than 4.50 to 1.0")
+    assert {(x["covenant_type"], x["comparator"], x["threshold"]) for x in c} == {("fixed_charge_coverage", "min", 2.0), ("total_leverage", "max", 4.5)}
