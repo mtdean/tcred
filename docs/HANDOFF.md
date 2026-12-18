@@ -26,8 +26,7 @@ to-do list across sessions.
       sponsor/borrower-group factor needs it; public data only gives free-text sponsor hints).
 - [ ] **CLO positions**: decide whether `ccflows` consumes this engine's collateral loss paths
       (planned route) or CLO collateral is run as a separate tape.
-- [ ] **Alert routing / scheduling** on the work box (launchd as in `oil-and-gas/scripts/`) and
-      where the HTML monitor and JSON endpoints for TCRED should be served from.
+- [ ] **Alert routing / scheduling** on the work box (launchd as here). Monitor: the TCRED plugin (above); JSON endpoints come from TCRED's `/api/fred/history/<series_id>` for the `CC_*` series.
 
 ## Work queue (agreed 2026-12-18; work top to bottom, update status here as each lands)
 
@@ -57,7 +56,7 @@ CourtListener API token: provided 2026-12-18, in `.env` (not in git) — move it
 - [x] CDFI Fund TLR → `loans` / `credit_events` (all six releases; cross-release status transitions still to do since org_id is masked).
 - [x] Treasury SSBCI 1.0/2.0, Fed MSLP tape + MS Facilities anchors, EXIM authorizations, daily ETF holdings archiver.
 - [x] Daily job installed on this Mac 2026-12-18 (launchd `com.corpcredit.update`, 02:30 daily: etf_holdings incl. JAAA, fred, edgar_events, warn; all sources on the 5th; logs in `logs/update-*.log`). Runs only while the Mac is awake: move it to an always-on machine if one exists.
-- [ ] Published dashboard refresh: the daily job runs `export-dashboard`; re-uploading the JSON files to the artifact needs Claude (Artifact tool) or a scheduled routine — set one up (`/schedule`) once the job is installed. Mapping in `config/dashboard_artifact.json`.
+- [x] Dashboards → the situation monitor (TCRED, `../situation-monitor`), decision 2026-12-18. corp-credit writes `data/dashboard_export/tcred_series.json` (`corpcredit export-tcred`, daily job; series defined in `models/tcred_export.py`); TCRED's `plugins/corpcredit.py` ingests it into seven Macro-tab panels (BDC non-accruals, FJC business bankruptcies, WARN, SNC, Z.1 holders, credit-cycle factor, cov-lite share). On the work computer: copy the plugin, set `CORPCREDIT_EXPORT` in TCRED's `.env` if the repos are not siblings, restart TCRED. The Claude Data dashboard artifact (`config/dashboard_artifact.json`) is superseded — no refresh routine needed.
 - [ ] Alert thresholds in `dashboard_export.alerts` are first guesses (e.g. loan-fund holdings priced below 90 reads critical at 12 %); tune to the desk's view.
 - [ ] MSLP borrower names → bankruptcy / UCC / WARN matching for borrower-level default labels.
 - [x] EDGAR EFTS event stream → `credit_events`; XBRL frames revolver utilisation panel → `loan_observations` (FS&Notes facility-level facts still to do).

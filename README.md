@@ -1,83 +1,91 @@
 # corp-credit — corporate loan credit performance data + loan-level portfolio Monte Carlo
 
-Sibling of `../oil-and-gas` for the corporate side of the ABF book: single-name middle-market /
-direct-lending loans and broadly syndicated loans. Pulls every public source of corporate loan
-credit performance into a Parquet + DuckDB warehouse, and (phase 2) runs grounded Monte Carlo on
-PD / EAD / LGD / migration / prepayment per loan to produce loss and return distributions,
-diversification metrics and trend forecasts.
+Sibling of `../oil-and-gas` for the corporate side of the ABF book: middle-market / direct-lending loans, broadly syndicated
+loans, bank C&I and small-business lending. Pulls the public sources of corporate credit performance into a Parquet + DuckDB
+warehouse (32 sources, ~35M rows) and runs grounded Monte Carlo on PD / EAD / LGD / migration / prepayment per loan. Built on a
+personal machine against public data; `docs/HANDOFF.md` is the to-do list for the work computer.
 
 ```
-corpcredit list                 # sources and status
-corpcredit update               # fetch + transform every active source (incremental)
-corpcredit update bdc --force   # rebuild one source
+corpcredit list                 # sources, status, cadence, history
+corpcredit update [src ...]     # fetch + transform (incremental); --force rebuilds, --transform-only re-parses raw files
 corpcredit status               # rows per table / source
-corpcredit sql "select ..."     # query the warehouse
+corpcredit sql "select ..."     # query the warehouse (views over data/parquet)
+corpcredit data-dictionary      # regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per source)
 corpcredit simulate --tape examples/tape_example.json --scenario severe --sims 5000 --json out.json --html out.html
-corpcredit nowcast             # systematic credit factor Z_t: default-implied (C&I charge-offs 1985+) + indicator composite; enables --scenario current
-corpcredit calibrate           # grounding checks on the loaded panels: SBA implied rho, SBA 5y PD model AUC, severity by year
-corpcredit distributions --html reports/distributions.html   # PD by characteristic (SBA, N-PORT, BDC), seasoning, LGD fits, factor shape, revolver utilisation
-corpcredit export-dashboard    # JSON datasets (series, watchlists, alert board) for the published Corporate Credit Monitor: https://claude.ai/artifact/Qb5JB1V5NmfpKbPUySAWAr
-corpcredit dashboard           # dashboards/corp_monitor.html (local self-contained copy): credit cycle, bank C&I, SLOOS, spreads, loan-fund stress, SBA, revolvers, 8-K events
+corpcredit nowcast              # systematic credit factor Z_t (default-implied 1985+ and indicator composite); enables --scenario current
+corpcredit calibrate            # grounding checks: SBA rho / PD model, severity, PIT backtest, engine vs Fed DFAST portfolios
+corpcredit distributions --html reports/distributions.html   # PD by characteristic, LGD fits, factor shape, EAD / CCF, plan recoveries, covenants
+corpcredit mslp-match           # Main Street Lending Program borrowers -> bankruptcy filings (default labels)
+corpcredit export-tcred         # series for the situation monitor (TCRED) plugin
+corpcredit export-dashboard | dashboard   # older JSON datasets / self-contained HTML monitor
 ```
 
 ## Quick start
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-cp .env.example .env            # FRED_API_KEY, SEC_USER_AGENT (read from ../situation-monitor/.env when missing)
+cp .env.example .env            # FRED_API_KEY, SEC_USER_AGENT (falls back to ../situation-monitor/.env), COURTLISTENER_TOKEN
 .venv/bin/corpcredit update
-.venv/bin/corpcredit sql "select * from macro_latest where series_id like 'fred:COR%'"
 .venv/bin/pytest -q
+zsh scripts/install_launchd.sh  # daily 02:30 job (ETF / CLO archive, FRED, 8-K events, WARN, CourtListener cases; all sources on the 5th)
 ```
 
-## What is loaded today (~27.7M rows)
+## What is loaded
 
-| source | table(s) | grain | rows |
-|---|---|---|---|
-| `nport` SEC N-PORT bulk (28 quarterly zips) | `loans`, `loan_observations` | corporate loan holding × quarter, ~250 loan funds / 1,544 holders, 2019-09 → 2026-07; price, IS_DEFAULT / arrears / PIK flags, LoanX-CUSIP-ISIN `loan_key` | 348k loans, 1.92M observations |
-| `bdc` SEC BDC schedules of investments | `loans`, `loan_observations` | holding × quarter, 197 BDCs, 2021-09 → 2026-09 | 374k loans, 800k observations |
-| `sba` SBA 7(a) + 504 FOIA tapes | `loans`, `credit_events` | loan, FY1991 → 2026, charge-off date + amount, payoff date | 1.9M loans, 1.54M events |
-| `fdic` FDIC BankFind financials | `bank_quarter` | bank × quarter C&I loans / charge-offs / recoveries / past due / nonaccrual, 1984Q1 → 2026Q2 | 18.6M |
-| `cdfi` CDFI Fund transaction-level reports (6 releases) | `loans`, `credit_events` | business loan, FY2015–2022, rate / term / NAICS / status snapshot | 1.59M loans, 383k events |
-| `ssbci` Treasury SSBCI 1.0 + 2.0 | `loans`, `credit_events` | small-business loan 2011–2024 with `SSBCI Funds Lost` | 30k loans, 212 charge-offs |
-| `mslp` Fed Main Street Lending Program | `loans`, `reference_tables` | 1,831 named mid-market loans (2020) + LLC charge-off anchors | 1.8k |
-| `exim` EXIM Bank authorizations | `loans` | 53k deals FY2007+, approved / disbursed / outstanding (utilisation) | 53k |
-| `etf_holdings` SRLN + FTSL daily holdings | `loans`, `loan_observations` | ~570 BSL loans per day by LoanX id; archive starts 2026-11-19 | grows daily |
-| `edgar_events` EDGAR full-text search | `credit_events` | 8-K bankruptcy (Item 1.03), triggering events (2.04), forbearance, event of default per filer, 2010+ | 6.1k events (2,056 bankruptcies) |
-| `edgar_revolvers` XBRL frames | `loans`, `loan_observations` | public-company revolver capacity vs drawn by quarter, 2009+ (utilisation / CCF evidence) | 6.7k company-quarters |
-| `edgar_fundamentals` XBRL frames | `borrower_financials` | annual public-company debt, EBITDA proxy, interest, assets → leverage and coverage, FY2009–2025 | 129k company-years, 16k companies |
-| `edgar_sic` financial statement data sets | `entities` | CIK → SIC / state for XBRL filers | 13.5k entities |
-| `fred` C&I charge-offs / delinquency, SLOOS, spreads, rates, cycle drivers | `macro_series` | 38 series, 1985+ | 118k |
-| `nrsro_ex1` Form NRSRO Exhibit 1 (Moody's, S&P, Fitch 2026) | `reference_tables` | 1/3/10-year transition + default matrices, 10 asset classes | 25k cells |
-| `refs` published anchors (S&P 1981-2024 matrix and curves, Moody's recoveries, Basel / Lopez ρ, LEQ studies, DFAST) | `reference_tables` | hand-keyed with publisher / edition / window | 174 |
+**`docs/data_dictionary.md`** (generated) lists every table × source with row counts, date ranges, column fill rates, codes and
+`extra` JSON keys. **`docs/sources.md`** is the acquisition reference (URLs, gotchas, caveats, results) for each source. In brief:
 
-Derived views: `fund_holdings_quarterly` (stress / PIK / price trend by source), `loan_mark_dispersion` (cross-fund marks per loan), `loan_transitions`, `bank_ci_quarterly` + `ci_aggregate` (FDIC flows and rates), `sba_vintage` + `sba_chargeoffs_monthly`, `macro_latest`.
+| area | sources |
+|---|---|
+| Loan-level marks & status | `nport` (loan funds, 1.9M loan-quarters), `bdc` (BDC schedules, 800k; non-accruals from XBRL footnotes), `etf_holdings` (SRLN / FTSL loans, JAAA CLO tranches, daily) |
+| Government loan tapes | `sba` (1.9M loans, charge-offs), `cdfi`, `ssbci`, `mslp` (2020 mid-market cohort), `exim` |
+| Public-company debt & events | `edgar_debt` (253k facilities: revolver capacity / drawn, margins), `edgar_revolvers`, `edgar_fundamentals`, `edgar_sic`, `edgar_events` (8-K bankruptcy / default), `edgar_covenants` (9.9k maintenance covenants), `edgar_plans` (ch 11 plan recoveries), `edgar_petition` (petition-date revolver balances) |
+| Bankruptcy courts | `courtlistener_bk` (184k business filings, all courts), `fjc_bankruptcy` (234k cases: chapter, size, disposition), `courtlistener_cases` (private case outcomes via API, budgeted) |
+| Ratings & reference | `refs` (S&P / Moody's / Basel anchors), `nrsro_ex1` (agency 1/3/10-year matrices), `rating_history` (Egan-Jones 17g-7 actions), `dfast` (Fed stress test results, scenarios, modeled loss rates, hypothetical portfolios) |
+| Aggregates & signals | `fred` (C&I, SLOOS, spreads, Z.1 holders), `fdic` (bank × quarter, 1984+), `snc` (Shared National Credit 1989+), `census_bds` (firm death rates), `ct_ucc` (CT liens), `warn` (WARN notices) |
+
+Derived views: `fund_holdings_quarterly`, `loan_mark_dispersion`, `loan_transitions`, `bank_ci_quarterly`, `ci_aggregate`, `sba_vintage`,
+`sba_chargeoffs_monthly`, `macro_latest`, `systematic_factor`. Model outputs in `data/parquet/models/` (distributions, calibration, mslp_match).
 
 ## The engine (`corpcredit simulate`)
 
-JSON tape in (`docs/tape.schema.json`; `examples/tape_example.json` is a synthetic 74-facility direct-lending book) → loss and return distributions, per-loan ES contributions, concentration, fan charts, HTML report. Per loan: cohort PD curve by rating (S&P 1981-2024, middle-market × 1.3), monthly migration on the S&P generator, EAD = funded + CCF × undrawn + PIK accretion, mixture LGD by lien / segment with a systematic link, borrower-level prepayment with spread incentive, call protection, MTM off a rating-indexed spread curve. Dependence: one latent variable per borrower-month with market, industry and sponsor / borrower-group factors; ρ blends the Basel formula with segment anchors calibrated so a single-B book reproduces S&P's 1981-2024 annual default-rate dispersion (`tests/test_engine.py`). Scenarios: `base` (stochastic cycle), `ttc`, `current` (starts at the nowcast Z and mean-reverts), `mild` / `adverse` / `severe` / `depression` (systematic paths calibrated to 5 / 7 / 11 / 15 % speculative-grade default at the trough, DFAST-shaped), or a JSON scenario with your own `z_path`, `sofr_path`, `spread_mult`. 2,000 paths × 74 loans × 67 months runs in ~7 s.
+JSON tape in (`docs/tape.schema.json`; `examples/tape_example.json` is a synthetic 74-facility direct-lending book) → loss and return
+distributions, per-loan ES contributions, concentration, fan charts, HTML report. Per loan: cohort PD curve by rating (S&P 1981–2024,
+middle-market × 1.3), monthly migration, EAD = funded + CCF × undrawn + PIK (revolver CCF **38 %**, desk decision 2026-12-18), mixture
+LGD by lien / segment with a systematic link, prepayment with spread incentive, call protection, MTM off a rating-indexed spread curve.
+Dependence: one latent variable per borrower-month with market, industry and sponsor factors; ρ calibrated so a single-B book
+reproduces S&P's default-rate dispersion.
 
-The published **Corporate Credit Monitor** (https://claude.ai/artifact/Qb5JB1V5NmfpKbPUySAWAr, a Claude Data dashboard; private until shared) shows the alert board, credit-cycle charts, loan-fund stress, four watchlists (newly flagged loans, biggest mark-downs, recent 8-K bankruptcies, BDC holdings below 80 or non-accrual), SBA and public-company panels; every figure links to its dataset file and the SQL that produced it. `corpcredit export-dashboard` regenerates the datasets; `config/dashboard_artifact.json` maps them to the artifact's files. `corpcredit dashboard` writes a self-contained monitor page (same style as the oil monitor) with the Z nowcast, FDIC vs FRED C&I cycle, SLOOS, spreads, N-PORT / BDC stress and PIK trends, SBA charge-offs and vintage losses, public-company revolver utilisation and 8-K distress filings. `corpcredit nowcast` builds the systematic factor history (default-implied from C&I charge-offs since 1985, plus an indicator composite from SLOOS, delinquency, spreads, N-PORT stress, BDC PIK and SBA charge-off counts) and its AR(1) projection; view `systematic_factor`. `corpcredit distributions` measures default rates by characteristic (SBA by industry / size / term / age, N-PORT by price / spread / maturity, BDC by spread / PIK), the SBA seasoning curve, LGD distribution fits (beta vs mixture), the systematic factor's shape and revolver utilisation, writes them to `reference_tables` (publisher `corpcredit_fit`) and the engine reads the small-business PD, seasoning and price-implied PD floor from them. `corpcredit calibrate` runs the grounding checks on the loaded panels (SBA implied asset correlation by vintage and calendar year, an out-of-time SBA 7(a) PD model with AUC and decile lift, loss-given-charge-off by year, FDIC aggregate implied ρ).
+Scenarios: `base` (stochastic cycle), `ttc`, `current` (from the nowcast), `mild` / `adverse` (5 / 7 % SG default at the trough),
+`severe_agency` (11 %, the agency-history peak), **`severe` — calibrated to the Fed's supervisory severely adverse loss rates** on its
+hypothetical corporate portfolios (trough z = −2.79, ~22 % SG default; engine 2.4 / 4.9 / 8.5 % vs Fed 2.1 / 5.8 / 8.5 % over 9 quarters;
+re-fit with `calibrate.calibrate_severe_to_dfast`), `depression` (0.5 sd beyond severe), or a JSON scenario (`z_path`, `sofr_path`, `spread_mult`).
 
-Not yet: importance sampling for 99.9 % tails, stochastic revolver utilisation, CLO handoff to `ccflows`, cross-release CDFI status transitions, MSLP name-matching. See `docs/HANDOFF.md`.
+## Dashboards
+
+Charts live in the situation monitor (TCRED, `../situation-monitor`): `corpcredit export-tcred` writes
+`data/dashboard_export/tcred_series.json` and TCRED's `plugins/corpcredit.py` turns it into Macro-tab panels (BDC non-accruals, business
+bankruptcies, WARN, SNC, Z.1 holders, credit-cycle factor, cov-lite share). Add series in `src/corpcredit/models/tcred_export.py`.
 
 ## Read these
 
-* `docs/design.md` — the data reality (what is and is not loan-level), schema, modeling layer (PD/EAD/LGD, copula, simulation, scenarios), grounding tests, productionization phases.
-* `docs/sources.md` — verified catalogue of every source with URLs, grain, format, gotchas, dead ends.
-* `docs/research/` — six research reports: leveraged loan / private credit sources; bank regulatory and loan tapes; rating agency studies; calibration parameters and open code; deeper free sources (CDFI, SSBCI, MSLP, EFTS, claims-agent dockets); paid vendor landscape with integration routes.
-* `docs/HANDOFF.md` — what needs the work computer (internal grade map, desk tape SchemaMap, licensed feeds) and the public-data to-do list.
-* `docs/tape.schema.json` — the JSON loan tape the simulation engine will consume.
+* `docs/HANDOFF.md` — work queue, decisions taken, what needs the desk (tape, grade map, licensed feeds).
+* `docs/data_dictionary.md` — generated field reference for every table and source.
+* `docs/sources.md` — every source: URLs, grain, format, gotchas, results, dead ends.
+* `docs/design.md` — data reality, schema, modeling layer, grounding tests.
+* `docs/research/` — six research reports (leveraged loans / private credit, bank regulatory, rating agencies, calibration parameters, deeper free sources, vendors).
+* `docs/tape.schema.json` — the loan tape the engine consumes.
 
 ## Layout
 
 ```
 src/corpcredit/
-  paths.py http.py storage.py schema.py   # same skeleton as ogdata: manifest-driven fetch, Parquet lake, DuckDB views
-  sources/{fred,bdc,nport,sba,fdic,nrsro_ex1,cdfi,ssbci,mslp,exim,etf_holdings,refs}.py   # Source subclasses: fetch() + transform()
-scripts/update.sh, install_launchd.sh      # daily incremental run (needed for the ETF archive)
-  reference/parameters.json               # hand-keyed published anchors with publisher / edition / universe / window
-  models/{tape,params,migration,scenarios,simulate,metrics,report}.py   # the engine
-  models/{nowcast,calibrate,dashboard}.py   # Z nowcast, grounding checks, monitor page
-data/   raw/<source>/  parquet/<table>/source=<src>/  warehouse.duckdb  manifest.json  runs.jsonl   (git-ignored)
+  paths.py http.py storage.py schema.py registry.py cli.py   # manifest-driven fetch, Parquet lake, DuckDB views, canonical schema
+  courtlistener.py datadict.py                               # budgeted CourtListener client; data dictionary generator
+  sources/*.py                                               # one Source per data set: fetch() + transform() (docstring = what it is)
+  reference/parameters.json                                  # hand-keyed published anchors
+  models/{tape,params,migration,scenarios,simulate,metrics,report}.py      # the engine
+  models/{nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,tcred_export,dashboard,dashboard_export}.py
+scripts/update.sh install_launchd.sh com.corpcredit.update.plist         # daily job
+data/  raw/<source>/  parquet/<table>/source=<src>/  warehouse.duckdb  manifest.json  runs.jsonl   (git-ignored)
 ```

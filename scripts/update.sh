@@ -18,6 +18,8 @@ fi
 STATUS=$?
 .venv/bin/corpcredit build-db >> "$LOG" 2>&1
 .venv/bin/corpcredit export-dashboard >> "$LOG" 2>&1 || echo "export-dashboard failed" >> "$LOG"
+.venv/bin/corpcredit export-tcred >> "$LOG" 2>&1 || echo "export-tcred failed" >> "$LOG"            # situation monitor (TCRED) plugin input
+.venv/bin/corpcredit data-dictionary >> "$LOG" 2>&1 || echo "data-dictionary failed" >> "$LOG"      # docs/data_dictionary.md
 .venv/bin/corpcredit status >> "$LOG" 2>&1
 find logs -name 'update-*.log' -mtime +60 -delete
 exit $STATUS

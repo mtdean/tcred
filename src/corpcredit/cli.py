@@ -109,6 +109,8 @@ def main(argv=None):
     sm.add_argument("--json"); sm.add_argument("--html")
     sm.set_defaults(fn=cmd_simulate)
     sp.add_parser("calibrate", help="grounding checks on the loaded panels: SBA implied rho, SBA PD model AUC, severity").set_defaults(fn=cmd_calibrate)
+    sp.add_parser("export-tcred", help="write data/dashboard_export/tcred_series.json for the situation monitor (TCRED) plugin").set_defaults(fn=cmd_export_tcred)
+    sp.add_parser("data-dictionary", help="regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per table and source)").set_defaults(fn=cmd_data_dictionary)
     sp.add_parser("mslp-match", help="match Main Street Lending Program borrowers to bankruptcy filings (CourtListener + EDGAR) -> default labels").set_defaults(fn=cmd_mslp_match)
     db = sp.add_parser("dashboard", help="build dashboards/corp_monitor.html (credit cycle, loan-fund stress, SBA, revolvers, 8-K events)")
     db.add_argument("--out"); db.set_defaults(fn=cmd_dashboard)
@@ -184,6 +186,22 @@ def cmd_nowcast(args):
     p = nowcast.save(df)
     _build_views_retry()
     print(nowcast.summary_text(df))
+    print(f"-> {p}")
+
+
+def cmd_export_tcred(args):
+    from .models import tcred_export
+    con = storage.connect(read_only=True)
+    p = tcred_export.build(con)
+    con.close()
+    print(f"-> {p}")
+
+
+def cmd_data_dictionary(args):
+    from . import datadict
+    con = storage.connect(read_only=True)
+    p = datadict.build(con)
+    con.close()
     print(f"-> {p}")
 
 
