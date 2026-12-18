@@ -203,6 +203,13 @@ def ead(con) -> dict:
             out["facility_level"] = _ead_panel(f)
     except Exception:
         pass
+    try:  # pre-default CCF: revolvers of companies that later file an 8-K bankruptcy / default (models/ccf.py)
+        from . import ccf
+        s = ccf.study(con)
+        s.pop("_pairs", None)
+        out["pre_default_ccf"] = s
+    except Exception as e:
+        out["pre_default_ccf"] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
     return out
 
 
@@ -305,6 +312,13 @@ def to_reference_rows(res: dict) -> pd.DataFrame:
         add(f"pd_{pub.get('horizon_months', 24)}m_by_leverage", "public_company", r["lev_bucket"], r["rate"], n=r["n"])
     for r in pub.get("by_industry", []):
         add(f"pd_{pub.get('horizon_months', 24)}m_by_industry", "public_company", r["industry"], r["rate"], n=r["n"])
+    pc = (res.get("ead") or {}).get("pre_default_ccf") or {}
+    for key in ("all_defaults", "bankruptcy", "control_non_defaulters"):
+        s = pc.get(key) or {}
+        if s.get("n"):
+            add("ead_ccf", "public_revolver_12m_cohort", key, s["mean_trunc01"], n=s["n"],
+                extra={"pooled": s["pooled"], "median": s["median"], "p75": s["p75"], "p90": s["p90"], "ci": s.get("ci"),
+                       "basis": "edgar_debt facility revolvers x edgar_events defaults; CCF=(D_d-D_r)/(L_r-D_r), truncated [0,1]; final pre-petition draws missed"})
     z = res.get("systematic", {}).get("z_chargeoff_fred")
     if z:
         add("systematic_factor", "us_ci", "student_t_df", z["student_t_df"]); add("systematic_factor", "us_ci", "skew", z["skew"]); add("systematic_factor", "us_ci", "ar1_phi_quarterly", z["ar1_phi_quarterly"])
@@ -359,8 +373,12 @@ def summary_text(res: dict) -> str:
         d = f.get("draw_change_2019Q4_to_2020Q1")
         L.append(f"Revolver utilisation (facility level, FS&Notes, n={f['n_obs']:,} facility-quarters, {f['n_companies']:,} facilities): median {f['utilisation_quantiles']['0.5']:.0%}, p90 {f['utilisation_quantiles']['0.9']:.0%}, zero-drawn {f['share_undrawn_zero']:.0%}"
                  + (f"; 2020Q1 draw (n={d['n']:,}): mean +{d['mean']:.1%} pts, p90 +{d['p90']:.0%}, CCF proxy {d['ccf_proxy_mean_of_undrawn']:.0%}" if d else ""))
+    pdc = e.get("pre_default_ccf") or {}
+    if "all_defaults" in pdc:
+        from . import ccf
+        L.append(ccf.summary_text(pdc))
     pr = (res.get("lgd") or {}).get("ch11_plan_recovery_by_bucket") or {}
     if pr:
-        order = ["abl_revolver", "first_lien", "second_lien", "unsecured_notes", "general_unsecured", "subordinated", "equity"]
+        order =["abl_revolver", "first_lien", "second_lien", "unsecured_notes", "general_unsecured", "subordinated", "equity"]
         L.append("Chapter 11 plan recoveries (disclosure statements, cases; mean / median): " + ", ".join(f"{b} {pr[b]['mean']:.0%}/{pr[b]['median']:.0%} (n={pr[b]['n_cases']})" for b in order if b in pr))
     return "\n".join(L)

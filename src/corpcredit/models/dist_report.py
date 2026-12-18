@@ -56,6 +56,18 @@ def write_html(res: dict, path: str | Path) -> Path:
         for k in ("draw_change_2019Q4_to_2020Q1", "draw_change_2019Q4_to_2020Q2"):
             if k in fl:
                 d = fl[k]; etxt += f"<p>facility {k.replace('_', ' ')}: mean change {d['mean']:+.1%} pts (p90 {d['p90']:+.1%}); {d['share_up_10pts']:.0%} drew ≥10 pts; CCF proxy {d['ccf_proxy_mean_of_undrawn']:.0%} (n={d['n']:,}).</p>"
+    pdc = ea.get("pre_default_ccf") or {}
+    if "all_defaults" in pdc and pdc["all_defaults"].get("n"):
+        a, b, c = pdc["all_defaults"], pdc["bankruptcy"], pdc["control_non_defaulters"]
+        ci = (a.get("ci") or {}).get("mean_trunc01_90") or [float("nan")] * 2
+        etxt += (f"<p><b>Pre-default CCF</b> ({pdc['horizon_months']}-month cohort, revolvers of companies that later filed an 8-K bankruptcy / default; "
+                 f"{a['n']} episodes): mean {a['mean_trunc01']:.0%} (90% CI {ci[0]:.0%}–{ci[1]:.0%}), pooled {a['pooled']:.0%}, median {a['median']:.0%}, p90 {a['p90']:.0%}; "
+                 f"bankruptcies {b['mean_trunc01']:.0%} (n={b['n']}); non-defaulting control {c['mean_trunc01']:.0%} (pooled {c['pooled']:.0%}, n={c['n']:,}). "
+                 f"Utilisation {a['u_r_median']:.0%} → {a['u_d_median']:.0%}. Draws in the weeks between the last report and the petition are not observed "
+                 f"(CCF by gap: " + ", ".join(f"{k} {v.get('mean_trunc01', float('nan')):.0%}" for k, v in pdc["by_gap"].items()) + "), so this is a lower bound.</p>")
+        upath = sorted(pdc.get("utilisation_path") or [], key=lambda r: -r["q_before"])
+        if upath:
+            etxt += "<p>Median utilisation by quarters before default: " + ", ".join(f"q−{r['q_before']} {r['median_u']:.0%}" for r in upath) + ".</p>"
     pr = lg.get("ch11_plan_recovery_by_bucket") or {}
     if pr:
         rows = "".join(f"<tr><td>{html.escape(b)}</td><td class=mono>{v['n_cases']}</td><td class=mono>{v['mean']:.0%}</td><td class=mono>{v.get('median', float('nan')):.0%}</td><td class=mono>{v.get('p25', float('nan')):.0%}–{v.get('p75', float('nan')):.0%}</td><td class=mono>{v.get('share_zero', 0):.0%}</td><td class=mono>{v.get('share_full', 0):.0%}</td></tr>" for b, v in pr.items())
