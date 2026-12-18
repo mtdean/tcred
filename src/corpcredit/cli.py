@@ -101,7 +101,7 @@ def main(argv=None):
     q.set_defaults(fn=cmd_sql)
     sm = sp.add_parser("simulate", help="loan-level portfolio Monte Carlo on a JSON tape (docs/tape.schema.json)")
     sm.add_argument("--tape", required=True)
-    sm.add_argument("--scenario", default="base", help="base|ttc|mild|adverse|severe|depression or a scenario .json")
+    sm.add_argument("--scenario", default="base", help="base|ttc|mild|adverse|severe (Fed DFAST-calibrated)|severe_agency (11%% SG default)|depression or a scenario .json")
     sm.add_argument("--sims", type=int, default=2000); sm.add_argument("--seed", type=int, default=7)
     sm.add_argument("--months", type=int, help="horizon (default: longest loan, max 120)")
     sm.add_argument("--t-df", type=float, default=None, help="Student-t copula degrees of freedom (default Gaussian)")

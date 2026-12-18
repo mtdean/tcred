@@ -34,7 +34,7 @@ LGD_DEFAULTS = {  # (lien, segment) -> mean LGD, sd, probability of near-full re
 }
 COV_LITE_LGD_ADD = (0.10, "Moody's 57 vs 66 (2023-25), LT 64 vs 75; S&P -11 pts")
 LGD_SYSTEMATIC_K = (0.35, "Frye-Jacobs k typically 0.2-0.9: LGD mean shifts by k*sd per unit of systematic factor")
-CCF_DEFAULTS = {"revolver": (0.45, "Araten-Jacobs 43%, Jacobs 39%, JLS 59.6%; Basel 40%"),
+CCF_DEFAULTS = {"revolver": (0.38, "desk decision 2026-12-18: 38% — public pre-default evidence 23% (last 10-Q, n=117) to 38% (petition date, n=21; models/ccf.py); literature Araten-Jacobs 43%, Jacobs 39%, JLS 59.6%; Basel 40%"),
                 "ddtl": (0.75, "no published study; 100% if within 12m of commitment expiry"),
                 "term_loan": (1.0, "funded"), "unitranche": (1.0, "funded"), "second_lien": (1.0, "funded"), "bond": (1.0, "funded"), "other": (1.0, "funded")}
 # Segment anchors are blended 50/50 with the Basel formula value for the loan's PD (and revenue) in ParameterSet._rho.

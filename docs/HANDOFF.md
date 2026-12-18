@@ -7,8 +7,7 @@ to-do list across sessions.
 
 ## TODO — needs the desk
 
-- [ ] **Decide how the severe scenario should relate to DFAST.** On the Fed's three hypothetical corporate portfolios the engine's `severe` expected loss is 3–5× below the Fed's severely adverse loss rate (typical book 1.5 % vs 5.8 % of utilised over 9 quarters); the Fed number is the engine's 97th–99th percentile. Options: (a) keep agency-TTC calibration and report DFAST as a tail comparator; (b) add a `dfast` scenario whose Z path reproduces the Fed portfolio loss rates; (c) treat internal-grade 'BB' as weaker than agency BB in `config/grade_map.json`. See `docs/sources.md` › `dfast`. Owner: desk.
-
+- [x] **Severe scenario = Fed DFAST** (desk decision 2026-12-18). `scenarios.named("severe")` now uses trough `SEVERE_DFAST_TROUGH_Z = -2.79`, fitted by `calibrate.calibrate_severe_to_dfast` (least squares on log ratios over the Fed's 2025 low / typical / high hypothetical portfolios): engine 9-quarter EL / utilised 2.40 / 4.89 / 8.45 % vs Fed 2.1 / 5.8 / 8.5 %; ~22 % one-year SG default at the trough. The old agency-based definition (11 % SG) is `severe_agency`; `depression` = trough − 0.5. **Re-run `calibrate_severe_to_dfast` and update the constant whenever PD / LGD parameters, CCFs or the Fed portfolios change** (each new Fed methodology year).
 - [ ] **Internal grade → agency rating map.** The engine's PD term structure is keyed to agency
       symbols (`reference_tables.transition_1y`, `cum_default`). Add `config/grade_map.json`:
       `{"internal_scale": "<name>", "map": {"1": "BB", "2": "BB-", ... }, "notes": "..."}` and point
@@ -51,7 +50,7 @@ Blocked on the user: CourtListener API token (private-case first-day declaration
 
 - [x] Pre-default CCF study (`models/ccf.py`, in `corpcredit distributions` → `ead.pre_default_ccf`, fitted rows `ead_ccf` / `public_revolver_12m_cohort`): 117 default episodes with a 12-month revolver pair; mean CCF 22 % (90 % CI 17–27 %), pooled 14 %, bankruptcies 24 %, vs 10 % / pooled 1 % for non-defaulters; median utilisation 27 % two years out → 53 % the quarter before default. Lower bound: draws between the last 10-Q and the petition are not observed (CCF 25 % when the gap ≤ 3 months, 13 % at 6–9 months); fully drawn facilities drop out by construction.
 - [x] Petition-date revolver balances → `edgar_petition` (bankruptcy 8-K Item 2.04 + first-day declarations); CCF with drawn-at-default = petition balance: 21 episodes, mean 38 % (90 % CI 25–50 %), pooled 35 %; on 17 episodes with both, pooled 18 % at the last 10-Q → 32 % at the petition.
-- [ ] Decide the engine's revolver CCF (45 %, `params.CCF_DEFAULTS`). Public evidence: 23 % (last 10-Q, n = 117, lower bound) to 38 % (petition date, n = 21, larger borrowers) vs 10 % for non-defaulters; literature 39–60 %. A 35–40 % default with a utilisation-dependent schedule is defensible; the desk's own revolver draw history is the better calibration. Owner: desk.
+- [x] **Revolver CCF = 38 %** (desk decision 2026-12-18; `params.CCF_DEFAULTS`), between the public pre-default evidence (23 % last 10-Q, 38 % petition date) and the literature (39–60 %). Revisit with the desk's own draw history.
 
 - [ ] Pre-existing test failure: `tests/test_engine.py::test_small_business_pd_uses_sba_industry_and_size` (seasoning hazard assertion `h[:12].mean() < 0.3 * h[36:48].mean()`); fails on the 2026-12-18 initial commit too.
 

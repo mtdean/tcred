@@ -33,10 +33,17 @@ def test_ttc_pin_is_below_stochastic_mean_for_low_grades(ps):
 
 
 def test_severe_scenario_hits_target_default_rate(ps):
-    # severe = 11 % 1y SG default at the trough; in the first 12 months z is still falling, so expect well above TTC and below 11 %
-    res = simulate(_tape(), ps, scenarios.named("severe", 60), sims=800, seed=3, horizon_months=24)
+    # severe_agency = 11 % 1y SG default at the trough; in the first 12 months z is still falling, so expect well above TTC and below 11 %
+    res = simulate(_tape(), ps, scenarios.named("severe_agency", 60), sims=800, seed=3, horizon_months=24)
     dr = (res.default_month >= 0).mean()
     assert 0.08 < dr < 0.30
+
+
+def test_scenario_ladder_is_ordered():
+    # adverse < severe_agency (11 % SG) < severe (Fed DFAST-calibrated) < depression, by trough depth
+    trough = {n: scenarios.named(n, 24).z_path.min() for n in ("adverse", "severe_agency", "severe", "depression")}
+    assert trough["adverse"] > trough["severe_agency"] > trough["severe"] > trough["depression"]
+    assert abs(trough["severe"] - scenarios.SEVERE_DFAST_TROUGH_Z) < 1e-9
 
 
 def test_middle_market_multiplier_and_lgd_haircut(ps):
@@ -69,9 +76,11 @@ def test_es_contributions_add_up_and_facilities_of_a_borrower_default_together(p
     assert abs(contrib - out["loss"]["es"]["99"]) / out["loss"]["es"]["99"] < 0.02
     tl = res.default_month[:, 0::2] >= 0; rv = res.default_month[:, 1::2] >= 0
     assert (tl == rv).mean() > 0.999                  # same borrower => same default event
-    # revolver EAD at default includes CCF * undrawn (0.45 * 150k) on top of funded 50k
+    # revolver EAD at default includes CCF * undrawn on top of funded 50k
+    from corpcredit.models.params import CCF_DEFAULTS
+    ccf = CCF_DEFAULTS["revolver"][0]
     ead_r = res.ead_at_default[:, 1::2][rv]
-    assert np.allclose(ead_r.min(), 5e4 + 0.45 * 1.5e5, rtol=0.02) or ead_r.min() > 1.0e5
+    assert np.allclose(ead_r.min(), 5e4 + ccf * 1.5e5, rtol=0.02) or ead_r.min() > 5e4 + 0.5 * ccf * 1.5e5
 
 
 def test_small_business_pd_uses_sba_industry_and_size(ps):

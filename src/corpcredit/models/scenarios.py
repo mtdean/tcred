@@ -5,8 +5,14 @@ M_t. Under the TTC calibration M_t ~ N(0,1) reproduces the agency cohort curves 
 a deterministic path for M_t (plus optional residual noise), which is exactly the Vasicek PIT conditioning.
 Named scenarios are calibrated so the implied 1-year speculative-grade default rate hits a target:
     z = (Φ⁻¹(PD_ttc) − √(1−ρ)·Φ⁻¹(PD_target)) / √ρ       with ρ = 0.15, PD_ttc = 3.5 % (S&P SG 1981-2024)
-Severe ≈ 10-12 % SG default (1991 / 2001-02 / 2009 peaks), adverse ≈ 6-7 %. Shapes: trough over 4-6 quarters, then
+Adverse ≈ 6-7 % SG default, `severe_agency` ≈ 11 % (1991 / 2001-02 / 2009 peaks). Shapes: trough over 4-6 quarters, then
 recovery to 0 over ~3 years, matching the DFAST severely adverse profile (unemployment peak at Q6-Q7).
+
+`severe` is calibrated to the Fed's supervisory stress test (desk decision 2026-12-18): its trough SEVERE_DFAST_TROUGH_Z is set by
+`calibrate.calibrate_severe_to_dfast` so the engine's 9-quarter expected loss on the Fed's three hypothetical corporate portfolios
+matches the Fed's published severely adverse loss rates (least squares on log ratios across low / typical / high). The trough implies
+~20-23 % one-year SG default at the bottom — about twice the 2009 peak, as the Fed scenario is meant to be. `depression` sits 0.5 sd
+below it. Re-run the calibration when PD / LGD parameters, CCFs or the Fed portfolios change.
 """
 from __future__ import annotations
 
@@ -17,6 +23,19 @@ from scipy.stats import norm
 
 SG_PD_TTC = 0.0354
 RHO_REF = 0.15
+# calibrated 2026-12-18 by calibrate.calibrate_severe_to_dfast (Fed 2025 portfolios, revolver CCF 38 %, 1,500 sims): engine / Fed = low 1.14, typical 0.84, high 0.99; ~22 % SG default at the trough
+SEVERE_DFAST_TROUGH_Z = -2.79
+SPREAD_K = {"mild": 0.4, "adverse": 0.8, "severe_agency": 1.5, "severe": 1.5, "depression": 2.0}
+
+
+def from_trough(name: str, T: int, z: float, note: str = "") -> "Scenario":
+    """Shaped DFAST-like path to trough `z` with residual noise 0.3 and proportional spread widening."""
+    path = shaped_path(T, z)
+    sm = 1 + (-path / abs(z)) * SPREAD_K.get(name, 1.5)
+    implied = float(norm.cdf((norm.ppf(SG_PD_TTC) - np.sqrt(RHO_REF) * z) / np.sqrt(1 - RHO_REF)))
+    return Scenario(name, z_path=path, z_resid_sd=0.3, spread_mult=sm,
+                    notes=[f"systematic trough z={z:.2f} => {implied:.0%} 1y SG default rate at the trough (rho {RHO_REF}, TTC {SG_PD_TTC:.1%})",
+                           "shape: 15-month decline, 3-month trough, 36-month recovery (DFAST-like)", "market spreads widen proportionally"] + ([note] if note else []))
 
 
 def z_for_target_pd(pd_target: float, pd_ttc: float = SG_PD_TTC, rho: float = RHO_REF) -> float:
@@ -79,15 +98,14 @@ def named(name: str, T: int) -> Scenario:
         from .nowcast import to_monthly_path
         path = to_monthly_path(pr["z_now"], pr["phi_quarterly"], T)
         return Scenario("current", z_path=path, z_resid_sd=0.6, notes=[f"starts at the nowcast z={pr['z_now']:+.2f} ({pr['last_quarter']}) and mean-reverts with phi={pr['phi_quarterly']:.2f}/quarter; residual sd 0.6 keeps cycle uncertainty"])
-    targets = {"mild": 0.05, "adverse": 0.07, "severe": 0.11, "depression": 0.15}
+    targets = {"mild": 0.05, "adverse": 0.07, "severe_agency": 0.11}
     if name in targets:
-        z = z_for_target_pd(targets[name])
-        path = shaped_path(T, z)
-        sm = 1 + (-path / abs(z)) * {"mild": 0.4, "adverse": 0.8, "severe": 1.5, "depression": 2.0}[name]
-        return Scenario(name, z_path=path, z_resid_sd=0.3, spread_mult=sm,
-                        notes=[f"systematic trough z={z:.2f} => {targets[name]:.0%} 1y SG default rate at the trough (rho {RHO_REF}, TTC {SG_PD_TTC:.1%})",
-                               "shape: 15-month decline, 3-month trough, 36-month recovery (DFAST-like)", "market spreads widen proportionally"])
-    raise ValueError(f"unknown scenario {name!r}; use base|ttc|mild|adverse|severe|depression or a JSON file")
+        return from_trough(name, T, z_for_target_pd(targets[name]))
+    if name == "severe":
+        return from_trough(name, T, SEVERE_DFAST_TROUGH_Z, "calibrated to the Fed supervisory severely adverse loss rates on its hypothetical corporate portfolios")
+    if name == "depression":
+        return from_trough(name, T, SEVERE_DFAST_TROUGH_Z - 0.5, "0.5 sd beyond the DFAST-calibrated severe trough")
+    raise ValueError(f"unknown scenario {name!r}; use base|ttc|mild|adverse|severe|severe_agency|depression or a JSON file")
 
 
 def from_json(doc: dict, T: int) -> Scenario:

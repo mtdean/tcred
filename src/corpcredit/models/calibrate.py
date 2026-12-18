@@ -282,3 +282,63 @@ def summary_text(o: dict) -> str:
     sev = o["sba_severity_by_year"]
     L.append("SBA loss-given-charge-off: " + ", ".join(f"{s['co_year']} {s['sev_mean']:.0%}" for s in sev if s["co_year"] in (1996, 2001, 2009, 2015, 2020, 2024)) + f"; share near-full recovery {np.mean([s['share_near_full_recovery'] for s in sev]):.0%}, total loss {np.mean([s['share_total_loss'] for s in sev]):.0%}")
     return "\n".join(L)
+
+
+def calibrate_severe_to_dfast(con, lo: float = -3.6, hi: float = -2.2, sims: int = 1500, seed: int = 7, tol: float = 0.01) -> dict:
+    """Trough z for the `severe` scenario that best matches the Fed's severely adverse loss rates on its three hypothetical corporate
+    portfolios (latest methodology year): golden-section search minimising Σ log(engine / Fed)² over low / typical / high, 27 months,
+    expected loss / initial utilised (Fed convention). Paste the result into scenarios.SEVERE_DFAST_TROUGH_Z and note the date."""
+    import tempfile
+    from pathlib import Path
+
+    from ..paths import raw_dir
+    from ..sources.dfast import portfolio_to_tape
+    from . import metrics, scenarios
+    from .params import ParameterSet
+    from .simulate import simulate
+    from .tape import load_tape
+
+    fed = con.execute("""select substr(edition, 1, 4) yr, replace(from_rating, 'portfolio_', '') risk, value from reference_tables
+                         where source='dfast' and table_kind='modeled_loss_rate' and from_rating like 'portfolio_%'""").df()
+    if fed.empty:
+        return {"note": "dfast not loaded"}
+    year = fed["yr"].max()
+    target = dict(zip(fed.loc[fed["yr"] == year, "risk"], fed.loc[fed["yr"] == year, "value"]))
+    params = ParameterSet.default(con)
+    pdir = raw_dir("dfast") / "portfolios"
+    with tempfile.TemporaryDirectory() as tmp:
+        tapes = {}
+        for risk in target:
+            src = pdir / f"corporate-{risk}-risk-{year}.csv"
+            if src.exists():
+                p = Path(tmp) / f"{risk}.json"
+                p.write_text(json.dumps(portfolio_to_tape(src, f"{int(year) - 1}-12-31")))
+                tapes[risk] = load_tape(str(p))
+
+    def engine(z: float) -> dict:
+        out = {}
+        for risk, tape in tapes.items():
+            res = simulate(tape, params, scenarios.from_trough("severe", 27, z), sims=sims, seed=seed, horizon_months=27)
+            out[risk] = 100 * metrics.summarize(res)["loss"]["expected"] / float(tape.loans["funded"].sum())
+        return out
+
+    def loss(z: float) -> float:
+        e = engine(z)
+        return float(sum(np.log(e[r] / target[r]) ** 2 for r in e))
+
+    g = (np.sqrt(5) - 1) / 2
+    a, b = lo, hi
+    c, d = b - g * (b - a), a + g * (b - a)
+    fc, fd = loss(c), loss(d)
+    while abs(b - a) > tol:
+        if fc < fd:
+            b, d, fd = d, c, fc
+            c = b - g * (b - a); fc = loss(c)
+        else:
+            a, c, fc = c, d, fd
+            d = a + g * (b - a); fd = loss(d)
+    z = float(round((a + b) / 2, 2))
+    fit = engine(z)
+    return {"trough_z": z, "fed_year": year, "fed": target, "engine": {k: round(v, 2) for k, v in fit.items()},
+            "ratio_engine_to_fed": {k: round(fit[k] / target[k], 2) for k in fit}, "sims": sims,
+            "implied_sg_default_at_trough": float(norm.cdf((norm.ppf(0.0354) - np.sqrt(0.15) * z) / np.sqrt(0.85)))}
