@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -46,7 +46,10 @@ def _seed_article(id_, title, score=4, **overrides):
     row = {
         "id": id_, "feed_name": "Bloomberg", "feed_category": "credit",
         "title": title, "snippet": "x", "url": f"https://x/{id_}",
-        "published_at": "2026-05-29T10:00:00+00:00", "fetched_at": NOW,
+        # Relative to real now: get_issuer_summary only looks back 180 days, so a
+        # fixed date silently aged out of the window (broke late Nov 2026).
+        "published_at": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
+        "fetched_at": NOW,
     }
     row.update(overrides)
     db.upsert_article(row)
