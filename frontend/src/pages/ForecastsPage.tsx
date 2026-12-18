@@ -59,7 +59,7 @@ const meta = (id: string) => MODEL_META[id] ?? { name: id.toUpperCase(), color: 
 
 // Concepts worth a fan chart, grouped: rates first, then macro.
 const FAN_CONCEPTS = [
-  'ust_10y', 'ust_1y', 'tp_10y', 'policy_rate', 'gdp_growth', 'inflation', 'core_pce',
+  'ust_10y', 'ust_1y', 'tp_10y', 'policy_rate', 'gdp_growth', 'inflation', 'core_pce', 'unemployment',
 ];
 
 function ChartTooltip({
