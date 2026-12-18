@@ -40,7 +40,7 @@ to-do list across sessions.
 
 - [x] CDFI Fund TLR → `loans` / `credit_events` (all six releases; cross-release status transitions still to do since org_id is masked).
 - [x] Treasury SSBCI 1.0/2.0, Fed MSLP tape + MS Facilities anchors, EXIM authorizations, daily ETF holdings archiver.
-- [ ] Install the daily job (`scripts/install_launchd.sh`) on whichever machine stays on, so `etf_holdings` accrues history.
+- [x] Daily job installed on this Mac 2026-12-18 (launchd `com.corpcredit.update`, 02:30 daily, all sources on the 5th; logs in `logs/update-*.log`). Runs only while the Mac is awake: move it to an always-on machine if one exists.
 - [ ] Published dashboard refresh: the daily job runs `export-dashboard`; re-uploading the JSON files to the artifact needs Claude (Artifact tool) or a scheduled routine — set one up (`/schedule`) once the job is installed. Mapping in `config/dashboard_artifact.json`.
 - [ ] Alert thresholds in `dashboard_export.alerts` are first guesses (e.g. loan-fund holdings priced below 90 reads critical at 12 %); tune to the desk's view.
 - [ ] MSLP borrower names → bankruptcy / UCC / WARN matching for borrower-level default labels.
