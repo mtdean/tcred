@@ -193,7 +193,67 @@ def run_all(con) -> dict:
         out["sba_pd_model"] = sba_pd_model(con)
     except ImportError:
         out["sba_pd_model"] = "scikit-learn not installed"
+    try:
+        out["dfast_benchmark"] = dfast_benchmark(con)
+    except Exception as e:
+        out["dfast_benchmark"] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
     return out
+
+
+def dfast_benchmark(con, scenario: str = "severe", sims: int = 2000, seed: int = 7) -> dict:
+    """Run the engine on the Fed's hypothetical corporate portfolios (supervisory stress test methodology, `dfast` source) over
+    9 quarters and compare expected loss / initial utilised exposure with the Fed's published severely adverse loss rate.
+    Also reports the engine's cumulative default rate and exposure-weighted LGD so a gap can be attributed to PD or severity.
+    The Fed's ratings are banks' internal grades, and its models are conservative by design: the ratio is a calibration
+    signal for the desk to judge, not a target the engine is fitted to."""
+    import tempfile
+    from pathlib import Path
+
+    from ..paths import raw_dir
+    from ..sources.dfast import portfolio_to_tape
+    from . import metrics, scenarios
+    from .params import ParameterSet
+    from .simulate import simulate
+    from .tape import load_tape
+
+    fed = con.execute("""select substr(edition, 1, 4) yr, replace(from_rating, 'portfolio_', '') risk, value from reference_tables
+                         where source='dfast' and table_kind='modeled_loss_rate' and from_rating like 'portfolio_%' order by 1""").fetchall()
+    if not fed:
+        return {"note": "dfast not loaded"}
+    by_risk: dict[str, dict[str, float]] = {}
+    for yr, risk, v in fed:
+        by_risk.setdefault(risk, {})[yr] = float(v)
+    params = ParameterSet.default(con)
+    sc = scenarios.named(scenario, 27)
+    pdir = raw_dir("dfast") / "portfolios"
+    rows = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for risk, fed_by_year in sorted(by_risk.items()):
+            year = max(y for y in fed_by_year if (pdir / f"corporate-{risk}-risk-{y}.csv").exists()) if any((pdir / f"corporate-{risk}-risk-{y}.csv").exists() for y in fed_by_year) else None
+            if year is None:
+                continue
+            src = pdir / f"corporate-{risk}-risk-{year}.csv"
+            tp = Path(tmp) / f"{risk}.json"
+            tp.write_text(json.dumps(portfolio_to_tape(src, f"{int(year) - 1}-12-31")))
+            tape = load_tape(str(tp))
+            res = simulate(tape, params, sc, sims=sims, seed=seed, horizon_months=27)
+            o = metrics.summarize(res)
+            bl = pd.DataFrame(o["by_loan"])
+            util = float(bl["funded"].sum())
+            ead = bl["funded"] + (bl["par"] - bl["funded"]).clip(lower=0) * pd.Series(res.inputs["ccf"], index=bl.index)
+            w = bl["p_default_horizon"] * ead
+            engine = 100 * o["loss"]["expected"] / util
+            path_loss = 100 * res.loss.sum(axis=1) / util  # per-path 9-quarter loss, % of utilised
+            mix = bl.groupby("rating")["par"].sum() / bl["par"].sum()
+            rows.append({"portfolio": risk, "fed_year": year, "fed_loss_rate_pct": fed_by_year[year], "fed_by_year": fed_by_year, "engine_loss_rate_pct": round(engine, 2),
+                         "ratio_fed_to_engine": round(fed_by_year[year] / engine, 2) if engine > 0 else None,
+                         "engine_cum_default_pct": round(100 * o["defaults"]["cum_default_rate_pct"]["mean"], 2),
+                         "engine_lgd_ead_weighted": round(float((w * bl["lgd_mean"]).sum() / w.sum()), 3) if w.sum() > 0 else None,
+                         "engine_es99_pct_util": round(100 * o["loss"]["es"]["99"] / util, 2),
+                         "fed_percentile_in_engine_dist": round(float((path_loss < fed_by_year[year]).mean()), 3),
+                         "rating_mix": {k: round(float(v), 3) for k, v in mix.sort_values(ascending=False).items()},
+                         "utilised": util, "committed": float(bl["par"].sum())})
+    return {"scenario": scenario, "horizon_months": 27, "denominator": "initial utilised exposure (Fed convention)", "rows": rows}
 
 
 def summary_text(o: dict) -> str:
@@ -214,6 +274,11 @@ def summary_text(o: dict) -> str:
     bt = o.get("pit_backtest") or {}
     if "rows" in bt:
         L.append("PIT backtest (engine conditional PD at the nowcast Z vs realised N-PORT new-default rate): " + ", ".join(f"{r['year']} Z {r['z_mean']:+.2f}: B {r['cond_pd_B']:.1%} / BB {r['cond_pd_BB']:.1%} vs realised {r['realised_nport']:.1%}" for r in bt["rows"]) + f"; corr {bt['corr_condB_vs_realised']:.2f}")
+    db = o.get("dfast_benchmark") or {}
+    if db.get("rows"):
+        L.append(f"Fed hypothetical corporate portfolios, 9 quarters, engine '{db['scenario']}' vs Fed severely adverse (% of initial utilised): " + "; ".join(
+            f"{r['portfolio']} engine {r['engine_loss_rate_pct']:.1f}% vs Fed {r['fed_loss_rate_pct']:.1f}% ({r['fed_year']}, x{r['ratio_fed_to_engine']}; Fed = engine p{100 * r['fed_percentile_in_engine_dist']:.0f}) — engine cum default {r['engine_cum_default_pct']:.1f}%, LGD {r['engine_lgd_ead_weighted']:.0%}"
+            for r in db["rows"]))
     sev = o["sba_severity_by_year"]
     L.append("SBA loss-given-charge-off: " + ", ".join(f"{s['co_year']} {s['sev_mean']:.0%}" for s in sev if s["co_year"] in (1996, 2001, 2009, 2015, 2020, 2024)) + f"; share near-full recovery {np.mean([s['share_near_full_recovery'] for s in sev]):.0%}, total loss {np.mean([s['share_total_loss'] for s in sev]):.0%}")
     return "\n".join(L)

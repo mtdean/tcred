@@ -64,9 +64,6 @@
     {"publisher": "basel", "edition": "CRE20/CRE32", "universe": "standardised_firb", "period": "", "ccf_commitments": 40, "ccf_unconditionally_cancellable": 10}
   ],
   "stress_anchors": [
-    {"publisher": "fed", "edition": "2025 June supervisory stress test methodology, modeled loss rates (9Q cumulative / initial utilised)", "universe": "y14_corporate_pools", "period": "severely adverse", "rows": {"nonfin_secured_ig": 1.2, "nonfin_secured_nig": 8.3, "nonfin_unsecured_ig": 1.3, "nonfin_unsecured_nig": 6.9, "fin_secured_nig": 9.0, "portfolio_lower_risk": 2.1, "portfolio_typical": 5.8, "portfolio_higher_risk": 8.5}},
-    {"publisher": "fed", "edition": "DFAST 2026 results", "universe": "bank_ci_loans", "period": "2026Q1-2028Q1 severely adverse", "rows": {"ci_loss_rate": 9.0, "ci_range": [3.4, 48.5], "total_loans": 6.9, "cre": 8.8}},
-    {"publisher": "fed", "edition": "2026 final supervisory scenarios (2026-02-04)", "universe": "macro", "period": "severely adverse", "rows": {"unemployment_peak": 10.0, "unemployment_change_pp": 5.5, "bbb_spread_peak": 5.7, "bbb_spread_change_pp": 4.7, "bbb_first_quarter_share": 72, "cre_price_change": -39, "vix_peak": 72}},
     {"publisher": "fed", "edition": "C&I charge-off rate history (FRED CORBLACBS)", "universe": "bank_ci_loans", "period": "1985-2026", "rows": {"peak_1991": 2.5, "peak_2009": 2.6, "2026Q2": 0.58}},
     {"publisher": "snc", "edition": "Shared National Credit report 2025 / Appendix B", "universe": "syndicated_ge_100m", "period": "1989-2025", "rows": {"sm_plus_classified_2025": 8.6, "sm_plus_classified_2009": 22, "nonbank_share_of_nonpass": 60.7, "nonbank_nonpass_rate": 24.2, "us_bank_nonpass_rate": 4.2}}
   ],

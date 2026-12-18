@@ -7,6 +7,8 @@ to-do list across sessions.
 
 ## TODO — needs the desk
 
+- [ ] **Decide how the severe scenario should relate to DFAST.** On the Fed's three hypothetical corporate portfolios the engine's `severe` expected loss is 3–5× below the Fed's severely adverse loss rate (typical book 1.5 % vs 5.8 % of utilised over 9 quarters); the Fed number is the engine's 97th–99th percentile. Options: (a) keep agency-TTC calibration and report DFAST as a tail comparator; (b) add a `dfast` scenario whose Z path reproduces the Fed portfolio loss rates; (c) treat internal-grade 'BB' as weaker than agency BB in `config/grade_map.json`. See `docs/sources.md` › `dfast`. Owner: desk.
+
 - [ ] **Internal grade → agency rating map.** The engine's PD term structure is keyed to agency
       symbols (`reference_tables.transition_1y`, `cum_default`). Add `config/grade_map.json`:
       `{"internal_scale": "<name>", "map": {"1": "BB", "2": "BB-", ... }, "notes": "..."}` and point
@@ -50,7 +52,7 @@ to-do list across sessions.
 - [ ] Models: importance sampling for 99.9 % tails, stochastic revolver utilisation (calibrate CCF to the facility-level 2020 draw-down in `distributions.ead.facility_level`), CLO handoff to ccflows, BDC-panel backtest (design §4 test 4).
 
 - [x] Form NRSRO Exhibit 1 parser → `reference_tables` (2026 edition, three agencies; add older filings to `FILINGS`).
-- [ ] DFAST results CSV + modeled loss rates → `reference_tables` stress anchors (replace hand-keyed values).
+- [x] DFAST results CSV + modeled loss rates + scenario paths → `dfast` source (hand-keyed rows removed); engine benchmark on the Fed's hypothetical corporate portfolios in `corpcredit calibrate`.
 - [ ] SNC Appendix B/C, Z.1 private-credit tables, FJC bankruptcy IDB, US Courts F-2 → `macro_series` / `credit_events`.
 - [ ] Rule 17g-7 rating histories (Egan-Jones open zip first; KBRA via headless browser) → `ratings`.
 - [ ] BDC parser: borrower-name cleanup for the remaining prefixed styles; non-accrual from `txt.tsv` footnotes.
