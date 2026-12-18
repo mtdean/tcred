@@ -1,0 +1,2253 @@
+{
+ "as_of": "2026-11-20",
+ "book": "hold_to_maturity",
+ "currency": "USD",
+ "meta": {
+  "name": "example direct-lending book",
+  "note": "synthetic tape for smoke tests"
+ },
+ "loans": [
+  {
+   "loan_id": "L001",
+   "borrower": "Borrower 01",
+   "borrower_group": "Borrower 01",
+   "sponsor": "Alpha Capital",
+   "industry": "Software",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 4.2,
+    "interest_coverage": 2.7
+   }
+  },
+  {
+   "loan_id": "L001R",
+   "borrower": "Borrower 01",
+   "borrower_group": "Borrower 01",
+   "sponsor": "Alpha Capital",
+   "industry": "Software",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 2000000.0,
+   "funded": 500000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2029-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 4.2,
+    "interest_coverage": 2.7
+   }
+  },
+  {
+   "loan_id": "L002",
+   "borrower": "Borrower 02",
+   "borrower_group": "Borrower 02",
+   "sponsor": "Beacon Partners",
+   "industry": "Healthcare Services",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "B",
+   "financials": {
+    "ebitda": 25000000.0,
+    "revenue": 150000000.0,
+    "leverage": 4.9,
+    "interest_coverage": 1.6
+   }
+  },
+  {
+   "loan_id": "L003",
+   "borrower": "Borrower 03",
+   "borrower_group": "Borrower 03",
+   "sponsor": "Crest Equity",
+   "industry": "Business Services",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 600.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 40000000.0,
+    "revenue": 240000000.0,
+    "leverage": 5.1,
+    "interest_coverage": 2.0
+   }
+  },
+  {
+   "loan_id": "L004",
+   "borrower": "Borrower 04",
+   "borrower_group": "Borrower 04",
+   "sponsor": "Delta Growth",
+   "industry": "Consumer Products",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 50000000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 4.4,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L004R",
+   "borrower": "Borrower 04",
+   "borrower_group": "Borrower 04",
+   "sponsor": "Delta Growth",
+   "industry": "Consumer Products",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 10000000.0,
+   "funded": 2500000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2032-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 4.4,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L005",
+   "borrower": "Borrower 05",
+   "borrower_group": "Borrower 05",
+   "sponsor": "Everest PE",
+   "industry": "Industrials",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 650.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 15000000.0,
+    "revenue": 90000000.0,
+    "leverage": 6.4,
+    "interest_coverage": 1.8
+   }
+  },
+  {
+   "loan_id": "L006",
+   "borrower": "Borrower 06",
+   "borrower_group": "Borrower 06",
+   "sponsor": null,
+   "industry": "Insurance Brokerage",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 600.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 60000000.0,
+    "revenue": 360000000.0,
+    "leverage": 4.9,
+    "interest_coverage": 2.6
+   }
+  },
+  {
+   "loan_id": "L007",
+   "borrower": "Borrower 07",
+   "borrower_group": "Borrower 07",
+   "sponsor": "Alpha Capital",
+   "industry": "Food & Beverage",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 550.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "CCC+",
+   "financials": {
+    "ebitda": 40000000.0,
+    "revenue": 240000000.0,
+    "leverage": 3.8,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L007R",
+   "borrower": "Borrower 07",
+   "borrower_group": "Borrower 07",
+   "sponsor": "Alpha Capital",
+   "industry": "Food & Beverage",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 3000000.0,
+   "funded": 750000.0,
+   "spread_bps": 550.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2031-06-30",
+   "rating": "CCC+",
+   "financials": {
+    "ebitda": 40000000.0,
+    "revenue": 240000000.0,
+    "leverage": 3.8,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L008",
+   "borrower": "Borrower 08",
+   "borrower_group": "Borrower 08",
+   "sponsor": "Beacon Partners",
+   "industry": "Education",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 525.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 25000000.0,
+    "revenue": 150000000.0,
+    "leverage": 5.7,
+    "interest_coverage": 2.5
+   }
+  },
+  {
+   "loan_id": "L009",
+   "borrower": "Borrower 09",
+   "borrower_group": "Borrower 09",
+   "sponsor": "Crest Equity",
+   "industry": "Aerospace & Defense",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 25000000.0,
+   "spread_bps": 650.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 5.5,
+    "interest_coverage": 2.7
+   }
+  },
+  {
+   "loan_id": "L010",
+   "borrower": "Borrower 10",
+   "borrower_group": "Borrower 10",
+   "sponsor": "Delta Growth",
+   "industry": "Media",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 50000000.0,
+   "spread_bps": 650.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 25000000.0,
+    "revenue": 150000000.0,
+    "leverage": 3.8,
+    "interest_coverage": 2.7
+   }
+  },
+  {
+   "loan_id": "L010R",
+   "borrower": "Borrower 10",
+   "borrower_group": "Borrower 10",
+   "sponsor": "Delta Growth",
+   "industry": "Media",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 10000000.0,
+   "funded": 2500000.0,
+   "spread_bps": 650.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2030-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 25000000.0,
+    "revenue": 150000000.0,
+    "leverage": 3.8,
+    "interest_coverage": 2.7
+   }
+  },
+  {
+   "loan_id": "L011",
+   "borrower": "Borrower 11",
+   "borrower_group": "Borrower 11",
+   "sponsor": "Everest PE",
+   "industry": "Software",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "B+",
+   "financials": {
+    "ebitda": 40000000.0,
+    "revenue": 240000000.0,
+    "leverage": 5.6,
+    "interest_coverage": 1.8
+   }
+  },
+  {
+   "loan_id": "L012",
+   "borrower": "Borrower 12",
+   "borrower_group": "Borrower 12",
+   "sponsor": null,
+   "industry": "Healthcare Services",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 35000000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 60000000.0,
+    "revenue": 360000000.0,
+    "leverage": 4.7,
+    "interest_coverage": 2.3
+   }
+  },
+  {
+   "loan_id": "L013",
+   "borrower": "Borrower 13",
+   "borrower_group": "Borrower 13",
+   "sponsor": "Alpha Capital",
+   "industry": "Business Services",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "B",
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 5.8,
+    "interest_coverage": 2.3
+   }
+  },
+  {
+   "loan_id": "L013R",
+   "borrower": "Borrower 13",
+   "borrower_group": "Borrower 13",
+   "sponsor": "Alpha Capital",
+   "industry": "Business Services",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 3000000.0,
+   "funded": 750000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2032-06-30",
+   "rating": "B",
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 5.8,
+    "interest_coverage": 2.3
+   }
+  },
+  {
+   "loan_id": "L014",
+   "borrower": "Borrower 14",
+   "borrower_group": "Borrower 14",
+   "sponsor": "Beacon Partners",
+   "industry": "Consumer Products",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 550.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 60000000.0,
+    "revenue": 360000000.0,
+    "leverage": 6.4,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L015",
+   "borrower": "Borrower 15",
+   "borrower_group": "Borrower 15",
+   "sponsor": "Crest Equity",
+   "industry": "Industrials",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 35000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 60000000.0,
+    "revenue": 360000000.0,
+    "leverage": 5.9,
+    "interest_coverage": 1.4
+   }
+  },
+  {
+   "loan_id": "L016",
+   "borrower": "Borrower 16",
+   "borrower_group": "Borrower 16",
+   "sponsor": "Delta Growth",
+   "industry": "Insurance Brokerage",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 25000000.0,
+    "revenue": 150000000.0,
+    "leverage": 4.1,
+    "interest_coverage": 2.8
+   }
+  },
+  {
+   "loan_id": "L016R",
+   "borrower": "Borrower 16",
+   "borrower_group": "Borrower 16",
+   "sponsor": "Delta Growth",
+   "industry": "Insurance Brokerage",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 3000000.0,
+   "funded": 750000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2030-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 25000000.0,
+    "revenue": 150000000.0,
+    "leverage": 4.1,
+    "interest_coverage": 2.8
+   }
+  },
+  {
+   "loan_id": "L017",
+   "borrower": "Borrower 17",
+   "borrower_group": "Borrower 17",
+   "sponsor": "Everest PE",
+   "industry": "Food & Beverage",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "B",
+   "financials": {
+    "ebitda": 40000000.0,
+    "revenue": 240000000.0,
+    "leverage": 6.0,
+    "interest_coverage": 2.9
+   }
+  },
+  {
+   "loan_id": "L018",
+   "borrower": "Borrower 18",
+   "borrower_group": "Borrower 18",
+   "sponsor": null,
+   "industry": "Education",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 25000000.0,
+   "spread_bps": 525.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 60000000.0,
+    "revenue": 360000000.0,
+    "leverage": 5.6,
+    "interest_coverage": 1.4
+   }
+  },
+  {
+   "loan_id": "L019",
+   "borrower": "Borrower 19",
+   "borrower_group": "Borrower 19",
+   "sponsor": "Alpha Capital",
+   "industry": "Aerospace & Defense",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 550.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 60000000.0,
+    "revenue": 360000000.0,
+    "leverage": 5.5,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L019R",
+   "borrower": "Borrower 19",
+   "borrower_group": "Borrower 19",
+   "sponsor": "Alpha Capital",
+   "industry": "Aerospace & Defense",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 3000000.0,
+   "funded": 750000.0,
+   "spread_bps": 550.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2031-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 60000000.0,
+    "revenue": 360000000.0,
+    "leverage": 5.5,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L020",
+   "borrower": "Borrower 20",
+   "borrower_group": "Borrower 20",
+   "sponsor": "Beacon Partners",
+   "industry": "Media",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 50000000.0,
+   "spread_bps": 550.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 25000000.0,
+    "revenue": 150000000.0,
+    "leverage": 5.0,
+    "interest_coverage": 1.5
+   }
+  },
+  {
+   "loan_id": "L021",
+   "borrower": "Borrower 21",
+   "borrower_group": "Borrower 21",
+   "sponsor": "Crest Equity",
+   "industry": "Software",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 4.7,
+    "interest_coverage": 1.3
+   }
+  },
+  {
+   "loan_id": "L022",
+   "borrower": "Borrower 22",
+   "borrower_group": "Borrower 22",
+   "sponsor": "Delta Growth",
+   "industry": "Healthcare Services",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 20000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "BB-",
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 4.7,
+    "interest_coverage": 1.9
+   }
+  },
+  {
+   "loan_id": "L022R",
+   "borrower": "Borrower 22",
+   "borrower_group": "Borrower 22",
+   "sponsor": "Delta Growth",
+   "industry": "Healthcare Services",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 4000000.0,
+   "funded": 1000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2030-06-30",
+   "rating": "BB-",
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 4.7,
+    "interest_coverage": 1.9
+   }
+  },
+  {
+   "loan_id": "L023",
+   "borrower": "Borrower 23",
+   "borrower_group": "Borrower 23",
+   "sponsor": "Everest PE",
+   "industry": "Business Services",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 20000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 4.9,
+    "interest_coverage": 1.5
+   }
+  },
+  {
+   "loan_id": "L024",
+   "borrower": "Borrower 24",
+   "borrower_group": "Borrower 24",
+   "sponsor": null,
+   "industry": "Consumer Products",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 35000000.0,
+   "spread_bps": 600.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "B",
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 5.7,
+    "interest_coverage": 2.9
+   }
+  },
+  {
+   "loan_id": "L025",
+   "borrower": "Borrower 25",
+   "borrower_group": "Borrower 25",
+   "sponsor": "Alpha Capital",
+   "industry": "Industrials",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 50000000.0,
+   "spread_bps": 525.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 6.0,
+    "interest_coverage": 1.7
+   }
+  },
+  {
+   "loan_id": "L025R",
+   "borrower": "Borrower 25",
+   "borrower_group": "Borrower 25",
+   "sponsor": "Alpha Capital",
+   "industry": "Industrials",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 10000000.0,
+   "funded": 2500000.0,
+   "spread_bps": 525.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2030-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 6.0,
+    "interest_coverage": 1.7
+   }
+  },
+  {
+   "loan_id": "L026",
+   "borrower": "Borrower 26",
+   "borrower_group": "Borrower 26",
+   "sponsor": "Beacon Partners",
+   "industry": "Insurance Brokerage",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 550.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 25000000.0,
+    "revenue": 150000000.0,
+    "leverage": 5.2,
+    "interest_coverage": 1.8
+   }
+  },
+  {
+   "loan_id": "L027",
+   "borrower": "Borrower 27",
+   "borrower_group": "Borrower 27",
+   "sponsor": "Crest Equity",
+   "industry": "Food & Beverage",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "CCC+",
+   "financials": {
+    "ebitda": 15000000.0,
+    "revenue": 90000000.0,
+    "leverage": 4.8,
+    "interest_coverage": 2.0
+   }
+  },
+  {
+   "loan_id": "L028",
+   "borrower": "Borrower 28",
+   "borrower_group": "Borrower 28",
+   "sponsor": "Delta Growth",
+   "industry": "Education",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 25000000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 40000000.0,
+    "revenue": 240000000.0,
+    "leverage": 4.7,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L028R",
+   "borrower": "Borrower 28",
+   "borrower_group": "Borrower 28",
+   "sponsor": "Delta Growth",
+   "industry": "Education",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 5000000.0,
+   "funded": 1250000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2029-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 40000000.0,
+    "revenue": 240000000.0,
+    "leverage": 4.7,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L029",
+   "borrower": "Borrower 29",
+   "borrower_group": "Borrower 29",
+   "sponsor": "Everest PE",
+   "industry": "Aerospace & Defense",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 50000000.0,
+   "spread_bps": 525.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 4.2,
+    "interest_coverage": 1.6
+   }
+  },
+  {
+   "loan_id": "L030",
+   "borrower": "Borrower 30",
+   "borrower_group": "Borrower 30",
+   "sponsor": null,
+   "industry": "Media",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 600.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 25000000.0,
+    "revenue": 150000000.0,
+    "leverage": 5.1,
+    "interest_coverage": 2.9
+   }
+  },
+  {
+   "loan_id": "L031",
+   "borrower": "Borrower 31",
+   "borrower_group": "Borrower 31",
+   "sponsor": "Alpha Capital",
+   "industry": "Software",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 35000000.0,
+   "spread_bps": 550.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 6.2,
+    "interest_coverage": 3.0
+   }
+  },
+  {
+   "loan_id": "L031R",
+   "borrower": "Borrower 31",
+   "borrower_group": "Borrower 31",
+   "sponsor": "Alpha Capital",
+   "industry": "Software",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 7000000.0,
+   "funded": 1750000.0,
+   "spread_bps": 550.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2031-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 6.2,
+    "interest_coverage": 3.0
+   }
+  },
+  {
+   "loan_id": "L032",
+   "borrower": "Borrower 32",
+   "borrower_group": "Borrower 32",
+   "sponsor": "Beacon Partners",
+   "industry": "Healthcare Services",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 50000000.0,
+   "spread_bps": 650.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 15000000.0,
+    "revenue": 90000000.0,
+    "leverage": 3.7,
+    "interest_coverage": 2.3
+   }
+  },
+  {
+   "loan_id": "L033",
+   "borrower": "Borrower 33",
+   "borrower_group": "Borrower 33",
+   "sponsor": "Crest Equity",
+   "industry": "Business Services",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 50000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 5.1,
+    "interest_coverage": 1.3
+   }
+  },
+  {
+   "loan_id": "L034",
+   "borrower": "Borrower 34",
+   "borrower_group": "Borrower 34",
+   "sponsor": "Delta Growth",
+   "industry": "Consumer Products",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 50000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 4.2,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L034R",
+   "borrower": "Borrower 34",
+   "borrower_group": "Borrower 34",
+   "sponsor": "Delta Growth",
+   "industry": "Consumer Products",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 10000000.0,
+   "funded": 2500000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2030-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 4.2,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L035",
+   "borrower": "Borrower 35",
+   "borrower_group": "Borrower 35",
+   "sponsor": "Everest PE",
+   "industry": "Industrials",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 20000000.0,
+   "spread_bps": 525.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "B-",
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 4.4,
+    "interest_coverage": 1.9
+   }
+  },
+  {
+   "loan_id": "L036",
+   "borrower": "Borrower 36",
+   "borrower_group": "Borrower 36",
+   "sponsor": null,
+   "industry": "Insurance Brokerage",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 650.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 5.0,
+    "interest_coverage": 1.6
+   }
+  },
+  {
+   "loan_id": "L037",
+   "borrower": "Borrower 37",
+   "borrower_group": "Borrower 37",
+   "sponsor": "Alpha Capital",
+   "industry": "Food & Beverage",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 600.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 60000000.0,
+    "revenue": 360000000.0,
+    "leverage": 6.4,
+    "interest_coverage": 1.3
+   }
+  },
+  {
+   "loan_id": "L037R",
+   "borrower": "Borrower 37",
+   "borrower_group": "Borrower 37",
+   "sponsor": "Alpha Capital",
+   "industry": "Food & Beverage",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 3000000.0,
+   "funded": 750000.0,
+   "spread_bps": 600.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2032-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 60000000.0,
+    "revenue": 360000000.0,
+    "leverage": 6.4,
+    "interest_coverage": 1.3
+   }
+  },
+  {
+   "loan_id": "L038",
+   "borrower": "Borrower 38",
+   "borrower_group": "Borrower 38",
+   "sponsor": "Beacon Partners",
+   "industry": "Education",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 35000000.0,
+   "spread_bps": 525.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "B-",
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 5.2,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L039",
+   "borrower": "Borrower 39",
+   "borrower_group": "Borrower 39",
+   "sponsor": "Crest Equity",
+   "industry": "Aerospace & Defense",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 25000000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 25000000.0,
+    "revenue": 150000000.0,
+    "leverage": 5.5,
+    "interest_coverage": 1.9
+   }
+  },
+  {
+   "loan_id": "L040",
+   "borrower": "Borrower 40",
+   "borrower_group": "Borrower 40",
+   "sponsor": "Delta Growth",
+   "industry": "Media",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 35000000.0,
+   "spread_bps": 525.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 40000000.0,
+    "revenue": 240000000.0,
+    "leverage": 4.9,
+    "interest_coverage": 1.3
+   }
+  },
+  {
+   "loan_id": "L040R",
+   "borrower": "Borrower 40",
+   "borrower_group": "Borrower 40",
+   "sponsor": "Delta Growth",
+   "industry": "Media",
+   "segment": "middle_market",
+   "facility_type": "revolver",
+   "lien": "first",
+   "par": 7000000.0,
+   "funded": 1750000.0,
+   "spread_bps": 525.0,
+   "floor_bps": 75,
+   "undrawn_fee_bps": 50,
+   "maturity": "2032-06-30",
+   "rating": null,
+   "financials": {
+    "ebitda": 40000000.0,
+    "revenue": 240000000.0,
+    "leverage": 4.9,
+    "interest_coverage": 1.3
+   }
+  },
+  {
+   "loan_id": "L041",
+   "borrower": "Borrower 41",
+   "borrower_group": "Borrower 41",
+   "sponsor": "Everest PE",
+   "industry": "Software",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 25000000.0,
+   "spread_bps": 500.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": null,
+   "financials": {
+    "ebitda": 15000000.0,
+    "revenue": 90000000.0,
+    "leverage": 5.4,
+    "interest_coverage": 2.0
+   }
+  },
+  {
+   "loan_id": "L042",
+   "borrower": "Borrower 42",
+   "borrower_group": "Borrower 42",
+   "sponsor": null,
+   "industry": "Healthcare Services",
+   "segment": "middle_market",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 20000000.0,
+   "spread_bps": 475.0,
+   "floor_bps": 75,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 12,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": false,
+   "rating": "BB-",
+   "financials": {
+    "ebitda": 90000000.0,
+    "revenue": 540000000.0,
+    "leverage": 6.1,
+    "interest_coverage": 2.8
+   }
+  },
+  {
+   "loan_id": "L043",
+   "borrower": "Borrower 43",
+   "borrower_group": "Borrower 43",
+   "sponsor": "Alpha Capital",
+   "industry": "Business Services",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 5000000.0,
+   "spread_bps": 350.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "CCC+",
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 6.2,
+    "interest_coverage": 2.0
+   }
+  },
+  {
+   "loan_id": "L044",
+   "borrower": "Borrower 44",
+   "borrower_group": "Borrower 44",
+   "sponsor": "Beacon Partners",
+   "industry": "Consumer Products",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 375.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B-",
+   "financials": {
+    "ebitda": 600000000.0,
+    "revenue": 3600000000.0,
+    "leverage": 4.0,
+    "interest_coverage": 2.1
+   }
+  },
+  {
+   "loan_id": "L045",
+   "borrower": "Borrower 45",
+   "borrower_group": "Borrower 45",
+   "sponsor": "Crest Equity",
+   "industry": "Industrials",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 375.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B",
+   "financials": {
+    "ebitda": 600000000.0,
+    "revenue": 3600000000.0,
+    "leverage": 3.5,
+    "interest_coverage": 2.7
+   }
+  },
+  {
+   "loan_id": "L046",
+   "borrower": "Borrower 46",
+   "borrower_group": "Borrower 46",
+   "sponsor": "Delta Growth",
+   "industry": "Insurance Brokerage",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 325.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B",
+   "financials": {
+    "ebitda": 300000000.0,
+    "revenue": 1800000000.0,
+    "leverage": 4.3,
+    "interest_coverage": 2.8
+   }
+  },
+  {
+   "loan_id": "L047",
+   "borrower": "Borrower 47",
+   "borrower_group": "Borrower 47",
+   "sponsor": "Everest PE",
+   "industry": "Food & Beverage",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 400.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B-",
+   "financials": {
+    "ebitda": 300000000.0,
+    "revenue": 1800000000.0,
+    "leverage": 4.0,
+    "interest_coverage": 2.3
+   }
+  },
+  {
+   "loan_id": "L048",
+   "borrower": "Borrower 48",
+   "borrower_group": "Borrower 48",
+   "sponsor": null,
+   "industry": "Education",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 325.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "BB-",
+   "financials": {
+    "ebitda": 150000000.0,
+    "revenue": 900000000.0,
+    "leverage": 5.4,
+    "interest_coverage": 2.8
+   }
+  },
+  {
+   "loan_id": "L049",
+   "borrower": "Borrower 49",
+   "borrower_group": "Borrower 49",
+   "sponsor": "Alpha Capital",
+   "industry": "Aerospace & Defense",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 325.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B+",
+   "financials": {
+    "ebitda": 300000000.0,
+    "revenue": 1800000000.0,
+    "leverage": 5.6,
+    "interest_coverage": 2.6
+   }
+  },
+  {
+   "loan_id": "L050",
+   "borrower": "Borrower 50",
+   "borrower_group": "Borrower 50",
+   "sponsor": "Beacon Partners",
+   "industry": "Media",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 375.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B-",
+   "financials": {
+    "ebitda": 300000000.0,
+    "revenue": 1800000000.0,
+    "leverage": 4.6,
+    "interest_coverage": 2.4
+   }
+  },
+  {
+   "loan_id": "L051",
+   "borrower": "Borrower 51",
+   "borrower_group": "Borrower 51",
+   "sponsor": "Crest Equity",
+   "industry": "Software",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 350.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B",
+   "financials": {
+    "ebitda": 600000000.0,
+    "revenue": 3600000000.0,
+    "leverage": 5.0,
+    "interest_coverage": 1.9
+   }
+  },
+  {
+   "loan_id": "L052",
+   "borrower": "Borrower 52",
+   "borrower_group": "Borrower 52",
+   "sponsor": "Delta Growth",
+   "industry": "Healthcare Services",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 400.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B+",
+   "financials": {
+    "ebitda": 600000000.0,
+    "revenue": 3600000000.0,
+    "leverage": 3.9,
+    "interest_coverage": 1.3
+   }
+  },
+  {
+   "loan_id": "L053",
+   "borrower": "Borrower 53",
+   "borrower_group": "Borrower 53",
+   "sponsor": "Everest PE",
+   "industry": "Business Services",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 5000000.0,
+   "spread_bps": 375.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B",
+   "financials": {
+    "ebitda": 600000000.0,
+    "revenue": 3600000000.0,
+    "leverage": 4.2,
+    "interest_coverage": 1.8
+   }
+  },
+  {
+   "loan_id": "L054",
+   "borrower": "Borrower 54",
+   "borrower_group": "Borrower 54",
+   "sponsor": null,
+   "industry": "Consumer Products",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 400.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B",
+   "financials": {
+    "ebitda": 600000000.0,
+    "revenue": 3600000000.0,
+    "leverage": 6.0,
+    "interest_coverage": 1.7
+   }
+  },
+  {
+   "loan_id": "L055",
+   "borrower": "Borrower 55",
+   "borrower_group": "Borrower 55",
+   "sponsor": "Alpha Capital",
+   "industry": "Industrials",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 325.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B+",
+   "financials": {
+    "ebitda": 300000000.0,
+    "revenue": 1800000000.0,
+    "leverage": 5.9,
+    "interest_coverage": 2.7
+   }
+  },
+  {
+   "loan_id": "L056",
+   "borrower": "Borrower 56",
+   "borrower_group": "Borrower 56",
+   "sponsor": "Beacon Partners",
+   "industry": "Insurance Brokerage",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 375.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2029-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B-",
+   "financials": {
+    "ebitda": 300000000.0,
+    "revenue": 1800000000.0,
+    "leverage": 5.2,
+    "interest_coverage": 1.6
+   }
+  },
+  {
+   "loan_id": "L057",
+   "borrower": "Borrower 57",
+   "borrower_group": "Borrower 57",
+   "sponsor": "Crest Equity",
+   "industry": "Food & Beverage",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 10000000.0,
+   "spread_bps": 325.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2030-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "B",
+   "financials": {
+    "ebitda": 600000000.0,
+    "revenue": 3600000000.0,
+    "leverage": 6.2,
+    "interest_coverage": 1.3
+   }
+  },
+  {
+   "loan_id": "L058",
+   "borrower": "Borrower 58",
+   "borrower_group": "Borrower 58",
+   "sponsor": "Delta Growth",
+   "industry": "Education",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 5000000.0,
+   "spread_bps": 400.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "BB-",
+   "financials": {
+    "ebitda": 600000000.0,
+    "revenue": 3600000000.0,
+    "leverage": 3.9,
+    "interest_coverage": 2.7
+   }
+  },
+  {
+   "loan_id": "L059",
+   "borrower": "Borrower 59",
+   "borrower_group": "Borrower 59",
+   "sponsor": "Everest PE",
+   "industry": "Aerospace & Defense",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 15000000.0,
+   "spread_bps": 400.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2031-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "BB-",
+   "financials": {
+    "ebitda": 300000000.0,
+    "revenue": 1800000000.0,
+    "leverage": 4.7,
+    "interest_coverage": 2.2
+   }
+  },
+  {
+   "loan_id": "L060",
+   "borrower": "Borrower 60",
+   "borrower_group": "Borrower 60",
+   "sponsor": null,
+   "industry": "Media",
+   "segment": "bsl",
+   "facility_type": "term_loan",
+   "lien": "first",
+   "par": 5000000.0,
+   "spread_bps": 350.0,
+   "floor_bps": 0,
+   "pik_bps": 0,
+   "origination": "2025-06-30",
+   "maturity": "2032-06-30",
+   "amortization_pct_pa": 1.0,
+   "non_call_months": 6,
+   "call_schedule": [
+    {
+     "from": "2026-06-30",
+     "premium_points": 1.0
+    }
+   ],
+   "covenant_lite": true,
+   "rating": "BB-",
+   "financials": {
+    "ebitda": 600000000.0,
+    "revenue": 3600000000.0,
+    "leverage": 4.1,
+    "interest_coverage": 2.8
+   }
+  }
+ ]
+}

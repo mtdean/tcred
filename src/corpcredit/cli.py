@@ -1,0 +1,241 @@
+"""Command line: python -m corpcredit <command> or `corpcredit <command>` once installed."""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+import time
+from datetime import datetime
+
+import pandas as pd
+
+from . import registry, storage
+from .paths import LOGS, ensure_dirs
+from .sources.base import RunContext
+
+
+def _setup_logging(verbose: bool) -> None:
+    ensure_dirs()
+    fmt = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+    handlers = [logging.StreamHandler(sys.stderr), logging.FileHandler(LOGS / f"corpcredit-{datetime.now():%Y%m%d}.log")]
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO, format=fmt, handlers=handlers)
+    logging.getLogger("urllib3").setLevel(logging.WARNING)
+
+
+def _build_views_retry(tries: int = 3) -> None:
+    for i in range(tries):
+        try:
+            storage.build_views()
+            return
+        except Exception as e:  # duckdb lock held by another process
+            if i == tries - 1:
+                raise
+            logging.getLogger("corpcredit").warning("build_views failed (%s); retrying", e)
+            time.sleep(5 * (i + 1))
+
+
+def cmd_list(args):
+    df = pd.DataFrame([s.describe() for s in registry.all_sources()])
+    with pd.option_context("display.max_columns", None, "display.width", 250, "display.max_colwidth", 60):
+        print(df.drop(columns=["url"]).to_string(index=False) if not df.empty else "(no sources registered)")
+
+
+def cmd_update(args):
+    names = args.sources or [s.name for s in registry.all_sources() if s.status == "active"]
+    ctx = RunContext(force=args.force, fetch_only=args.fetch_only, transform_only=args.transform_only, limit_years=args.limit_years)
+    results = []
+    for name in names:
+        src = registry.get(name)
+        if src.requires_key and not os.environ.get(src.requires_key):
+            print(f"skip {name}: set {src.requires_key} in .env", file=sys.stderr)
+            results.append({"source": name, "status": "skipped-no-key"})
+            continue
+        if src.status == "planned" and name not in (args.sources or []):
+            continue
+        results.append(src.run(ctx))
+    if not args.fetch_only:
+        _build_views_retry()
+    print(pd.DataFrame(results).to_string(index=False))
+    if any(r["status"] == "error" for r in results):
+        sys.exit(1)
+
+
+def cmd_status(args):
+    df = storage.table_stats()
+    if df.empty:
+        print("no data yet. run: corpcredit update")
+        return
+    print(df.to_string(index=False))
+    print(f"\ntotal rows: {df.rows.sum():,}   size: {df.mb.sum():,.0f} MB")
+
+
+def cmd_build_db(args):
+    print("views:", ", ".join(storage.build_views()) or "(none)")
+
+
+def cmd_sql(args):
+    con = storage.connect(read_only=True)
+    q = args.query if args.query != "-" else sys.stdin.read()
+    df = con.execute(q).df()
+    with pd.option_context("display.max_columns", None, "display.width", 250, "display.max_rows", args.max_rows):
+        print(df.to_string(index=False) if not args.csv else df.to_csv(index=False))
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="corpcredit", description="Corporate loan credit-performance data + loan-level portfolio Monte Carlo")
+    p.add_argument("-v", "--verbose", action="store_true")
+    sp = p.add_subparsers(dest="cmd", required=True)
+    sp.add_parser("list", help="list data sources").set_defaults(fn=cmd_list)
+    u = sp.add_parser("update", help="fetch + transform sources (default: all active)")
+    u.add_argument("sources", nargs="*")
+    u.add_argument("--force", action="store_true", help="refetch and rebuild from scratch")
+    u.add_argument("--fetch-only", action="store_true")
+    u.add_argument("--transform-only", action="store_true", help="rebuild parquet from already-downloaded raw files")
+    u.add_argument("--limit-years", type=int, help="only the most recent N years (smoke tests)")
+    u.set_defaults(fn=cmd_update)
+    sp.add_parser("status", help="row counts per table/source").set_defaults(fn=cmd_status)
+    sp.add_parser("build-db", help="rebuild DuckDB views over parquet").set_defaults(fn=cmd_build_db)
+    q = sp.add_parser("sql", help="run SQL against the warehouse ('-' reads stdin)")
+    q.add_argument("query"); q.add_argument("--csv", action="store_true"); q.add_argument("--max-rows", type=int, default=200)
+    q.set_defaults(fn=cmd_sql)
+    sm = sp.add_parser("simulate", help="loan-level portfolio Monte Carlo on a JSON tape (docs/tape.schema.json)")
+    sm.add_argument("--tape", required=True)
+    sm.add_argument("--scenario", default="base", help="base|ttc|mild|adverse|severe|depression or a scenario .json")
+    sm.add_argument("--sims", type=int, default=2000); sm.add_argument("--seed", type=int, default=7)
+    sm.add_argument("--months", type=int, help="horizon (default: longest loan, max 120)")
+    sm.add_argument("--t-df", type=float, default=None, help="Student-t copula degrees of freedom (default Gaussian)")
+    sm.add_argument("--is-shift", type=float, default=0.0, help="importance sampling: shift the systematic factor by this many sd (e.g. 1.5) for sharper 99.9%% tails")
+    sm.add_argument("--json"); sm.add_argument("--html")
+    sm.set_defaults(fn=cmd_simulate)
+    sp.add_parser("calibrate", help="grounding checks on the loaded panels: SBA implied rho, SBA PD model AUC, severity").set_defaults(fn=cmd_calibrate)
+    db = sp.add_parser("dashboard", help="build dashboards/corp_monitor.html (credit cycle, loan-fund stress, SBA, revolvers, 8-K events)")
+    db.add_argument("--out"); db.set_defaults(fn=cmd_dashboard)
+    ds = sp.add_parser("distributions", help="distribution study: PD by characteristic (SBA, N-PORT, BDC), seasoning, LGD mixture fits, systematic-factor shape, revolver utilisation")
+    ds.add_argument("--html"); ds.set_defaults(fn=cmd_distributions)
+    ti = sp.add_parser("tape", help="desk tape tools: `tape import <file> --map config/tape_map.json --out tape.json`")
+    tis = ti.add_subparsers(dest="tape_cmd", required=True)
+    tim = tis.add_parser("import", help="convert a CSV / Parquet / Excel export into a tape JSON via a SchemaMap")
+    tim.add_argument("file"); tim.add_argument("--map", required=True); tim.add_argument("--out", required=True); tim.add_argument("--sheet")
+    tim.set_defaults(fn=cmd_tape_import)
+    sp.add_parser("export-dashboard", help="write the monitor's series, watchlists and alert board as JSON datasets (data/dashboard_export/)").set_defaults(fn=cmd_export_dashboard)
+    sp.add_parser("nowcast", help="systematic credit factor Z_t: default-implied + indicator composite, history and projection").set_defaults(fn=cmd_nowcast)
+    args = p.parse_args(argv)
+    _setup_logging(args.verbose)
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()
+
+
+def cmd_simulate(args):
+    import json as _json
+    from .models import metrics, scenarios
+    from .models.params import ParameterSet
+    from .models.simulate import simulate
+    from .models.tape import load_tape
+    tape = load_tape(args.tape)
+    con = None
+    try:
+        con = storage.connect(read_only=True)
+    except Exception:
+        pass
+    params = ParameterSet.default(con)
+    if con is not None:
+        con.close()
+    T = args.months or min(int(tape.loans.term_months.max()), 120)
+    if args.scenario.endswith(".json"):
+        sc = scenarios.from_json(_json.loads(open(args.scenario).read()), T)
+    else:
+        sc = scenarios.named(args.scenario, T)
+    t0 = time.time()
+    res = simulate(tape, params, sc, sims=args.sims, seed=args.seed, horizon_months=T, t_copula_df=args.t_df, is_shift=args.is_shift)
+    out = metrics.summarize(res)
+    out["parameters"] = params.provenance()
+    out["tape"] = tape.summary()
+    out["seconds"] = round(time.time() - t0, 1)
+    if args.json:
+        with open(args.json, "w") as f:
+            _json.dump(out, f, indent=1, default=str)
+    if args.html:
+        from .models import report
+        report.write_html(out, res, args.html)
+    print(metrics_text(out))
+
+
+def metrics_text(o: dict) -> str:
+    l, d, r, dv = o["loss"], o["defaults"], o["returns"], o["diversification"]
+    lines = [f"scenario {o['scenario']}  loans {dv['loans']}  exposure {o['exposure']/1e6:,.1f}mm  horizon {o['months']}m  sims {o['sims']}" + (f"  IS ess {o['effective_sample_size']:.0f}" if o.get('importance_sampling') else "") + f"  ({o.get('seconds','?')}s)",
+             f"EL {l['expected_pct']:.2%} of exposure ({l['annualized_loss_rate_pct']:.2%} p.a.)   UL(sd) {l['unexpected_sd_pct']:.2%}   P(no loss) {l['p_zero_loss']:.1%}",
+             f"VaR 95/99/99.9: {l['var_pct']['95']:.2%} / {l['var_pct']['99']:.2%} / {l['var_pct']['99.9']:.2%}    ES 99: {l['es_pct']['99']:.2%}",
+             f"defaults: expected {d['expected_count']:.1f} ({d['cum_default_rate_pct']['mean']:.1%} of loans over horizon, {d['annualized_default_rate_pct']:.2%} p.a.); p99 {d['cum_default_rate_pct']['p99']:.1%}",
+             f"IRR mean {r['irr']['mean']:.2%}  p5 {r['irr']['p5']:.2%}  p50 {r['irr']['p50']:.2%}  p95 {r['irr']['p95']:.2%}   P(IRR<0) {r['irr']['p_negative']:.1%}   cash multiple {r['total_cash_multiple']['mean']:.3f}x",
+             f"diversification: effective borrowers {dv['effective_n_borrowers']:.1f} of {dv['borrower_groups']}, effective industries {dv['effective_n_industries']:.1f}, top-5 share {dv['top5_share']:.1%}, UL vs independent {dv['ul_vs_independent']:.2f}x, ES99 top-10 contributors {dv['es99_top10_contributors_share']:.1%}"]
+    return "\n".join(lines)
+
+
+def cmd_nowcast(args):
+    from .models import nowcast
+    con = storage.connect(read_only=True)
+    df = nowcast.build(con)
+    con.close()
+    p = nowcast.save(df)
+    _build_views_retry()
+    print(nowcast.summary_text(df))
+    print(f"-> {p}")
+
+
+def cmd_calibrate(args):
+    import json as _json
+    from .models import calibrate
+    con = storage.connect(read_only=True)
+    out = calibrate.run_all(con)
+    con.close()
+    from .paths import PARQUET
+    mdir = PARQUET / "models"; mdir.mkdir(parents=True, exist_ok=True)
+    (mdir / "calibration_sba.json").write_text(_json.dumps(out, indent=1, default=str))
+    print(calibrate.summary_text(out))
+
+
+def cmd_dashboard(args):
+    from .models import dashboard
+    con = storage.connect(read_only=True)
+    p = dashboard.build(con, args.out)
+    con.close()
+    print(f"-> {p}")
+
+
+def cmd_distributions(args):
+    from .models import distributions
+    con = storage.connect(read_only=True)
+    res = distributions.run_all(con)
+    con.close()
+    p = distributions.save(res)
+    _build_views_retry()
+    print(distributions.summary_text(res))
+    if args.html:
+        from .models import dist_report
+        dist_report.write_html(res, args.html)
+        print(f"-> {args.html}")
+    print(f"-> {p}")
+
+
+def cmd_tape_import(args):
+    import json as _json
+    from pathlib import Path as _P
+    from .models.tape_import import build_tape
+    doc = build_tape(_P(args.file), _P(args.map), args.sheet)
+    _P(args.out).write_text(_json.dumps(doc, indent=1, default=str))
+    L = doc["loans"]
+    print(f"{len(L)} loans -> {args.out}  (par {sum(l['par'] for l in L)/1e6:,.1f}mm; {sum(1 for l in L if 'financials' in l)} with financials, {sum(1 for l in L if l.get('rating')) } rated)")
+
+
+def cmd_export_dashboard(args):
+    from .models import dashboard_export
+    con = storage.connect(read_only=True)
+    m = dashboard_export.export(con)
+    con.close()
+    for k, v in m.items():
+        print(f"{k:24s} {v.get('rows', v.get('error'))}")
+    print(f"-> {dashboard_export.OUT}")

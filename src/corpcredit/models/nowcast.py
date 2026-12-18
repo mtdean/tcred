@@ -1,0 +1,131 @@
+"""Systematic credit factor nowcast: where is Z_t today, and what did it look like through history?
+
+Two readings of the latent state the engine's PDs condition on:
+1. **Default-implied Z** (Belkin-Suchower-Forest 1998): invert the Vasicek relation on an observed default / loss rate series,
+   Z_t = (Φ⁻¹(p̄) − √(1−ρ)·Φ⁻¹(p_t)) / √ρ, with p̄ the series' long-run mean and ρ the reference correlation. Applied to the FRED
+   C&I charge-off rate (1985+, quarterly) and the FDIC aggregate NCO rate (1984+), so the history covers 1991, 2001-02, 2009, 2020.
+2. **Indicator composite**: z-scores of coincident and leading observables with signs so that negative = stress — C&I delinquency
+   rate, SLOOS net tightening (leads 4-6 quarters), SLOOS spreads, HY OAS (short history on FRED) / Baa-10y, N-PORT loan-fund
+   stressed share and share priced < 90, BDC PIK share, SBA monthly charge-off counts — averaged over what is available each
+   quarter (balanced panel not required). Scaled to unit variance over the overlap with (1) and sign-matched.
+Output: a quarterly table (`data/parquet/models/systematic_factor.parquet`, view `systematic_factor`) with both readings, the
+blend, and a 12-quarter mean-reverting projection (AR(1) on the blend). `scenarios.Scenario` can start from the latest blend
+("current" scenario) instead of 0.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy.stats import norm
+
+from ..paths import PARQUET
+from .scenarios import RHO_REF
+
+
+def implied_z(rate: pd.Series, rho: float = RHO_REF, long_run: float | None = None) -> pd.Series:
+    p = (rate / 100).clip(1e-5, 0.5)
+    pbar = long_run if long_run is not None else float(p.mean())
+    return pd.Series((norm.ppf(pbar) - np.sqrt(1 - rho) * norm.ppf(p.to_numpy())) / np.sqrt(rho), index=p.index)
+
+
+def _q(s: pd.Series) -> pd.Series:
+    s = s.dropna()
+    s.index = pd.to_datetime(s.index)
+    return s.resample("QE").mean()
+
+
+def build(con) -> pd.DataFrame:
+    ms = con.execute("select series_id, period, value from macro_series").df()
+    ms["period"] = pd.to_datetime(ms["period"])
+    piv = {sid: g.set_index("period")["value"] for sid, g in ms.groupby("series_id")}
+    out = pd.DataFrame(index=pd.DatetimeIndex([], name="quarter"))
+    # 1. default-implied readings
+    if "fred:CORBLACBS" in piv:
+        co = _q(piv["fred:CORBLACBS"]); co.index = co.index + pd.offsets.QuarterEnd(0)
+        out = implied_z(co).rename("z_chargeoff_fred").to_frame()
+    try:
+        agg = con.execute("select period, nco_rate_ann_pct from ci_aggregate where period >= '1985-01-01' and banks > 1000").df()
+        agg = agg.set_index(pd.to_datetime(agg["period"]))["nco_rate_ann_pct"].clip(lower=0.02)
+        agg.index = agg.index + pd.offsets.QuarterEnd(0)
+        out = out.join(implied_z(agg).rename("z_nco_fdic"), how="outer")
+    except Exception:
+        pass
+    # 2. indicator composite (negative = stress)
+    ind = {}
+    def add(name, s, sign):  # noqa: E306
+        if s is None or s.dropna().empty:
+            return
+        s = _q(s); s.index = s.index + pd.offsets.QuarterEnd(0)
+        ind[name] = sign * (s - s.mean()) / s.std()
+    add("dq_ci", piv.get("fred:DRBLACBS"), -1)
+    add("sloos_tight", piv.get("fred:DRTSCILM"), -1)
+    add("sloos_spread", piv.get("fred:DRISCFLM"), -1)
+    add("baa10y", piv.get("fred:BAA10Y"), -1)
+    add("hy_oas", piv.get("fred:BAMLH0A0HYM2"), -1)
+    add("nfci", piv.get("fred:NFCI"), -1)
+    try:
+        fh = con.execute("select quarter, stressed_pct_count, pct_lt90, pik_pct_count from fund_holdings_quarterly where source='nport' and holdings > 20000").df()
+        fh = fh.set_index(pd.to_datetime(fh["quarter"]) + pd.offsets.QuarterEnd(0))
+        add("nport_stressed", fh["stressed_pct_count"], -1); add("nport_lt90", fh["pct_lt90"], -1)
+        bd = con.execute("select quarter, pik_pct_count from fund_holdings_quarterly where source='bdc' and holdings > 10000").df()
+        bd = bd.set_index(pd.to_datetime(bd["quarter"]) + pd.offsets.QuarterEnd(0))
+        add("bdc_pik", bd["pik_pct_count"], -1)
+    except Exception:
+        pass
+    try:
+        sba = con.execute("select month, charge_offs from sba_chargeoffs_monthly where month >= '1992-01-01' and month < date_trunc('month', current_date) - interval 6 month").df()
+        sba = sba.set_index(pd.to_datetime(sba["month"]))["charge_offs"]
+        add("sba_chargeoffs", np.log(sba.clip(lower=1)), -1)
+    except Exception:
+        pass
+    comp = pd.DataFrame(ind)
+    out = out.join(comp, how="outer")
+    out["z_indicators_raw"] = comp.mean(axis=1, skipna=True)
+    out["n_indicators"] = comp.notna().sum(axis=1)
+    # scale the composite to the default-implied reading over the overlap
+    ref = out["z_chargeoff_fred"] if "z_chargeoff_fred" in out else out.get("z_nco_fdic")
+    both = out[["z_indicators_raw"]].join(ref.rename("ref")).dropna()
+    if len(both) > 20:
+        beta = np.polyfit(both["z_indicators_raw"], both["ref"], 1)
+        out["z_indicators"] = beta[0] * out["z_indicators_raw"] + beta[1]
+    else:
+        out["z_indicators"] = out["z_indicators_raw"]
+    cols = [c for c in ("z_chargeoff_fred", "z_nco_fdic", "z_indicators") if c in out]
+    out["z_blend"] = out[cols].mean(axis=1, skipna=True)
+    out = out.sort_index()
+    out = out[out.index <= pd.Timestamp.today()]          # only completed quarters
+    out.index.name = "quarter"
+    # AR(1) projection of the blend, 12 quarters
+    zb = out["z_blend"].dropna()
+    if len(zb) > 20:
+        x, y = zb.values[:-1], zb.values[1:]
+        phi = float(np.clip(np.polyfit(x, y, 1)[0], 0.3, 0.97))
+        last = float(zb.iloc[-1]); proj = [last * phi ** k for k in range(1, 13)]
+        out.attrs["projection"] = {"phi_quarterly": phi, "last_quarter": str(zb.index[-1].date()), "z_now": last, "path": proj}
+    return out
+
+
+def to_monthly_path(z_now: float, phi_q: float, months: int) -> np.ndarray:
+    phi_m = phi_q ** (1 / 3)
+    return np.array([z_now * phi_m ** (k + 1) for k in range(months)])
+
+
+def save(df: pd.DataFrame) -> Path:
+    mdir = PARQUET / "models"; mdir.mkdir(parents=True, exist_ok=True)
+    p = mdir / "systematic_factor.parquet"
+    df.reset_index().to_parquet(p, index=False)
+    (mdir / "systematic_factor_projection.json").write_text(json.dumps(df.attrs.get("projection", {}), indent=1))
+    return p
+
+
+def summary_text(df: pd.DataFrame) -> str:
+    last = df.dropna(subset=["z_blend"]).iloc[-1]
+    pr = df.attrs.get("projection", {})
+    cols = [c for c in ("z_chargeoff_fred", "z_nco_fdic", "z_indicators") if c in df]
+    lines = [f"systematic factor nowcast as of {df.dropna(subset=['z_blend']).index[-1].date()}: blend {last['z_blend']:+.2f}  (" + ", ".join(f"{c} {last[c]:+.2f}" for c in cols if pd.notna(last[c])) + f"; {int(last['n_indicators'])} indicators)",
+             "history (blend): " + ", ".join(f"{q.year}Q{q.quarter} {v:+.2f}" for q, v in df["z_blend"].dropna().loc[[i for i in df.index if i.year in (1991, 2001, 2009, 2020) and i.quarter in (2, 4)]].items()),
+             f"AR(1) phi {pr.get('phi_quarterly', float('nan')):.2f}/quarter -> 4Q ahead {pr.get('path', [float('nan')]*4)[3]:+.2f}, 8Q ahead {pr.get('path', [float('nan')]*8)[7]:+.2f}" if pr else ""]
+    return "\n".join(l for l in lines if l)

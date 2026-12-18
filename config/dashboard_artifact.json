@@ -1,0 +1,71 @@
+{
+ "artifact_url": "https://claude.ai/artifact/Qb5JB1V5NmfpKbPUySAWAr",
+ "type": "claude-data-dashboard",
+ "datasets": {
+  "alerts": {
+   "blob": "d2f84e85d688eea8c4acc352f79a5eea",
+   "file": "data/dashboard_export/alerts.json"
+  },
+  "systematic_factor": {
+   "blob": "ee54c235331dd513a9bdc0c670febbfc",
+   "file": "data/dashboard_export/systematic_factor.json"
+  },
+  "ci_cycle": {
+   "blob": "c5684e9f1b5d221dd54bea6c5f4c748a",
+   "file": "data/dashboard_export/ci_cycle.json"
+  },
+  "sloos": {
+   "blob": "a3e1e53cbd580ebc7798f6cf9349aba9",
+   "file": "data/dashboard_export/sloos.json"
+  },
+  "spreads": {
+   "blob": "2508837d42c47fdebf398ba9dc870362",
+   "file": "data/dashboard_export/spreads.json"
+  },
+  "fund_stress": {
+   "blob": "a7a4b0ee66763442d346022fd61efe4c",
+   "file": "data/dashboard_export/fund_stress.json"
+  },
+  "new_default_rate": {
+   "blob": "275ecabbbe7f5a40331e9bea122980e3",
+   "file": "data/dashboard_export/new_default_rate.json"
+  },
+  "sba_monthly": {
+   "blob": "f5396f21248bb921ccc0deb4f34aac4f",
+   "file": "data/dashboard_export/sba_monthly.json"
+  },
+  "sba_vintage": {
+   "blob": "683adf01e49b6284bdbd8b6b72e0b451",
+   "file": "data/dashboard_export/sba_vintage.json"
+  },
+  "edgar_events_monthly": {
+   "blob": "04faeb3a0fa72b347a49866af6946d1d",
+   "file": "data/dashboard_export/edgar_events_monthly.json"
+  },
+  "revolver_utilisation": {
+   "blob": "20f653c9e781d9552e8566df981371f9",
+   "file": "data/dashboard_export/revolver_utilisation.json"
+  },
+  "public_pd_by_leverage": {
+   "blob": "782b99d4173a8d02e9260c3633f13f76",
+   "file": "data/dashboard_export/public_pd_by_leverage.json"
+  },
+  "watch_newly_flagged": {
+   "blob": "76461cc3511640a88827cdfecad7ebe1",
+   "file": "data/dashboard_export/watch_newly_flagged.json"
+  },
+  "watch_price_drops": {
+   "blob": "bdc594421a5ae54ec323510e42ff1e4e",
+   "file": "data/dashboard_export/watch_price_drops.json"
+  },
+  "watch_bankruptcies": {
+   "blob": "e98fab414b18e14fdf94d6322d7d4447",
+   "file": "data/dashboard_export/watch_bankruptcies.json"
+  },
+  "watch_bdc_stressed": {
+   "blob": "0cafcb52790a23ea4d0d7f82b4e38ae3",
+   "file": "data/dashboard_export/watch_bdc_stressed.json"
+  }
+ },
+ "refresh": "run `corpcredit export-dashboard`, then re-upload each JSON in data/dashboard_export/ as an asset to the artifact (Artifact tool, asset=true, same dataset id) and update datasets/<id>.source.url and updated.at in the store (ArtifactData)"
+}

@@ -1,0 +1,13 @@
+Facility ID,Issuer,Parent,Sponsor,Industry,Segment,Facility Type,Lien,Commitment ($),Funded ($),Spread (bps),Floor (bps),PIK (bps),Close Date,Maturity,Non-Call (m),Internal Grade,LTM EBITDA ($),Total Debt ($),LTM Interest ($),LTM Revenue ($),Mark (% par),Status
+F001,Desk Borrower 1,Desk Borrower 1,Alpha,Software,middle_market,Term Loan,1L,"10,000,000","10,000,000",500,75,0,06/30/2025,06/30/2030,12,,"20,000,000","80,000,000","8,000,000","120,000,000",100,Active
+F002,Desk Borrower 2,Desk Borrower 2,Beta,Healthcare,middle_market,Revolver,1L,"11,000,000","2,750,000",525,75,0,06/30/2025,06/30/2031,12,,"22,000,000","94,600,000","9,460,000","132,000,000",97,Active
+F003,Desk Borrower 3,Desk Borrower 3,Gamma,Industrials,middle_market,DDTL,1L,"12,000,000","3,000,000",550,75,0,06/30/2025,06/30/2032,12,,"24,000,000","110,399,999","11,040,000","144,000,000",94,Active
+F004,Desk Borrower 4,Desk Borrower 4,Alpha,Software,middle_market,Term Loan,1L,"13,000,000","13,000,000",575,75,0,06/30/2025,06/30/2030,12,,"26,000,000","127,400,000","12,740,000","156,000,000",91,Active
+F005,Desk Borrower 5,Desk Borrower 5,Beta,Healthcare,middle_market,Revolver,1L,"14,000,000","3,500,000",500,75,0,06/30/2025,06/30/2031,12,,"28,000,000","145,600,000","14,560,000","168,000,000",88,Active
+F006,Desk Borrower 6,Desk Borrower 6,Gamma,Industrials,middle_market,DDTL,1L,"15,000,000","3,750,000",525,75,0,06/30/2025,06/30/2032,12,,"30,000,000","165,000,000","16,500,000","180,000,000",100,Active
+F007,Desk Borrower 7,Desk Borrower 7,Alpha,Software,middle_market,Term Loan,1L,"16,000,000","16,000,000",550,75,0,06/30/2025,06/30/2030,12,,"32,000,000","185,600,000","18,560,000","192,000,000",97,Active
+F008,Desk Borrower 8,Desk Borrower 8,Beta,Healthcare,middle_market,Revolver,1L,"17,000,000","4,250,000",575,75,0,06/30/2025,06/30/2031,12,,"34,000,000","207,400,000","20,740,000","204,000,000",94,Active
+F009,Desk Borrower 9,Desk Borrower 9,Gamma,Industrials,middle_market,DDTL,1L,"18,000,000","4,500,000",500,75,0,06/30/2025,06/30/2032,12,,"36,000,000","230,400,000","23,040,000","216,000,000",91,Active
+F010,Desk Borrower 10,Desk Borrower 10,Alpha,Software,middle_market,Term Loan,1L,"19,000,000","19,000,000",525,75,0,06/30/2025,06/30/2030,12,,"38,000,000","254,599,999","25,460,000","228,000,000",88,Active
+F011,Desk Borrower 11,Desk Borrower 11,Beta,Healthcare,middle_market,Revolver,1L,"20,000,000","5,000,000",550,75,0,06/30/2025,06/30/2031,12,,"40,000,000","280,000,000","28,000,000","240,000,000",100,Active
+F012,Desk Borrower 12,Desk Borrower 12,Gamma,Industrials,middle_market,DDTL,1L,"21,000,000","5,250,000",575,75,0,06/30/2025,06/30/2032,12,,"42,000,000","306,600,000","30,660,000","252,000,000",97,Repaid

@@ -1,0 +1,60 @@
+# Handoff: work-computer tasks and open items
+
+This repo was built on a personal machine against public data only. The items below need desk
+access (tapes, internal systems, licences) or a decision from the desk, and are the first things
+to do when picking this up on the work computer. Keep this file current; it is the agent's
+to-do list across sessions.
+
+## TODO — needs the desk
+
+- [ ] **Internal grade → agency rating map.** The engine's PD term structure is keyed to agency
+      symbols (`reference_tables.transition_1y`, `cum_default`). Add `config/grade_map.json`:
+      `{"internal_scale": "<name>", "map": {"1": "BB", "2": "BB-", ... }, "notes": "..."}` and point
+      `tape.schema.json` `rating` at it. If the desk scale is PD-based rather than symbol-based, map
+      grade → 1-year PD instead and let the engine back out the agency bucket. Owner: desk.
+- [ ] **Desk tape SchemaMap.** Write `config/tape_map.json` translating the portfolio system export
+      (Allvue / WSO / Clearwater / admin portal — confirm which) into `docs/tape.schema.json`;
+      load with `corpcredit tape import <file> --map config/tape_map.json`. Never commit tapes.
+- [ ] **Which BDCs / loan funds matter most** for the sponsor factor and for Tier B priority.
+      Default today: all 197 BDCs and ~250 N-PORT loan funds, equally weighted.
+- [ ] **Licensed feeds available at work** (`docs/research/vendor_landscape.md`): Bloomberg Data License (DLEN private direct lending, BVAL loans), S&P Loans Pricing / LoanX, Morningstar LSTA constituents, KBRA DLD, Octus / 9fin, Moody's DRD, SOLVE, Intex. Also register for European DataWarehouse (free for investors). For each one that exists, add a `Source` under `sources/` behind an env
+      flag so the public pipeline keeps running without it.
+- [ ] **Credit agreements and covenant data** for the book (covenant type, headroom, cov-lite
+      flag) — feeds the LGD cov-lite haircut and the EAD revolver logic.
+- [ ] **Sponsor list and borrower-group mapping** for the desk's names (the copula's
+      sponsor/borrower-group factor needs it; public data only gives free-text sponsor hints).
+- [ ] **CLO positions**: decide whether `ccflows` consumes this engine's collateral loss paths
+      (planned route) or CLO collateral is run as a separate tape.
+- [ ] **Alert routing / scheduling** on the work box (launchd as in `oil-and-gas/scripts/`) and
+      where the HTML monitor and JSON endpoints for TCRED should be served from.
+
+## TODO — public data, no desk access needed (in priority order)
+
+- [x] CDFI Fund TLR → `loans` / `credit_events` (all six releases; cross-release status transitions still to do since org_id is masked).
+- [x] Treasury SSBCI 1.0/2.0, Fed MSLP tape + MS Facilities anchors, EXIM authorizations, daily ETF holdings archiver.
+- [ ] Install the daily job (`scripts/install_launchd.sh`) on whichever machine stays on, so `etf_holdings` accrues history.
+- [ ] Published dashboard refresh: the daily job runs `export-dashboard`; re-uploading the JSON files to the artifact needs Claude (Artifact tool) or a scheduled routine — set one up (`/schedule`) once the job is installed. Mapping in `config/dashboard_artifact.json`.
+- [ ] Alert thresholds in `dashboard_export.alerts` are first guesses (e.g. loan-fund holdings priced below 90 reads critical at 12 %); tune to the desk's view.
+- [ ] MSLP borrower names → bankruptcy / UCC / WARN matching for borrower-level default labels.
+- [x] EDGAR EFTS event stream → `credit_events`; XBRL frames revolver utilisation panel → `loan_observations` (FS&Notes facility-level facts still to do).
+- [x] Z nowcast (`corpcredit nowcast`, scenario `current`) and SBA/FDIC grounding checks (`corpcredit calibrate`).
+- [ ] Claims-agent docket scraper (Kroll key documents) → class recoveries into `reference_tables` recovery rows.
+- [x] Z nowcast, dashboard (`corpcredit dashboard`), distribution study (`corpcredit distributions`) with engine hooks (SBA PD by industry/size, seasoning, price-implied PD floor).
+- [x] `edgar_fundamentals` → `borrower_financials`; public-company bankruptcy rates by leverage × coverage × size feed `fundamentals_pd_1y` for unrated names (×2.5 DE gross-up).
+- [x] Fundamentals tag fallbacks (leverage now 29 % of company-years, coverage 49 %) and SIC codes via the financial statement data sets (`edgar_sic`); public-company bankruptcy rates by SIC-2 in the distribution study.
+- [ ] Remaining fundamentals gap: filers tagging only `DebtInstrumentCarryingAmount` per instrument (dimensioned) — FS&Notes would fill it.
+- [ ] Desk tape: once a real tape exists, re-run `distributions` logic on it (LGD by lien, seasoning, PIK → default) and compare to these public priors.
+- [ ] Models: importance sampling for 99.9 % tails, stochastic revolver utilisation (calibrate CCF to the `edgar_revolvers` 2020 draw-down), CLO handoff to ccflows, BDC-panel backtest (design §4 test 4).
+
+- [x] Form NRSRO Exhibit 1 parser → `reference_tables` (2026 edition, three agencies; add older filings to `FILINGS`).
+- [ ] DFAST results CSV + modeled loss rates → `reference_tables` stress anchors (replace hand-keyed values).
+- [ ] SNC Appendix B/C, Z.1 private-credit tables, FJC bankruptcy IDB, US Courts F-2 → `macro_series` / `credit_events`.
+- [ ] Rule 17g-7 rating histories (Egan-Jones open zip first; KBRA via headless browser) → `ratings`.
+- [ ] BDC parser: borrower-name cleanup for the remaining prefixed styles; non-accrual from `txt.tsv` footnotes.
+- [ ] N-PORT: pull floating-rate `DBT` rows from loan funds (some filers tag loans as DBT); spread parsing from SOI exhibits for interval funds.
+
+## Decisions already made (do not reopen without reason)
+
+- Middle-market defaults = agency TTC PD scaled up and first-lien recovery cut 10–15 pts vs BSL ultimate averages; inclusive default definition (distressed exchanges, PIK amendments). See `docs/research/calibration_parameters.md`.
+- `loan_key` across sources: LoanX id > CUSIP > ISIN > hash(issuer, title). BDC holdings have none of these in XBRL, so BDC↔N-PORT joins go through `borrower_key` (normalised name) until a LEI/name-matching step exists.
+- Reuse `risk-tools` (hazard curves, Vasicek PIT, calibration harness) and `macrobot` (scenarios, default cycle) rather than reimplement; `ccflows` for CLO waterfalls.

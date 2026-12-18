@@ -1,0 +1,77 @@
+{
+  "_comment": "Published calibration anchors. Every row carries publisher, edition, universe and sample window so a blessed parameter set can cite them. Values are percentages unless `units` says otherwise. See docs/research/calibration_parameters.md for provenance and verification status.",
+  "transition_1y": [
+    {"publisher": "sp", "edition": "2024 Annual Global Corporate Default and Rating Transition Study (2025-03-27), Table 21", "universe": "global_corp", "period": "1981-2024", "ratings": ["AAA", "AA", "A", "BBB", "BB", "B", "CCC/C", "D", "NR"],
+     "matrix": {
+       "AAA":   [87.28, 8.92, 0.51, 0.03, 0.10, 0.03, 0.05, 0.00, 3.08],
+       "AA":    [0.45, 87.74, 7.50, 0.44, 0.05, 0.06, 0.02, 0.02, 3.74],
+       "A":     [0.02, 1.48, 89.42, 4.64, 0.23, 0.10, 0.01, 0.05, 4.04],
+       "BBB":   [0.00, 0.07, 3.05, 87.33, 3.21, 0.40, 0.09, 0.14, 5.71],
+       "BB":    [0.01, 0.02, 0.10, 4.44, 78.89, 6.25, 0.50, 0.56, 9.23],
+       "B":     [0.00, 0.02, 0.06, 0.14, 4.47, 75.18, 4.79, 2.93, 12.41],
+       "CCC/C": [0.00, 0.00, 0.07, 0.13, 0.40, 13.18, 45.07, 26.12, 15.03]},
+     "default_sd": {"BB": 0.76, "B": 2.87, "CCC/C": 11.29}}
+  ],
+  "cum_default": [
+    {"publisher": "sp", "edition": "2024 Global study, Table 24", "universe": "global_corp", "period": "1981-2024", "horizons": [1, 3, 5, 7, 10],
+     "curves": {"IG": [0.08, 0.37, 0.77, 1.17, 1.69], "SG": [3.54, 9.55, 13.64, 16.39, 19.15],
+                "BB": [0.56, 3.12, 5.75, 7.94, 10.44], "B": [2.93, 10.46, 15.60, 18.90, 22.02], "CCC/C": [26.12, 41.32, 46.53, 48.61, 50.43]}},
+    {"publisher": "sp", "edition": "2024 Global study, Table 4 (std dev of annual default rates)", "universe": "global_corp", "period": "1981-2024", "horizons": [1],
+     "curves_sd": {"BBB": [0.24], "BB": [0.95], "B": [3.21], "CCC/C": [11.60]}, "extra": {"B_max_annual": 13.84, "SG_2024": 3.94, "US_SG_2024": 5.1}}
+  ],
+  "default_rate_headline": [
+    {"publisher": "moodys", "edition": "Risk assessments within private credit (2026-10-14)", "universe": "private_credit_credit_estimates", "period": "12m to 2026-06", "value": 4.0, "value_incl_pik_amendments": 5.8, "n_obs": 607, "note": "17% use PIK; >60% of PIK issuers Caa1 or lower after ~3y from B3"},
+    {"publisher": "fitch", "edition": "PMR default rate 2025 (press)", "universe": "private_credit_pmr", "period": "2025", "value": 9.2, "prior": {"2024": 8.1, "2023": 3.6}, "n_obs": 302, "note": "includes distressed exchanges; BSL 4.5%"},
+    {"publisher": "fitch", "edition": "PCDR TTM Q3-2026 (press)", "universe": "private_credit", "period": "TTM 2026Q3", "value": 6.3},
+    {"publisher": "kbra", "edition": "KMDM Q3-2025", "universe": "middle_market", "period": "TTM 2025Q3", "value": 3.5, "value_notional": 2.1, "n_obs": 2287},
+    {"publisher": "kbra", "edition": "Middle Market Default Monitor Q3-2026", "universe": "middle_market", "period": "TTM 2026Q3", "value": 3.6, "lower_mm": 5.8, "downgrade_rate": 15},
+    {"publisher": "proskauer", "edition": "Private Credit Default Index", "universe": "private_credit", "period": "quarterly", "series": {"2025Q3": 1.84, "2025Q4": 2.46, "2026Q1": 2.73, "2026Q3": 2.41}, "note": "count-weighted; default = missed payment, bankruptcy, covenant default or modification in anticipation; peak 8.1% 2020Q2"},
+    {"publisher": "altman", "edition": "June 2025 deck (KBRA DLD, LCD)", "universe": "bsl", "period": "long run", "value": 3.12, "recovery": 65.67, "note": "2024: lev loan default 5.7%/7.3% ($/count), recovery 54-60%; direct lending default 1.9%, recovery 53-54%"},
+    {"publisher": "moodys_analytics", "edition": "US report July 2025", "universe": "us_hy_bonds_loans", "period": "2025-06", "value": 5.8, "value_ex_de": 2.1, "note": "LL projected 7.5% end-2025 vs 3.4% historical avg"},
+    {"publisher": "cliffwater", "edition": "CDLI (secondary)", "universe": "middle_market", "period": "2004-2025", "realized_loss_pa": 1.0, "ttm_2025q2": 0.75}
+  ],
+  "recovery": [
+    {"publisher": "moodys", "edition": "Annual Default Study 2024 via BMA 2024-09", "universe": "us_corp", "period": "1983-2023", "basis": "trading_price", "rows": {"first_lien_loan": 65, "first_lien_bond": 55, "senior_unsecured_bond": 38}},
+    {"publisher": "moodys", "edition": "Annual Default Study 2024 via BMA 2024-09", "universe": "us_corp", "period": "1987-2023", "basis": "ultimate_discounted", "rows": {"revolver": 87, "term_loan": 71, "senior_secured_bond": 62, "senior_unsecured_bond": 47}},
+    {"publisher": "moodys", "edition": "December 2023 Default Report", "universe": "us_first_lien_loans", "period": "5y to 2023-12", "basis": "trading_price", "rows": {"first_lien_loan": 60.1}, "sd": 5.1, "ttm": 54.7, "n_obs": 93},
+    {"publisher": "moodys", "edition": "Ultimate Recovery Database summary 2007", "universe": "us_nonfin_defaults", "period": "1987-2006", "basis": "ultimate_discounted", "rows": {"loans": 82, "bonds": 37, "family": 52}, "median": {"loans": 100, "bonds": 24}, "sd": {"family": 26}, "workout_months": 15, "n_obs": 3500},
+    {"publisher": "moodys", "edition": "LGD rating methodology 2006", "universe": "us_corp", "period": "1987-2005", "basis": "enterprise_value_beta", "rows": {"enterprise_recovery_mean": 50.21}, "sd": 26.46, "beta_support": [0, 120], "loan_only_structure_enterprise_lgd": 35},
+    {"publisher": "sp", "edition": "LossStats via S&P MI 2021", "universe": "us_corp", "period": "1987-2019", "basis": "ultimate_discounted", "rows": {"first_lien_term_loan": 75, "second_lien": 52, "bonds": 47}},
+    {"publisher": "sp", "edition": "US Recovery Study 2023-12 (secondary)", "universe": "us_loans", "period": "long run", "basis": "ultimate_discounted", "rows": {"loan": 73}, "note": "recent cohorts below trend; cov-lite 1L 61% (2010-2023) vs ~72%; cov-lite gap -11 pts avg, median gap 34"},
+    {"publisher": "moodys", "edition": "Sep-2025 cov-lite note (secondary)", "universe": "us_first_lien_loans", "period": "2023-2025H1", "basis": "trading_price", "rows": {"cov_lite": 57, "covenanted": 66}, "long_run": {"cov_lite": 64, "covenanted": 75}},
+    {"publisher": "kbra", "edition": "DLD implied recoveries at restructuring", "universe": "direct_lending", "period": "2024-2025", "basis": "restructuring_implied", "rows": {"2024": 51, "2025": 45, "pik_2025": 41.6, "non_pik_2025": 52.6}},
+    {"publisher": "fitch", "edition": "2024 US revolvers note (secondary)", "universe": "us_revolvers", "period": "long run", "basis": "ultimate", "rows": {"revolver": 87, "abl": 96, "cash_flow_revolver": 80}},
+    {"publisher": "creditmetrics", "edition": "Technical Document 1997 Table 2.2 (Carty-Lieberman 1996)", "universe": "us_bonds", "period": "1970-1995", "basis": "trading_price", "rows": {"senior_secured": 53.80, "senior_unsecured": 51.13, "senior_subordinated": 38.52, "subordinated": 32.74, "junior_subordinated": 17.09}, "sd": {"senior_secured": 26.86, "senior_unsecured": 25.45, "senior_subordinated": 23.81, "subordinated": 20.18, "junior_subordinated": 10.90}}
+  ],
+  "pd_lgd_link": [
+    {"publisher": "paper:abrs2005", "edition": "Altman-Brady-Resti-Sironi, J. Business 78(6)", "universe": "us_hy_bonds", "period": "1982-2001", "linear": {"intercept": 0.509, "slope": -2.610, "r2": 0.51}, "log": {"intercept": -1.983, "slope": -0.293, "r2": 0.65}, "units": "fraction; recovery rate on default rate"},
+    {"publisher": "paper:frye2000", "edition": "Depressing Recoveries, Chicago Fed S&R-2000-8", "universe": "moodys_bonds", "period": "1982-1999", "note": "at 10% default rate recovery falls ~25 pts from normal-year average"},
+    {"publisher": "paper:frye_jacobs2012", "edition": "LGD as a function of the default rate", "universe": "generic", "period": "", "k_typical": [0.2, 0.9], "formula": "cLGD(cDR) = Phi[Phi^-1(cDR) - k] / cDR; k = [Phi^-1(PD) - Phi^-1(EL)] / sqrt(1-rho)"},
+    {"publisher": "eba", "edition": "GL/2019/03 downturn LGD fallback", "universe": "irb", "period": "", "downturn_add_on_pp": 15, "cap": 105}
+  ],
+  "correlation": [
+    {"publisher": "basel", "edition": "CRE31.5/31.8", "universe": "corporate", "period": "", "formula": "R = 0.12*w + 0.24*(1-w), w = (1-exp(-50*PD))/(1-exp(-50)); SME: -0.04*(1-(S-5)/45), S = sales EUR m floored at 5", "examples": {"pd_1pct": 0.193, "pd_3pct": 0.147, "pd_3pct_S20m": 0.120, "S_le_5m": 0.107}, "units": "fraction"},
+    {"publisher": "paper:lopez2004", "edition": "FRBSF WP 2002-05 / JFI 2004", "universe": "us_corp_kmv", "period": "2000", "by_assets_usd": {"le_20m": 0.10, "20_100m": 0.15, "100_300m": 0.175, "300m_1bn": 0.225, "gt_1bn": 0.30}, "us_avg": 0.1625, "world_avg": 0.1125, "units": "fraction"},
+    {"publisher": "paper:duellmann_scheule2003", "edition": "German default-rate estimates", "universe": "german_corp", "period": "1991-2000", "range": [0.012, 0.14], "units": "fraction"},
+    {"publisher": "paper:duellmann_koziol2013", "edition": "Bundesbank DP 22/2013", "universe": "german_sme", "period": "2005-2011", "range": [0.003, 0.017], "note": "downward-biased (7y series)", "units": "fraction"},
+    {"publisher": "creditmetrics", "edition": "Technical Document 1997 p.93", "universe": "equity_index_based", "period": "", "range": [0.20, 0.35], "units": "fraction"}
+  ],
+  "ead_ccf": [
+    {"publisher": "paper:jacobs2010", "edition": "OCC / J. Advanced Studies in Finance 1(1)", "universe": "us_large_corp_revolvers", "period": "1985-2007", "leq_avg": 39, "leq_by_horizon": {"1y": 33, "4y": 48}, "leq_by_rating": {"BBB": 76, "D": 22}, "n_obs": 496},
+    {"publisher": "paper:araten_jacobs2001", "edition": "RMA Journal (Chase study)", "universe": "us_corp_revolvers", "period": "1994-2000", "leq_avg": 43, "n_obs": 408},
+    {"publisher": "paper:jimenez_lopez_saurina2009", "edition": "RFS 22(12) / FRBSF WP 2009-02", "universe": "spanish_credit_register", "period": "1984-2005", "leq_avg": 59.6, "leq_1y_pre_default": 48, "usage_decay_per_year_pct": 10},
+    {"publisher": "paper:asarnow_marker1995", "edition": "Citibank", "universe": "us_corp", "period": "", "leq_avg": 60},
+    {"publisher": "basel", "edition": "CRE20/CRE32", "universe": "standardised_firb", "period": "", "ccf_commitments": 40, "ccf_unconditionally_cancellable": 10}
+  ],
+  "stress_anchors": [
+    {"publisher": "fed", "edition": "2025 June supervisory stress test methodology, modeled loss rates (9Q cumulative / initial utilised)", "universe": "y14_corporate_pools", "period": "severely adverse", "rows": {"nonfin_secured_ig": 1.2, "nonfin_secured_nig": 8.3, "nonfin_unsecured_ig": 1.3, "nonfin_unsecured_nig": 6.9, "fin_secured_nig": 9.0, "portfolio_lower_risk": 2.1, "portfolio_typical": 5.8, "portfolio_higher_risk": 8.5}},
+    {"publisher": "fed", "edition": "DFAST 2026 results", "universe": "bank_ci_loans", "period": "2026Q1-2028Q1 severely adverse", "rows": {"ci_loss_rate": 9.0, "ci_range": [3.4, 48.5], "total_loans": 6.9, "cre": 8.8}},
+    {"publisher": "fed", "edition": "2026 final supervisory scenarios (2026-02-04)", "universe": "macro", "period": "severely adverse", "rows": {"unemployment_peak": 10.0, "unemployment_change_pp": 5.5, "bbb_spread_peak": 5.7, "bbb_spread_change_pp": 4.7, "bbb_first_quarter_share": 72, "cre_price_change": -39, "vix_peak": 72}},
+    {"publisher": "fed", "edition": "C&I charge-off rate history (FRED CORBLACBS)", "universe": "bank_ci_loans", "period": "1985-2026", "rows": {"peak_1991": 2.5, "peak_2009": 2.6, "2026Q2": 0.58}},
+    {"publisher": "snc", "edition": "Shared National Credit report 2025 / Appendix B", "universe": "syndicated_ge_100m", "period": "1989-2025", "rows": {"sm_plus_classified_2025": 8.6, "sm_plus_classified_2009": 22, "nonbank_share_of_nonpass": 60.7, "nonbank_nonpass_rate": 24.2, "us_bank_nonpass_rate": 4.2}}
+  ],
+  "prepayment": [
+    {"publisher": "pitchbook_lcd", "edition": "secondary", "universe": "bsl", "period": "2023-2025", "cpr_pct": {"ttm_2023_09": 15.8, "2025": 20.7}, "note": "peaks at price 99-100.5"},
+    {"publisher": "judgement", "edition": "", "universe": "middle_market", "period": "", "cpr_pct": [10, 20], "note": "no published series; MM loans typically run 3-4 years"}
+  ]
+}

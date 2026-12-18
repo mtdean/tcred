@@ -1,0 +1,108 @@
+"""Systematic-factor scenarios.
+
+The engine drives default and migration with one latent variable per borrower-month whose systematic part is
+M_t. Under the TTC calibration M_t ~ N(0,1) reproduces the agency cohort curves on average; a scenario fixes
+a deterministic path for M_t (plus optional residual noise), which is exactly the Vasicek PIT conditioning.
+Named scenarios are calibrated so the implied 1-year speculative-grade default rate hits a target:
+    z = (Φ⁻¹(PD_ttc) − √(1−ρ)·Φ⁻¹(PD_target)) / √ρ       with ρ = 0.15, PD_ttc = 3.5 % (S&P SG 1981-2024)
+Severe ≈ 10-12 % SG default (1991 / 2001-02 / 2009 peaks), adverse ≈ 6-7 %. Shapes: trough over 4-6 quarters, then
+recovery to 0 over ~3 years, matching the DFAST severely adverse profile (unemployment peak at Q6-Q7).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.stats import norm
+
+SG_PD_TTC = 0.0354
+RHO_REF = 0.15
+
+
+def z_for_target_pd(pd_target: float, pd_ttc: float = SG_PD_TTC, rho: float = RHO_REF) -> float:
+    return float((norm.ppf(pd_ttc) - np.sqrt(1 - rho) * norm.ppf(pd_target)) / np.sqrt(rho))
+
+
+def shaped_path(T: int, trough: float, trough_month: int = 15, recovery_months: int = 36, start: float = 0.0) -> np.ndarray:
+    """Piecewise path: linear from `start` to `trough` at trough_month, hold 3 months, linear back to 0 over recovery_months, then 0."""
+    t = np.arange(1, T + 1)
+    path = np.zeros(T)
+    down = t <= trough_month
+    path[down] = start + (trough - start) * t[down] / trough_month
+    hold = (t > trough_month) & (t <= trough_month + 3)
+    path[hold] = trough
+    up = (t > trough_month + 3) & (t <= trough_month + 3 + recovery_months)
+    path[up] = trough * (1 - (t[up] - trough_month - 3) / recovery_months)
+    return path
+
+
+@dataclass
+class Scenario:
+    name: str
+    z_path: np.ndarray | None = None       # deterministic systematic path (None = stochastic)
+    z_resid_sd: float = 0.0                 # residual noise around the path (0 = pure conditional)
+    ar_phi: float = 0.9                     # stochastic mode: AR(1) persistence of the monthly systematic factor (annual-average variance ~0.57; fitted to S&P dispersion)
+    sofr_path: np.ndarray | None = None     # annual rate per month; None = flat at params.sofr
+    spread_mult: np.ndarray | None = None   # multiplier on the market spread curve per month (MTM / prepay incentive)
+    lgd_shift: float = 0.0                  # additive LGD shift on top of the systematic link
+    notes: list[str] = field(default_factory=list)
+
+    def systematic(self, T: int, sims: int, rng: np.random.Generator) -> np.ndarray:
+        """(sims, T) systematic factor draws with unit unconditional variance in stochastic mode."""
+        if self.z_path is None:
+            M = np.zeros((sims, T))
+            eps = rng.standard_normal((sims, T))
+            s = np.sqrt(1 - self.ar_phi ** 2)
+            M[:, 0] = eps[:, 0]
+            for t in range(1, T):
+                M[:, t] = self.ar_phi * M[:, t - 1] + s * eps[:, t]
+            return M
+        z = np.resize(self.z_path, T) if len(self.z_path) < T else self.z_path[:T]
+        M = np.tile(z, (sims, 1))
+        if self.z_resid_sd > 0:
+            M = M + self.z_resid_sd * rng.standard_normal((sims, T))
+        return M
+
+
+def named(name: str, T: int) -> Scenario:
+    if name == "base":
+        return Scenario("base", notes=["stochastic systematic factor, AR(1) phi=0.9 monthly, unit variance: reproduces TTC cohort curves on average and S&P 1981-2024 default-rate dispersion"])
+    if name == "ttc":
+        return Scenario("ttc", z_path=np.zeros(T), notes=["systematic factor pinned at 0: conditional PDs below the TTC average for low grades (Jensen)"])
+    if name == "current":
+        import json as _json
+        from ..paths import PARQUET
+        pj = PARQUET / "models" / "systematic_factor_projection.json"
+        if not pj.exists():
+            raise ValueError("run `corpcredit nowcast` first to create the systematic-factor projection")
+        pr = _json.loads(pj.read_text())
+        from .nowcast import to_monthly_path
+        path = to_monthly_path(pr["z_now"], pr["phi_quarterly"], T)
+        return Scenario("current", z_path=path, z_resid_sd=0.6, notes=[f"starts at the nowcast z={pr['z_now']:+.2f} ({pr['last_quarter']}) and mean-reverts with phi={pr['phi_quarterly']:.2f}/quarter; residual sd 0.6 keeps cycle uncertainty"])
+    targets = {"mild": 0.05, "adverse": 0.07, "severe": 0.11, "depression": 0.15}
+    if name in targets:
+        z = z_for_target_pd(targets[name])
+        path = shaped_path(T, z)
+        sm = 1 + (-path / abs(z)) * {"mild": 0.4, "adverse": 0.8, "severe": 1.5, "depression": 2.0}[name]
+        return Scenario(name, z_path=path, z_resid_sd=0.3, spread_mult=sm,
+                        notes=[f"systematic trough z={z:.2f} => {targets[name]:.0%} 1y SG default rate at the trough (rho {RHO_REF}, TTC {SG_PD_TTC:.1%})",
+                               "shape: 15-month decline, 3-month trough, 36-month recovery (DFAST-like)", "market spreads widen proportionally"])
+    raise ValueError(f"unknown scenario {name!r}; use base|ttc|mild|adverse|severe|depression or a JSON file")
+
+
+def from_json(doc: dict, T: int) -> Scenario:
+    sc = Scenario(doc.get("name", "custom"))
+    if "z_path" in doc:
+        sc.z_path = np.array(doc["z_path"], dtype=float)
+    elif "target_sg_pd" in doc:
+        sc.z_path = shaped_path(T, z_for_target_pd(float(doc["target_sg_pd"])), int(doc.get("trough_month", 15)), int(doc.get("recovery_months", 36)))
+    sc.z_resid_sd = float(doc.get("z_resid_sd", 0.3 if sc.z_path is not None else 0.0))
+    sc.ar_phi = float(doc.get("ar_phi", 0.9))
+    if "sofr_path" in doc:
+        sc.sofr_path = np.array(doc["sofr_path"], dtype=float)
+    if "spread_mult" in doc:
+        sm = doc["spread_mult"]
+        sc.spread_mult = np.full(T, float(sm)) if np.isscalar(sm) else np.array(sm, dtype=float)
+    sc.lgd_shift = float(doc.get("lgd_shift", 0.0))
+    sc.notes = doc.get("notes", [])
+    return sc
