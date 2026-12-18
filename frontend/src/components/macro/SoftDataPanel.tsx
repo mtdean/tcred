@@ -115,8 +115,8 @@ export default function SoftDataPanel({ views }: { views: MacroViews }) {
   );
 }
 
-// EDGAR filings distress: management's own words (going concern, forbearance,
-// restructuring support agreements, Chapter 11 petitions) as shares of filings.
+// EDGAR filings distress: management's own words (going concern in 10-K/Qs,
+// forbearance agreements in 8-Ks) as shares of filings.
 function FilingsSection({ rows, views }: { rows: FilingsDistressPoint[]; views: MacroViews }) {
   const last = rows[rows.length - 1];
   const yearAgo = rows.length > 4 ? rows[rows.length - 5] : undefined;
@@ -125,11 +125,8 @@ function FilingsSection({ rows, views }: { rows: FilingsDistressPoint[]; views: 
   const gcChg = gc != null && yearAgo?.going_concern_z != null ? gc - yearAgo.going_concern_z : null;
   const color = gcChg == null ? undefined : gcChg > 0.5 ? COLORS.negative : gcChg < -0.5 ? COLORS.positive : undefined;
   const lines: { key: keyof FilingsDistressPoint; name: string; color: string; dash?: string }[] = [
-    { key: 'composite_z', name: 'Composite', color: COLORS.accent },
-    { key: 'going_concern_z', name: 'Going concern (10-K/Q)', color: COLORS.negative, dash: '4 3' },
+    { key: 'going_concern_z', name: 'Going concern (10-K/Q)', color: COLORS.negative },
     { key: 'forbearance_z', name: 'Forbearance (8-K)', color: COLORS.chartSecondary, dash: '4 3' },
-    { key: 'rsa_z', name: 'RSA (8-K)', color: COLORS.chart6mo, dash: '4 3' },
-    { key: 'chapter11_z', name: 'Chapter 11 (8-K)', color: COLORS.textSecondary, dash: '2 3' },
   ];
   return (
     <div style={{ marginTop: 14, borderTop: `1px solid ${COLORS.border}`, paddingTop: 10 }}>
@@ -145,8 +142,8 @@ function FilingsSection({ rows, views }: { rows: FilingsDistressPoint[]; views: 
           sub="8-K lender standstills · recession AUC 0.74" />
       </div>
       <div className="muted" style={{ fontSize: 10, marginBottom: 6 }}>
-        Validation 2001–26: going-concern Δ4q leads charge-offs and feeds default_cycle_filings;
-        RSA / Chapter-11 phrase shares and the composite showed no signal (composite recession AUC 0.53) — shown for context only.
+        Validation 2001–26: going-concern Δ4q leads charge-offs and feeds default_cycle_filings.
+        Restructuring-support, Chapter-11 and composite series were retired (no signal).
       </div>
       <ResponsiveContainer width="100%" height={200}>
         <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
@@ -165,7 +162,7 @@ function FilingsSection({ rows, views }: { rows: FilingsDistressPoint[]; views: 
             ) : null} />
           {lines.map((l) => (
             <Line key={String(l.key)} dataKey={l.key as string} name={l.name} stroke={l.color}
-              strokeDasharray={l.dash} dot={false} strokeWidth={l.key === 'composite_z' ? 1.8 : 1}
+              strokeDasharray={l.dash} dot={false} strokeWidth={l.key === 'going_concern_z' ? 1.6 : 1}
               isAnimationActive={false} connectNulls />
           ))}
         </LineChart>

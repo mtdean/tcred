@@ -779,9 +779,6 @@ export interface FilingsDistressPoint {
   going_concern_share: number | null;
   going_concern_z: number | null;
   forbearance_z: number | null;
-  rsa_z: number | null;
-  chapter11_z: number | null;
-  composite_z: number | null;
 }
 
 export interface SpreadOutlookIndex {
