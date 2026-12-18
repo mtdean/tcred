@@ -7,6 +7,8 @@ student loans** in particular. Two tables are read from the report workbook:
 
 - *New seriously delinquent balances* (flow into 90+ days late, % of balance,
   4-quarter moving sum) by loan type — series ids `HHDC_NEW90_<TYPE>`;
+- *New delinquent balances* (flow into 30+ days late, same units) —
+  `HHDC_NEW30_<TYPE>`;
 - *Percent of balance 90+ days delinquent* (stock) — `HHDC_DQ90_<TYPE>`.
 
 `<TYPE>` ∈ AUTO, CC, MORTGAGE, HELOC, STUDENT, OTHER, ALL.
@@ -51,6 +53,8 @@ URL = ("https://www.newyorkfed.org/medialibrary/interactives/householdcredit/"
 # table → (title fragment that identifies its data sheet, series-id prefix)
 TABLES: dict[str, tuple[str, str]] = {
     "new90": ("new seriously delinquent", "HHDC_NEW90"),
+    # "new delinquent" does not match the "new seriously delinquent" title.
+    "new30": ("new delinquent", "HHDC_NEW30"),
     "dq90": ("90+ days delinquent", "HHDC_DQ90"),
 }
 TYPE_ALIASES = {"STUDENT LOAN": "STUDENT", "TOTAL": "ALL"}

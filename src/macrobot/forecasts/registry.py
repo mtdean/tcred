@@ -37,6 +37,7 @@ def register_defaults() -> None:
     from macrobot.models.credit.abf_collateral import ABFCollateralModel
     from macrobot.models.credit.beige_book import BeigeBookCreditModel
     from macrobot.models.credit.consumer_credit import ConsumerCreditModel
+    from macrobot.models.credit.consumer_delinquency import ConsumerDelinquencyModel
     from macrobot.models.credit.consumer_early_warning import ConsumerEarlyWarningModel
     from macrobot.models.credit.consumer_segments import (
         ConsumerMetroModel,
@@ -94,6 +95,7 @@ def register_defaults() -> None:
         ConsumerSegmentModel,
         ConsumerMetroModel,
         ConsumerEarlyWarningModel,
+        ConsumerDelinquencyModel,
         BeigeBookCreditModel,
         FilingsDistressModel,
         VolatilityModel,

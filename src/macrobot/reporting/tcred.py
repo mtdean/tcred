@@ -25,7 +25,10 @@ v0.2.0 bundle (`export_tcred_bundle`):
   one row per (concept, model_id, horizon) with n, rmse, mae, bias, bench_rmse,
   rel_rmse (vs no-change), coverage, first_run, last_run. Optional key
   `shock_decomposition` (2026-12-18, additive): the last 12 quarters of the
-  Smets-Wouters historical decomposition of dy, pinfobs and robs.
+  Smets-Wouters historical decomposition of dy, pinfobs and robs. Optional
+  key `consumer_delinquency` (2026-12-18, additive): per-product delinquency
+  sensitivities, stress ranking and 2006-09 ordering, plus the desk's bureau
+  sensitivities when `data/desk/private/bureau_sensitivities.csv` exists.
 """
 from __future__ import annotations
 
@@ -221,6 +224,20 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
         ),
         "paper": {"cite": "Mayew, Sethuraman & Venkatachalam (2015, TAR)",
                   "link": "https://doi.org/10.2308/accr-51018"},
+        "notebook": None,
+    },
+    "consumer_delinquency": {
+        "label": "Consumer Delinquency by Product",
+        "explanation": (
+            "NY Fed flows into 30+ and 90+ day delinquency by loan type, regressed on "
+            "unemployment, real wages and collateral prices (4q changes, 2003-2026, "
+            "2020-21 forbearance excluded). In 2006-09 mortgages and HELOCs deteriorated "
+            "first and most, cards last (the 'changing pecking order', Andersson et al. "
+            "2013). Mortgage sensitivity carries the 2008 house-price collapse; the "
+            "real-wage squeeze shows no significant effect in aggregate data."
+        ),
+        "paper": {"cite": "Andersson, Chomsisengphet, Glennon & Li (2013, JMCB)",
+                  "link": "https://doi.org/10.1111/jmcb.12008"},
         "notebook": None,
     },
     "floating_rate": {
@@ -496,6 +513,36 @@ def shock_decomposition_block(path: Path | None = None, n_quarters: int = 12,
                          "observed": round(float(q["value"].sum()), 4), **parts})
         out["series"][o] = rows
     return out
+
+
+def consumer_delinquency_block(directory: Path | None = None) -> dict | None:
+    """Per-product delinquency sensitivities, stress ranking and the 2006-09
+    ordering, from the `consumer_delinquency` artifacts. None if absent."""
+    from macrobot.config import SETTINGS
+
+    d = directory or SETTINGS.forecast_dir
+    paths = {k: d / f"consumer_delinquency_{k}.csv"
+             for k in ("sensitivities", "stress", "ordering")}
+    if not all(p.exists() for p in paths.values()):
+        return None
+
+    def rows(p: Path) -> list[dict]:
+        df = pd.read_csv(p, index_col=0)
+        return [{k: (None if isinstance(v, float) and not np.isfinite(v) else v)
+                 for k, v in r.items()} for r in df.to_dict("records")]
+
+    from macrobot.models.credit.consumer_delinquency import (
+        ConsumerDelinquencyConfig,
+        load_bureau_sensitivities,
+    )
+
+    bureau, _ = load_bureau_sensitivities()
+    return {"sensitivities": rows(paths["sensitivities"]), "stress": rows(paths["stress"]),
+            "ordering": rows(paths["ordering"]),
+            "stress_shock": ConsumerDelinquencyConfig().stress_shock,
+            "bureau": None if bureau is None or bureau.empty else bureau.to_dict("records"),
+            "units": "flows: % of balance newly delinquent over 4 quarters; beta_d_u: pp "
+                     "per +1 pp unemployment; rel_u_pct: % of the mean flow"}
 
 
 def export_for_tcred(store: ForecastStore, out_path: Path) -> Path:
@@ -779,6 +826,11 @@ def tcred_views_payload(
     live = live_skill_block()
     if live is not None:
         payload["live_skill"] = live
+
+    # Consumer delinquency by product: sensitivities, stress ranking, 2006-09 ordering.
+    cd = consumer_delinquency_block()
+    if cd is not None:
+        payload["consumer_delinquency"] = cd
 
     # What has driven growth, inflation and the policy rate (SW shock decomposition).
     sd = shock_decomposition_block()

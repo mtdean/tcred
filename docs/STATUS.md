@@ -9,9 +9,9 @@ _Last updated: 2026-12-18._
 
 ## 1. Snapshot
 
-- **35 registered models** run live from public data (table in §3), plus
+- **36 registered models** run live from public data (table in §3), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 400 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 408 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -66,6 +66,7 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 | Credit | `stress_satellites` | Hirtle et al. 2016 | ex-pandemic stress elasticities that feed the Stress Lab |
 | ABF | `abf_collateral` | Hirtle et al. 2016 | 8 loss equations + 6 collateral drivers. Student loans have R² 0, so they are held at baseline |
 | ABF | `consumer_segments`, `consumer_metros` | Hirtle et al. 2016 | 256 segment equations (age, score, income, 51 states) and 386 metros |
+| ABF | `consumer_delinquency` | Andersson et al. 2013 | reproduced: 2006-09 pecking order (mortgage/HELOC 90+ flows first above 1.25× 2005 in 2006Q3-Q4 and peak 6-12×; cards 2008Q3, 1.75×). Unemployment betas by product; real-wage term not significant |
 | ABF | `consumer_early_warning` | Armantier et al. 2017 | 7 of 11 indicators lead card charge-offs by 4-5 quarters. Small sample: about 40 quarters with one upswing |
 | Credit | `beige_book_credit` | Balke-Petersen 2002 | the 4-quarter change leads charge-offs; the level is coincident |
 | Credit | `filings_distress` | Mayew et al. 2015 | reproduced (aggregate analogue): going-concern Δ4q leads C&I charge-offs, corr +0.50 on the cached 2001-2026 EDGAR fixture; forbearance recession AUC 0.74 |
@@ -80,6 +81,23 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-18)
 
+- **Consumer delinquency by product** (2026-12-18). `consumer_delinquency` regresses NY Fed flows
+  into 30+ and 90+ day delinquency, by loan type, on unemployment, real wages and collateral
+  prices (4q changes, 2003-2026, 2020-21 forbearance excluded, Newey-West t). The NY Fed parser
+  now also reads the 30+ flows (`HHDC_NEW30_<TYPE>`).
+  - Per +1 pp unemployment, the 90+ flow rises 0.87 pp for mortgages (t 4.2, 38% of its mean),
+    0.44 for HELOCs, 0.54 for cards (t 4.4, 9%), 0.46 for other consumer loans, ~0 for auto
+    (used-car prices matter instead, t −1.8) and student loans.
+  - Ordering in 2006-09 reproduces Andersson et al. (2013): mortgages and HELOCs first and worst,
+    auto next, cards last.
+  - Caveats: the mortgage beta carries the 2008 house-price collapse (one housing bust in sample);
+    the real-wage squeeze is not significant for any product. Separating those needs bureau data:
+    the plan is the Claude Doc "Bureau-file plan: consumer payment hierarchy and macro
+    sensitivities" (https://claude.ai/artifact/SpavCiBfqxoATcLa3xyp4h), and
+    `load_bureau_sensitivities()` already reads its `bureau_sensitivities.csv` hand-off format from
+    `data/desk/private/`.
+  - Outputs: artifacts `consumer_delinquency_{sensitivities,stress,ordering}.csv`, TCRED views key
+    `consumer_delinquency` (not yet displayed).
 - **Experimental models resolved** (2026-12-18). No model is `experimental` any more.
   - `filings_distress`: kept going concern and forbearance; **retired** the restructuring-support
     and Chapter 11 shares and the composite (no signal: AUC 0.38/0.38/0.53). Reproduced the
