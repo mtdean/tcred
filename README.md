@@ -2,7 +2,7 @@
 
 Sibling of `../oil-and-gas` for the corporate side of the ABF book: middle-market / direct-lending loans, broadly syndicated
 loans, bank C&I and small-business lending. Pulls the public sources of corporate credit performance into a Parquet + DuckDB
-warehouse (32 sources, ~35M rows) and runs grounded Monte Carlo on PD / EAD / LGD / migration / prepayment per loan. Built on a
+warehouse (32 sources, ~31M rows, 0.7 GB) and runs grounded Monte Carlo on PD / EAD / LGD / migration / prepayment per loan. Built on a
 personal machine against public data; `docs/HANDOFF.md` is the to-do list for the work computer.
 
 ```
