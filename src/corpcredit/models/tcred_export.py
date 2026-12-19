@@ -30,7 +30,7 @@ PANELS = [
         ("CC_FJC_CH11_GE10M", "CH 11 ≥ $10M LIABILITIES", "select period, value from macro_series where series_id = 'fjc_bk:business_ch11_liabilities_ge_10m'"),
         ("CC_FJC_CH7", "CHAPTER 7", "select period, value from macro_series where series_id = 'fjc_bk:business_ch7'")]),
     ("WARN Layoff Notices", "NOTICES / MONTH · ~40 STATES (BIG LOCAL NEWS)", "plain", 0, "monthly", [
-        ("CC_WARN_NOTICES", "NOTICES", "select period, value from macro_series where series_id = 'warn:notices' and period between '2012-01-01' and current_date")]),
+        ("CC_WARN_NOTICES", "NOTICES", "select period, value from macro_series where series_id = 'warn:notices' and period >= '2012-01-01' and period < date_trunc('month', current_date)")]),
     ("Shared National Credit", "% OF COMMITMENTS · SNC APPENDIX B (ANNUAL)", "pct", 1, "quarterly", [
         ("CC_SNC_CRITICIZED", "SM + CLASSIFIED", "select make_date(extract(year from period)::int, 1, 1), value from macro_series where series_id = 'snc:criticized_pct_committed'"),
         ("CC_SNC_CLASSIFIED", "CLASSIFIED", "select make_date(extract(year from period)::int, 1, 1), value from macro_series where series_id = 'snc:classified_pct_committed'")]),

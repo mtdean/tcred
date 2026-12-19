@@ -11,6 +11,7 @@ corpcredit update [src ...]     # fetch + transform (incremental); --force rebui
 corpcredit status               # rows per table / source
 corpcredit sql "select ..."     # query the warehouse (views over data/parquet)
 corpcredit data-dictionary      # regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per source)
+corpcredit priors               # engine priors (LGD by lien, cov-lite, MM PD, SB industry shape) vs public evidence -> docs/priors_evidence.md
 corpcredit simulate --tape examples/tape_example.json --scenario severe --sims 5000 --json out.json --html out.html
 corpcredit nowcast              # systematic credit factor Z_t (default-implied 1985+ and indicator composite); enables --scenario current
 corpcredit calibrate            # grounding checks: SBA rho / PD model, severity, PIT backtest, engine vs Fed DFAST portfolios
@@ -65,12 +66,15 @@ re-fit with `calibrate.calibrate_severe_to_dfast`), `depression` (0.5 sd beyond 
 
 Charts live in the situation monitor (TCRED, `../situation-monitor`): `corpcredit export-tcred` writes
 `data/dashboard_export/tcred_series.json` and TCRED's `plugins/corpcredit.py` turns it into Macro-tab panels (BDC non-accruals, business
-bankruptcies, WARN, SNC, Z.1 holders, credit-cycle factor, cov-lite share). Add series in `src/corpcredit/models/tcred_export.py`.
+bankruptcies, WARN, SNC, Z.1 holders, credit-cycle factor, cov-lite share), shown under "Custom Sources" at the bottom of Macro. Five series
+also feed TCRED's scorecards (`backend/data/scorecard.py`): BDC non-accruals, ch 11 ≥ $10M filings and the cycle factor in Leveraged;
+business ch 7 filings and WARN notices in SMB. Add series in `src/corpcredit/models/tcred_export.py`.
 
 ## Read these
 
 * `docs/HANDOFF.md` — work queue, decisions taken, what needs the desk (tape, grade map, licensed feeds).
 * `docs/data_dictionary.md` — generated field reference for every table and source.
+* `docs/priors_evidence.md` — generated: each engine prior next to what the public data imply, with n and a verdict.
 * `docs/sources.md` — every source: URLs, grain, format, gotchas, results, dead ends.
 * `docs/design.md` — data reality, schema, modeling layer, grounding tests.
 * `docs/research/` — six research reports (leveraged loans / private credit, bank regulatory, rating agencies, calibration parameters, deeper free sources, vendors).
@@ -85,7 +89,7 @@ src/corpcredit/
   sources/*.py                                               # one Source per data set: fetch() + transform() (docstring = what it is)
   reference/parameters.json                                  # hand-keyed published anchors
   models/{tape,params,migration,scenarios,simulate,metrics,report}.py      # the engine
-  models/{nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,tcred_export,dashboard,dashboard_export}.py
+  models/{nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,priors,tcred_export,dashboard,dashboard_export}.py
 scripts/update.sh install_launchd.sh com.corpcredit.update.plist         # daily job
 data/  raw/<source>/  parquet/<table>/source=<src>/  warehouse.duckdb  manifest.json  runs.jsonl   (git-ignored)
 ```

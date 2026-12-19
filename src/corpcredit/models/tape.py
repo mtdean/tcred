@@ -69,6 +69,7 @@ def tape_from_dict(doc: dict) -> Tape:
             "upfront_fee_bps": float(ln.get("upfront_fee_bps", 0.0)), "undrawn_fee_bps": float(ln.get("undrawn_fee_bps", 0.0)),
             "origination": pd.Timestamp(ln["origination"]) if ln.get("origination") else pd.NaT, "maturity": mat,
             "term_months": max(int(round((mat - as_of).days / 30.4375)), 1),
+            "age_years": max(int((as_of - pd.Timestamp(ln["origination"])).days / 365.25), 0) if ln.get("origination") else 0,  # on-book age at the tape's as_of (drives seasoning)
             "amortization_pct_pa": float(ln.get("amortization_pct_pa", 0.0)),
             "non_call_months": int(ln.get("non_call_months", 0)),
             "call_premium_points": float((ln.get("call_schedule") or [{}])[0].get("premium_points", 0.0)) if ln.get("call_schedule") else float(ln.get("call_premium_points", 0.0)),

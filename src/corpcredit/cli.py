@@ -110,6 +110,7 @@ def main(argv=None):
     sm.set_defaults(fn=cmd_simulate)
     sp.add_parser("calibrate", help="grounding checks on the loaded panels: SBA implied rho, SBA PD model AUC, severity").set_defaults(fn=cmd_calibrate)
     sp.add_parser("export-tcred", help="write data/dashboard_export/tcred_series.json for the situation monitor (TCRED) plugin").set_defaults(fn=cmd_export_tcred)
+    sp.add_parser("priors", help="engine priors vs public evidence -> docs/priors_evidence.md, data/parquet/models/priors_evidence.json").set_defaults(fn=cmd_priors)
     sp.add_parser("data-dictionary", help="regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per table and source)").set_defaults(fn=cmd_data_dictionary)
     sp.add_parser("mslp-match", help="match Main Street Lending Program borrowers to bankruptcy filings (CourtListener + EDGAR) -> default labels").set_defaults(fn=cmd_mslp_match)
     db = sp.add_parser("dashboard", help="build dashboards/corp_monitor.html (credit cycle, loan-fund stress, SBA, revolvers, 8-K events)")
@@ -195,6 +196,16 @@ def cmd_export_tcred(args):
     p = tcred_export.build(con)
     con.close()
     print(f"-> {p}")
+
+
+def cmd_priors(args):
+    from .models import priors
+    con = storage.connect(read_only=True)
+    doc = priors.build(con)
+    con.close()
+    for r in doc["rows"]:
+        print(f"{r['prior']:<42} engine {r['engine'] if r['engine'] is not None else '':<7} evidence {r['evidence']:<7} n {r['n']:<7} {r['verdict']}")
+    print(f"-> {priors.OUT_MD}")
 
 
 def cmd_data_dictionary(args):

@@ -30,7 +30,7 @@ LGD_DEFAULTS = {  # (lien, segment) -> mean LGD, sd, probability of near-full re
     ("second", "bsl"): (0.55, 0.25, 0.15, "LCD 2L 52% 1987-2019; Fitch 41%; 2025 implied 37.5%"),
     ("second", "middle_market"): (0.65, 0.25, 0.10, "2L BSL 45-50% less MM haircut"),
     ("unsecured", None): (0.60, 0.25, 0.10, "Moody's sr unsec 38% trading / 47% ultimate"),
-    ("subordinated", None): (0.75, 0.20, 0.05, "Carty-Lieberman sub 32.7% recovery; Basel F-IRB 75%"),
+    ("subordinated", None): (0.80, 0.20, 0.05, "2026-12-18: raised from 0.75 — ch 11 plan estimates imply 0.84 discounted (n=42, `corpcredit priors`); Carty-Lieberman sub 32.7% recovery; Basel F-IRB 75%"),
 }
 COV_LITE_LGD_ADD = (0.10, "Moody's 57 vs 66 (2023-25), LT 64 vs 75; S&P -11 pts")
 LGD_SYSTEMATIC_K = (0.35, "Frye-Jacobs k typically 0.2-0.9: LGD mean shifts by k*sd per unit of systematic factor")
@@ -226,7 +226,7 @@ class ParameterSet:
             surv = 1 - cm
             h = np.clip((surv[:-1] - surv[1:]) / np.clip(surv[:-1], 1e-9, None), 0, 0.5)
             if row["segment"] == "small_business":
-                age0 = 0 if pd.isna(row.get("origination")) else max(int((pd.Timestamp.today() - row["origination"]).days / 365.25), 0)
+                age0 = int(row["age_years"]) if "age_years" in row and not pd.isna(row["age_years"]) else 0  # age at the tape's as_of, not today
                 rel = np.array(SEASONING_SMALL_BUSINESS[0]); yrs = np.minimum(age0 + np.arange(T) // 12, len(rel) - 1)
                 h = np.clip(h * rel[yrs], 0, 0.5)
             px = row.get("price")
