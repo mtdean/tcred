@@ -9,9 +9,9 @@ _Last updated: 2026-12-20._
 
 ## 1. Snapshot
 
-- **40 registered models** run live from public data (table in §3), plus
+- **41 registered models** run live from public data (table in §3; the 41st, `global_credit_cycle`, is in §9a), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 446 offline tests pass (`pytest`, about 45 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 472 offline tests pass (`pytest`, about 55 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -373,7 +373,20 @@ scripts/       daily_refresh.sh, launchd/, update_forecasts, run_synthesis, back
 tests/         offline; conftest isolates data/forecasts
 ```
 
+## 9a. International credit cycles (new 2026-12-20)
+
+`docs/INTERNATIONAL.md` is the plan, source inventory and build log. `src/macrobot/data/intl/`
+holds five sources (BIS, IMF FSI, OECD, ECB, Eurostat) in one tidy panel
+(`scripts/update_intl.py` → `data/cache/intl/panel.parquet`, coverage in
+`docs/international_coverage.md`); `models/credit/global_credit_cycle.py` (registered,
+experimental) scores the corporate and household cycle of each country and calls a phase;
+TCRED key `global_credit_cycle`. The TCRED frontend panel is not built yet.
+
 ## 9. Sibling repo: corp-credit
+
+**corp-credit is moving to the user's work computer; macrobot stays here.** After the move the
+read-only link below is gone: anything macrobot needs from it must be copied here (or rebuilt
+from the public source) before then. That is why international data lives in macrobot.
 
 `~/corp-credit` is a separate project, built 2026-12 for the same user: a Parquet + DuckDB warehouse of
 public corporate-credit data and a loan-level Monte Carlo loss engine for the desk's loan books. It overlaps

@@ -56,9 +56,49 @@ HP-filter re-computation matches theirs), and the Drehmann-Juselius AUCs as a st
 | 3 | `data/intl/oecd.py`: bankruptcies, unemployment, CLI (house prices come from BIS) | **done** 2026-12-20: bankruptcies 24 countries (20 current), unemployment 40, CLI 17 |
 | 4 | `data/intl/ecb.py` + `eurostat.py`: NPL by counterparty (HH vs NFC), BLS standards, bankruptcies | **done** 2026-12-20: SUP NPL 22 areas from 2020Q2 (the I7005 definition starts then); BLS 19 areas from 2003; Eurostat bankruptcy index 35 countries 2015-2026Q3 |
 | 5 | Country panel: one tidy table (country ISO2, sector, concept, period, value, source) + coverage report | **done** 2026-12-20: `data/intl/panel.py`, `scripts/update_intl.py` → `data/cache/intl/panel.parquet` + `docs/international_coverage.md`. 214k obs, 2,076 series; 21 economies with ≥3 corporate and ≥3 household signal groups current |
-| 6 | `models/credit/global_credit_cycle.py`: scores + phase per country-sector, with tests | todo |
-| 7 | TCRED export (world-view payload) and docs | todo |
+| 6 | `models/credit/global_credit_cycle.py`: scores + phase per country-sector, with tests | **done** 2026-12-20: registered (runs in the daily refresh); 66 country-cycles non-thin; stylised 2004-12 US / Spain calls tested on a real extract |
+| 7 | TCRED export (world-view payload) and docs | **data side done** 2026-12-20: `tcred_views.json` key `global_credit_cycle`; TCRED frontend panel not built yet |
 | 8 | National add-ons (BoE, UK Insolvency Service, RBA, StatCan, Japan) where the panel is thin | later |
 
 Country codes: ISO 3166 alpha-2 everywhere (BIS / ECB / Eurostat native; IMF and OECD ISO3 are mapped in
 `data/intl/countries.py`). Aggregates keep the source's code (BIS `XM` = euro area).
+
+## First reading (2026-12-20, full-history z-scores)
+
+Most advanced economies read **recovery** on both cycles: credit-to-GDP below trend, debt service
+below average, realised stress near normal. Exceptions worth watching:
+* **US corporate — repair** (S +0.6): bankruptcies (OECD) and the bank NPL ratio (IMF) are up
+  while leverage is low. Consistent with corp-credit's private-credit reading (BDC defaults,
+  z_private −1.1 in 2026Q3).
+* **France corporate — downturn** (S +0.7, rising): tighter ECB lending standards and a rising NPL
+  ratio; NFC debt service above its average. France household reads repair (standards +3σ).
+* **Australia household — downturn** (S +0.8): rising unemployment with an above-average DSR.
+* **Korea corporate, Brazil and China household — repair**: NPL ratios well above their own norms.
+* **Italy household — downturn** (S +0.55, rising): tighter standards and rising NPLs.
+Treat these as prompts for a closer look, not calls: z-scores against short histories (ECB NPLs
+start 2020) move a lot, and carried-forward indicators make dS read 0 between releases.
+
+## How to run
+
+```
+python scripts/update_intl.py                                     # refresh data + coverage report
+python scripts/update_forecasts.py --models global_credit_cycle   # fit, store, write artifacts
+python scripts/run_synthesis.py                                   # rewrite the TCRED bundle
+```
+The daily refresh runs the last two (the model refreshes stale source caches itself, 7-day TTL).
+Outputs: `data/forecasts/global_credit_cycle_latest.csv` (every country × cycle with drivers),
+`global_credit_cycle_history.csv` (all quarters), the `global_credit_cycle` key in
+`tcred_views.json`, and `gcc_*` rows in the forecast store (non-thin rows only).
+
+## Next
+
+1. TCRED panel (situation-monitor) for the world view: table by country with corporate and
+   household phase, B / S, drivers; a B-vs-S scatter.
+2. National add-ons where corporate stress is missing or stale: UK Insolvency Service (GB
+   bankruptcies stop 2025Q3 in OECD), Japan (TSR / TDB bankruptcies), Korea, and BoE card
+   write-offs for UK households.
+3. Splice the pre-2020 ECB NPL definition (I7000) so euro-area NPL z-scores use 2015- history.
+4. Real-time (expanding-window) backtest of the phase calls against crisis dates (Laeven-Valencia
+   systemic banking crises database; the ESRB crises database for Europe).
+5. Add the papers to knowledge/ with exact quotes (Drehmann & Juselius 2014; Drehmann, Borio &
+   Tsatsaronis 2012; Adrian, Boyarchenko & Giannone 2019) and replace the paraphrases.

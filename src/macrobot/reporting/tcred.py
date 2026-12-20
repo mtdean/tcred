@@ -35,7 +35,11 @@ v0.2.0 bundle (`export_tcred_bundle`):
   additive): interest coverage, leverage, rate paid and pass-through by firm size
   (Census QFR manufacturing), scenario grid and coverage history. Optional key
   `cre` (2026-12-18, additive): bank CRE delinquency forecast path, price /
-  lending-standards diagnostics, stress and history.
+  lending-standards diagnostics, stress and history. Optional key
+  `global_credit_cycle` (2026-12-20, additive): corporate and household credit-cycle
+  phase by country from the international panel (docs/INTERNATIONAL.md) — per country
+  × cycle the build-up score B, stress score S, dS, phase, groups present, thin flag
+  and drivers, plus 40 quarters of B / S / phase history for the non-thin rows.
 """
 from __future__ import annotations
 
@@ -685,6 +689,50 @@ def cre_block(store: ForecastStore, directory: Path | None = None,
                      "% over 4 quarters; sloos: net % of banks tightening"}
 
 
+def global_credit_cycle_block(directory: Path | None = None,
+                              history_quarters: int = 40) -> dict | None:
+    """World credit-cycle view from the `global_credit_cycle` artifacts (latest + history)."""
+    from macrobot.config import SETTINGS
+    from macrobot.data.intl.panel import country_name
+
+    d = directory or SETTINGS.forecast_dir
+    lpath, hpath = d / "global_credit_cycle_latest.csv", d / "global_credit_cycle_history.csv"
+    if not lpath.exists():
+        return None
+    lt = pd.read_csv(lpath, keep_default_na=False, na_values=[""])
+
+    def num(v: object) -> float | None:
+        try:
+            f = float(v)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return None
+        return f if np.isfinite(f) else None
+
+    latest = [{"country": str(r["country"]), "name": country_name(str(r["country"])),
+               "cycle": r["cycle"], "quarter": str(r["quarter"])[:10], "phase": r["phase"],
+               "build": num(r["B"]), "stress": num(r["S"]), "stress_change": num(r["dS"]),
+               "groups": int(r["groups"]), "thin": str(r["thin"]) == "True",
+               "drivers_build": r["drivers_build"] if isinstance(r["drivers_build"], str) else "",
+               "drivers_stress": (r["drivers_stress"] if isinstance(r["drivers_stress"], str)
+                                  else "")}
+              for _, r in lt.iterrows()]
+    history = []
+    if hpath.exists():
+        h = pd.read_csv(hpath, parse_dates=["quarter"], keep_default_na=False, na_values=[""])
+        keep = {(x["country"], x["cycle"]) for x in latest if not x["thin"]}
+        cut = h["quarter"].max() - pd.offsets.QuarterEnd(history_quarters)
+        h = h[h["quarter"] > cut]
+        history = [{"country": str(r["country"]), "cycle": r["cycle"],
+                    "quarter": r["quarter"].date().isoformat(), "build": num(r["B"]),
+                    "stress": num(r["S"]), "phase": r["phase"]}
+                   for _, r in h.iterrows() if (str(r["country"]), r["cycle"]) in keep]
+    return {"latest": latest, "history": history,
+            "phases": ["recovery", "expansion", "late-cycle", "downturn", "repair"],
+            "units": "build / stress: mean z-score vs the country's own history (positive = "
+                     "more leverage build-up / more realised stress); see "
+                     "macrobot models/credit/global_credit_cycle.py"}
+
+
 def _linked_json(link: Any) -> dict:
     """A `LinkedScenario` as plain JSON (non-finite numbers → None)."""
     from dataclasses import asdict
@@ -998,6 +1046,10 @@ def tcred_views_payload(
     cov = corporate_coverage_block()
     if cov is not None:
         payload["corporate_coverage"] = cov
+
+    gcc = global_credit_cycle_block()
+    if gcc is not None:
+        payload["global_credit_cycle"] = gcc
 
     csp = consumer_spending_block()
     if csp is not None:

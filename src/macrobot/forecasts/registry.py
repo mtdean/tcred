@@ -57,6 +57,7 @@ def register_defaults() -> None:
     from macrobot.models.credit.floating_rate import FloatingRateCreditModel
     from macrobot.models.credit.funding_stress import FundingStressModel
     from macrobot.models.credit.gdp_at_risk import GDPatRiskModel
+    from macrobot.models.credit.global_credit_cycle import GlobalCreditCycleModel
     from macrobot.models.credit.nfci import NationalFinancialConditionsIndexModel
     from macrobot.models.credit.recession_ensemble import RecessionEnsembleModel
     from macrobot.models.credit.sahm import SahmRuleModel
@@ -109,6 +110,7 @@ def register_defaults() -> None:
         FloatingRateCreditModel,
         CorporateCoverageModel,
         CreCycleModel,
+        GlobalCreditCycleModel,
         SahmRuleModel,
         YieldCurveProbitModel,
         NationalFinancialConditionsIndexModel,

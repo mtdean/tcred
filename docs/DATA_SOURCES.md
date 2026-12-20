@@ -46,6 +46,12 @@ variable — never commit it. Raw pulls cache to `data/cache/` (git-ignored).
 - **Excess Bond Premium:** Fed FEDS-notes EBP / recession-risk series — benchmark for
   the Phase-2 credit model.
 
+## International (BIS, IMF FSI, OECD, ECB, Eurostat)
+
+Five public sources, no keys, in `src/macrobot/data/intl/` (module docstrings list every series
+id). One tidy panel: `scripts/update_intl.py` → `data/cache/intl/panel.parquet`. Inventory,
+coverage and caveats: `docs/INTERNATIONAL.md`, `docs/international_coverage.md`.
+
 ## corp-credit (sibling repo, read-only)
 
 The corporate-credit warehouse in `~/corp-credit` (see `docs/STATUS.md` §9 for what it is). Not a dependency:
