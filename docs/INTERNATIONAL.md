@@ -116,9 +116,17 @@ Lessons from the validation that should shape the models:
 * Evaluate with leave-one-country-out or time-ordered splits; never random rows.
 
 Suggested first models (not built):
-1. Panel local projections (Jordà 2005) of NPL / unemployment / bankruptcy changes at 1-12
-   quarters on build-up and stress z's, country fixed effects — the cross-country analogue of
-   corp-credit's systematic factor; reports how a leverage build-up translates into losses.
+1. **Built 2026-12-20** — panel local projections (`models/credit/panel_local_projections.py`,
+   `scripts/run_panel_lp.py` → `docs/panel_local_projections.md`, outputs
+   `data/forecasts/panel_lp_*.csv`). Bank NPL ratio, unemployment and bankruptcies at 1-12
+   quarters on the build-up indicators, country fixed effects, Driscoll-Kraay errors.
+   Mian-Sufi-Verner reproduced: +1 SD household credit / GDP growth → unemployment +1.0 pp
+   after 12 quarters (t 3.6), NPL ratio +1.3 pp (t 5.2), bankruptcies +12 % (t 2.2); the DSR
+   adds at 1-2 years; recent house price growth lowers near-term losses. Out of sample
+   (2006-) the build-up indicators do not beat the outcomes' own recent dynamics as point
+   forecasts, and country fixed effects hurt forecasts (country paths use a pooled variant).
+   Not in the daily registry yet: `forecasts/registry.py` has another session's uncommitted
+   edits — register `PanelLocalProjectionsModel` once that lands.
 2. Crisis logit / penalised logit on the JST annual panel, scored on the quarterly panel.
 3. Global vs local cycle: a dynamic factor model on country stress scores to split each
    country's cycle into a world component and an idiosyncratic one (synchronisation).

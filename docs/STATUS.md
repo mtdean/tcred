@@ -385,7 +385,9 @@ TCRED key `global_credit_cycle`. The TCRED frontend panel is not built yet.
 tables (`data/intl/modeling.py`, `scripts/update_intl.py --modeling`, data card
 `docs/international_modeling_data.md`) and readiness checks with baselines
 (`scripts/validate_intl.py` → `docs/international_validation.md`). Start from the
-"Ready to model" section of `docs/INTERNATIONAL.md`.
+"Ready to model" section of `docs/INTERNATIONAL.md`. First model on it: panel local
+projections (`models/credit/panel_local_projections.py`, `scripts/run_panel_lp.py` →
+`docs/panel_local_projections.md`); not registered yet.
 
 ## 9. Sibling repo: corp-credit
 

@@ -1,0 +1,77 @@
+"""Panel local projections: coefficient recovery on a synthetic panel, Driscoll-Kraay sanity,
+forecasts and OOS plumbing (offline)."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from macrobot.models.credit.panel_local_projections import (
+    PanelLocalProjectionsModel,
+    PanelLPConfig,
+    driscoll_kraay,
+)
+
+Q = pd.date_range("1995-03-31", periods=100, freq="QE")
+SPEC = {"core": ("f_credit_gdp_hh",)}
+
+
+def _synthetic(beta: float = 0.5, n_countries: int = 12, seed: int = 0):
+    """x_t (household credit build-up, AR(1)); unemployment rises beta per unit of x 4q later."""
+    rng = np.random.default_rng(seed)
+    feats, levels = [], {}
+    for i in range(n_countries):
+        cc = "Z" + "ABCDEFGHIJKLMNOP"[i]
+        x = np.zeros(len(Q))
+        for t in range(1, len(Q)):
+            x[t] = 0.9 * x[t - 1] + rng.normal()
+        u = np.zeros(len(Q))
+        u[0] = 5 + i * 0.3
+        for t in range(1, len(Q)):
+            drive = beta * (x[t - 4] - x[t - 5]) / 1.0 if t >= 5 else 0.0
+            u[t] = u[t - 1] + drive + rng.normal(0, 0.1)
+        feats.append(pd.DataFrame({"country": cc, "quarter": Q, "f_credit_gdp_hh": x}))
+        levels[(cc, "unemp")] = pd.Series(u, index=Q)
+    return pd.concat(feats, ignore_index=True), pd.DataFrame(levels)
+
+
+def _model(**kw) -> PanelLocalProjectionsModel:
+    cfg = PanelLPConfig(specs=SPEC, targets=("unemp",), horizons=8, lags=2, min_countries=5,
+                        oos_start_year=2010, oos_horizons=(4,), **kw)
+    return PanelLocalProjectionsModel(cfg)
+
+
+def test_lp_recovers_the_cumulative_response():
+    feats, levels = _synthetic(beta=0.5)
+    m = _model().fit_data(feats, levels)
+    irf = m.irf.set_index("h")
+    # x_t moves u from t+4 onward by beta * (x_t - x_{t-1}); with persistent x the cumulative
+    # response y_{t+h} - y_{t-1} to a 1-SD x is positive from h=4 and roughly flat after
+    assert irf.loc[1, "beta"] < irf.loc[6, "beta"]
+    assert irf.loc[6, "t"] > 3
+    assert (irf["countries"] == 12).all()
+    null = _model().fit_data(*_synthetic(beta=0.0, seed=1))
+    assert abs(null.irf.set_index("h").loc[6, "t"]) < 3
+
+
+def test_driscoll_kraay_matches_white_without_dependence():
+    rng = np.random.default_rng(2)
+    n = 2000
+    X = rng.normal(size=(n, 2))
+    e = rng.normal(size=n)
+    t = np.arange(n)  # one observation per period, bandwidth 0 -> White
+    V = driscoll_kraay(X, e, t, bandwidth=0)
+    XtX_inv = np.linalg.inv(X.T @ X)
+    white = XtX_inv @ (X.T * e**2) @ X @ XtX_inv
+    assert np.allclose(V, white)
+
+
+def test_forecasts_and_oos_tables():
+    feats, levels = _synthetic(beta=0.5)
+    m = _model().fit_data(feats, levels)
+    cf = m.country_forecasts()
+    assert set(cf["h"]) == set(range(1, 9)) and cf["country"].nunique() == 12
+    f = m.forecast()
+    assert set(f.frame["horizon"]) == {4, 8}
+    o = m.oos()
+    assert {"rel_fe", "rel_pooled", "rel_dynamics"} <= set(o.columns) and len(o) == 1
+    assert o["rel_pooled"].iloc[0] < 1.0  # the build-up signal is real in this DGP

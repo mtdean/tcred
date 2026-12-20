@@ -1,0 +1,362 @@
+"""Panel local projections: how credit build-up translates into credit losses across countries.
+
+Status: **experimental**. Reproduction target (stylised fact): Mian, Sufi & Verner (2017),
+"Household Debt and Business Cycles Worldwide", *QJE* 132(4) — a rise in household debt to GDP
+over three years predicts a rise in unemployment over the following years across ~30 countries
+(paraphrase; exact numbers go into knowledge/ when the paper is added). Tested as: the household
+credit / GDP coefficient on the 12-quarter-ahead unemployment change is positive and significant.
+
+Method (Jordà 2005, "Estimation and Inference of Impulse Responses by Local Projections", *AER*
+95(1)), for each target y, horizon h = 1..H and specification:
+
+    y_{i,t+h} − y_{i,t−1} = α_i^h + β^h' x_{i,t} + Σ_{l=1..L} γ_l^h Δy_{i,t−l} + ε_{i,t+h}
+
+    targets   npl     bank NPL ratio, pp (IMF FSI)
+              unemp   unemployment rate, pp (OECD)
+              bankr   100 × log of the 4-quarter sum of bankruptcies (OECD / UK counts; the
+                      Eurostat index where there are no counts), so changes are % growth
+    x         the cycle indicators from the modeling table (data/intl/modeling.py): already
+              lagged one quarter for publication delays, standardised to pooled mean 0 / SD 1 so
+              β is the effect of a one-SD move. Specifications (config.specs):
+                core       raw BIS credit gap, 3-year change in household and in NFC credit /
+                           GDP, real house price growth
+                core_dsr   core + the private-sector DSR deviation from its own mean (z)
+    controls  L lags of the target's quarterly change; country fixed effects α_i^h (within
+              transformation)
+    inference Driscoll-Kraay standard errors (Driscoll & Kraay 1998): robust to heteroskedasticity,
+              serial correlation from overlapping horizons (Bartlett kernel, bandwidth h + 1) and
+              cross-country correlation of shocks (2008 hit everyone). 90 % bands.
+
+Outputs
+    irf        target × spec × regressor × h: beta, se, lower, upper, n, countries
+    forecasts  per country with complete latest data: the projected change y_{t+h} − y_{t−1}
+               at h = 1..H, = α_i^h + β^h' x + γ^h' lags (core spec; spec with DSR where available)
+    oos        pseudo-out-of-sample check: fit on data through year Y−1 (only quarters whose
+               h-ahead outcome was known by then), predict the year-Y quarters, Y = 2006..last.
+               RMSE relative to a zero-change forecast for: the fixed-effects LP ("fe"), the
+               pooled LP with a common intercept ("pooled", used for the country forecasts), and
+               a pooled regression on the lagged changes only ("dynamics", the benchmark the
+               build-up indicators must beat).
+
+Caveats: final (revised) data; country fixed effects absorb level differences but not changes in
+definitions (NPL rules, bankruptcy law); β is a predictive association, not a causal effect.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from macrobot.data.base import Panel
+from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
+
+CORE = ("f_credit_gap_any", "f_credit_gdp_hh", "f_credit_gdp_nfc", "f_hpi_real_yoy_hh")
+SPECS: dict[str, tuple[str, ...]] = {"core": CORE, "core_dsr": (*CORE, "z_dsr_pnfs")}
+TARGETS = ("npl", "unemp", "bankr")
+
+
+@dataclass(frozen=True)
+class PanelLPConfig(ModelConfig):
+    horizons: int = 12
+    lags: int = 4
+    level: float = 0.90
+    min_countries: int = 8
+    specs: dict[str, tuple[str, ...]] = field(default_factory=lambda: dict(SPECS))
+    targets: tuple[str, ...] = TARGETS
+    oos_start_year: int = 2006
+    oos_horizons: tuple[int, ...] = (4, 8, 12)
+
+
+# --- data -------------------------------------------------------------------------------
+
+def target_levels(tidy: pd.DataFrame) -> pd.DataFrame:
+    """Quarter × (country, target) levels of the LP targets from the tidy international panel."""
+    from macrobot.data.intl.modeling import _first
+    from macrobot.models.credit.global_credit_cycle import to_quarterly
+
+    wide, cat = to_quarterly(tidy)
+    q = pd.date_range(wide.index.min(), wide.index.max(), freq="QE")
+    out = {}
+    for cc in sorted(c for c in cat["country"].dropna().unique() if len(str(c)) == 2):
+        npl = _first(wide, cat, cc, "npl_ratio", "BANKS")
+        if npl is not None:
+            out[(cc, "npl")] = npl.reindex(q)
+        un = _first(wide, cat, cc, "unemployment", "HH")
+        if un is not None:
+            out[(cc, "unemp")] = un.reindex(q)
+        b = _first(wide, cat, cc, "bankruptcies", "NFC")
+        if b is None:
+            b = _first(wide, cat, cc, "bankruptcies_index", "NFC")
+        if b is not None:
+            s4 = b.reindex(q).rolling(4, min_periods=4).sum()
+            out[(cc, "bankr")] = 100 * np.log(s4.where(s4 > 0))
+    return pd.DataFrame(out, index=q)
+
+
+def lp_frame(features: pd.DataFrame, levels: pd.DataFrame, target: str, h: int, regressors:
+             tuple[str, ...], lags: int) -> pd.DataFrame:
+    """Rows (country, quarter) with dependent variable, regressors and lag controls."""
+    rows = []
+    for cc, f in features.groupby("country"):
+        if (cc, target) not in levels:
+            continue
+        y = levels[(cc, target)]
+        dy = y.diff()
+        d = pd.DataFrame(index=y.index)
+        d["dep"] = y.shift(-h) - y.shift(1)
+        for lag in range(1, lags + 1):
+            d[f"dy_l{lag}"] = dy.shift(lag)
+        f = f.set_index("quarter")
+        for r in regressors:
+            d[r] = f[r].reindex(d.index) if r in f else np.nan
+        d["country"] = cc
+        rows.append(d.rename_axis("quarter").reset_index())
+    if not rows:
+        return pd.DataFrame()
+    return pd.concat(rows, ignore_index=True)
+
+
+# --- estimation ---------------------------------------------------------------------------
+
+def _within(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    return df[cols] - df.groupby("country")[cols].transform("mean")
+
+
+def driscoll_kraay(X: np.ndarray, e: np.ndarray, t: np.ndarray, bandwidth: int) -> np.ndarray:
+    """Driscoll-Kraay covariance of OLS coefficients (X already within-transformed)."""
+    k = X.shape[1]
+    periods = np.unique(t)
+    H = np.zeros((len(periods), k))
+    idx = {p: i for i, p in enumerate(periods)}
+    for row, p in enumerate(t):
+        H[idx[p]] += X[row] * e[row]
+    S = H.T @ H
+    for lag in range(1, bandwidth + 1):
+        w = 1 - lag / (bandwidth + 1)
+        G = H[lag:].T @ H[:-lag]
+        S += w * (G + G.T)
+    XtX_inv = np.linalg.pinv(X.T @ X)
+    return XtX_inv @ S @ XtX_inv
+
+
+def fit_lp(df: pd.DataFrame, regressors: tuple[str, ...], lags: int, h: int
+           ) -> dict | None:
+    cols = [*regressors, *[f"dy_l{lag}" for lag in range(1, lags + 1)]]
+    d = df.dropna(subset=["dep", *cols])
+    if d.empty:
+        return None
+    d = d.assign(country=d["country"].astype(str))
+    W = _within(d, ["dep", *cols])
+    X, y = W[cols].to_numpy(), W["dep"].to_numpy()
+    beta, *_ = np.linalg.lstsq(X, y, rcond=None)
+    e = y - X @ beta
+    t = d["quarter"].to_numpy()
+    V = driscoll_kraay(X, e, t, bandwidth=h + 1)
+    se = np.sqrt(np.clip(np.diag(V), 0, None))
+    fe = (d["dep"] - d[cols].to_numpy() @ beta).groupby(d["country"]).mean()
+    return {"beta": pd.Series(beta, index=cols), "se": pd.Series(se, index=cols), "fe": fe,
+            "n": len(d), "countries": d["country"].nunique(),
+            "r2_within": 1 - float(e @ e) / float(y @ y) if float(y @ y) > 0 else np.nan}
+
+
+def fit_pooled(df: pd.DataFrame, cols: list[str]) -> pd.Series | None:
+    """OLS with a common intercept and no country effects (the forecasting variant)."""
+    d = df.dropna(subset=["dep", *cols])
+    if d.empty:
+        return None
+    X = np.column_stack([np.ones(len(d)), d[cols].to_numpy()])
+    b, *_ = np.linalg.lstsq(X, d["dep"].to_numpy(), rcond=None)
+    return pd.Series(b, index=["const", *cols])
+
+
+def _predict(b: pd.Series, d: pd.DataFrame) -> np.ndarray:
+    cols = [c for c in b.index if c != "const"]
+    return b["const"] + d[cols].to_numpy() @ b[cols].to_numpy()
+
+
+class PanelLocalProjectionsModel(MacroModel):
+    """Cross-country panel local projections of credit losses on credit build-up."""
+
+    model_id = "panel_local_projections"
+    paper = PaperRef("Jordà; Mian, Sufi & Verner", 2017,
+                     "Estimation and Inference of Impulse Responses by Local Projections (AER "
+                     "2005); Household Debt and Business Cycles Worldwide (QJE 2017)",
+                     "https://doi.org/10.1093/qje/qjx017")
+
+    def __init__(self, config: PanelLPConfig | None = None) -> None:
+        self.config: PanelLPConfig = config or PanelLPConfig()
+        self.features: pd.DataFrame | None = None
+        self.levels: pd.DataFrame | None = None
+        self.scale: pd.DataFrame | None = None
+        self.fits: dict[tuple[str, str, int], dict] = {}
+        self.pooled: dict[tuple[str, str, int], pd.Series] = {}
+        self.irf: pd.DataFrame | None = None
+
+    def required_series(self) -> list[str]:
+        return ["intl:modeling_quarterly", "intl:panel"]
+
+    @classmethod
+    def from_fred(cls, config: PanelLPConfig | None = None, **_: object
+                  ) -> PanelLocalProjectionsModel:
+        """Live builder: international panel (source caches) → modeling features → fit."""
+        from macrobot.data.intl import modeling as M
+        from macrobot.data.intl.crises import crisis_events
+        from macrobot.data.intl.panel import build_panel
+
+        tidy, _errors = build_panel()
+        feats = M.quarterly_panel(tidy, crisis_events())
+        return cls(config).fit_data(feats, target_levels(tidy))
+
+    def fit(self, data: Panel) -> PanelLocalProjectionsModel:
+        return self.fit_data(data.meta["features"], data.meta["levels"])
+
+    def fit_data(self, features: pd.DataFrame, levels: pd.DataFrame
+                 ) -> PanelLocalProjectionsModel:
+        cfg = self.config
+        regs = sorted({r for spec in cfg.specs.values() for r in spec})
+        f = features[["country", "quarter", *[r for r in regs if r in features]]].copy()
+        mu, sd = f[regs].mean(), f[regs].std()
+        f[regs] = (f[regs] - mu) / sd
+        self.scale = pd.DataFrame({"mean": mu, "sd": sd})
+        self.features, self.levels = f, levels
+        rows = []
+        z = {0.90: 1.6449, 0.95: 1.96, 0.68: 0.9945}.get(cfg.level, 1.6449)
+        for target in cfg.targets:
+            for spec, regressors in cfg.specs.items():
+                for h in range(1, cfg.horizons + 1):
+                    df = lp_frame(f, levels, target, h, regressors, cfg.lags)
+                    res = fit_lp(df, regressors, cfg.lags, h) if not df.empty else None
+                    if res is None or res["countries"] < cfg.min_countries:
+                        continue
+                    self.fits[(target, spec, h)] = res
+                    lag_cols = [f"dy_l{lag}" for lag in range(1, cfg.lags + 1)]
+                    pb = fit_pooled(df, [*regressors, *lag_cols])
+                    if pb is not None:
+                        self.pooled[(target, spec, h)] = pb
+                    for r in regressors:
+                        b, s = res["beta"][r], res["se"][r]
+                        rows.append({"target": target, "spec": spec, "regressor": r, "h": h,
+                                     "beta": b, "se": s, "lower": b - z * s, "upper": b + z * s,
+                                     "t": b / s if s > 0 else np.nan, "n": res["n"],
+                                     "countries": res["countries"],
+                                     "r2_within": res["r2_within"]})
+        self.irf = pd.DataFrame(rows)
+        return self
+
+    # --- outputs -------------------------------------------------------------------------
+    def country_forecasts(self) -> pd.DataFrame:
+        """Projected change y_{t+h} − y_{t−1} per country from its latest complete data
+        (core_dsr where the DSR is available, else core), from the pooled forecasting variant
+        (common intercept, no country effects: country effects carry each sample's average drift
+        — e.g. a long post-crisis repair — into the forecast and lost out of sample)."""
+        if self.features is None or self.levels is None:
+            raise RuntimeError("fit first")
+        cfg = self.config
+        out = []
+        for target in cfg.targets:
+            for cc, f in self.features.groupby("country"):
+                if (cc, target) not in self.levels:
+                    continue
+                y = self.levels[(cc, target)]
+                f = f.set_index("quarter")
+                for spec in ("core_dsr", "core"):
+                    if spec not in cfg.specs:
+                        continue
+                    regs = list(cfg.specs[spec])
+                    x = f[regs].dropna()
+                    if x.empty:
+                        continue
+                    q = x.index.max()
+                    dy = y.diff()
+                    lags = np.array([dy.get(q - pd.offsets.QuarterEnd(lag), np.nan)
+                                     for lag in range(1, cfg.lags + 1)])
+                    if np.isnan(lags).any() or q < self.features["quarter"].max() - \
+                            pd.offsets.QuarterEnd(4):
+                        continue
+                    base = y.get(q - pd.offsets.QuarterEnd(1), np.nan)
+                    row = pd.DataFrame([x.loc[q].to_numpy()], columns=regs)
+                    for lag in range(1, cfg.lags + 1):
+                        row[f"dy_l{lag}"] = lags[lag - 1]
+                    for h in range(1, cfg.horizons + 1):
+                        pb = self.pooled.get((target, spec, h))
+                        if pb is None:
+                            continue
+                        out.append({"country": cc, "target": target, "spec": spec,
+                                    "as_of": q, "h": h, "base_level": base,
+                                    "change": float(_predict(pb, row)[0])})
+                    break  # the richest spec that works
+        return pd.DataFrame(out)
+
+    def oos(self) -> pd.DataFrame:
+        """Expanding-window pseudo-out-of-sample RMSE (see module docstring)."""
+        if self.features is None or self.levels is None:
+            raise RuntimeError("fit first")
+        cfg = self.config
+        rows = []
+        for target in cfg.targets:
+            for spec, regressors in cfg.specs.items():
+                for h in cfg.oos_horizons:
+                    df = lp_frame(self.features, self.levels, target, h, regressors, cfg.lags)
+                    cols = [*regressors, *[f"dy_l{lag}" for lag in range(1, cfg.lags + 1)]]
+                    df = df.dropna(subset=["dep", *cols])
+                    if df.empty:
+                        continue
+                    last_year = int(df["quarter"].dt.year.max())
+                    lag_cols = [f"dy_l{lag}" for lag in range(1, cfg.lags + 1)]
+                    err: dict[str, list[float]] = {"fe": [], "pooled": [], "dynamics": [],
+                                                   "zero": []}
+                    for yr in range(cfg.oos_start_year, last_year + 1):
+                        cut = pd.Timestamp(f"{yr - 1}-12-31")
+                        known = df["quarter"] + pd.offsets.QuarterEnd(h) <= cut
+                        tr, te = df[known], df[df["quarter"].dt.year == yr]
+                        if tr["country"].nunique() < cfg.min_countries or te.empty:
+                            continue
+                        res = fit_lp(tr, regressors, cfg.lags, h)
+                        pb, db = fit_pooled(tr, cols), fit_pooled(tr, lag_cols)
+                        if res is None or pb is None or db is None:
+                            continue
+                        te_fe = te[te["country"].isin(res["fe"].index)]
+                        pred_fe = te_fe["country"].map(res["fe"]) + te_fe[cols].to_numpy() @ \
+                            res["beta"][cols].to_numpy()
+                        err["fe"] += list(te_fe["dep"] - pred_fe)
+                        err["pooled"] += list(te["dep"] - _predict(pb, te))
+                        err["dynamics"] += list(te["dep"] - _predict(db, te))
+                        err["zero"] += list(te["dep"])
+                    if not err["pooled"]:
+                        continue
+                    rmse = {k: float(np.sqrt(np.nanmean(np.square(v)))) for k, v in err.items()}
+                    rows.append({"target": target, "spec": spec, "h": h, "n": len(err["pooled"]),
+                                 **{f"rmse_{k}": v for k, v in rmse.items()}})
+        out = pd.DataFrame(rows)
+        if not out.empty:
+            for k in ("fe", "pooled", "dynamics"):
+                out[f"rel_{k}"] = out[f"rmse_{k}"] / out["rmse_zero"]
+        return out
+
+    def forecast(self, horizon: int = 12) -> Forecast:
+        """Country paths at h = 4, 8, 12: variables lp_<target>_<CC>, point = projected change."""
+        rows = []
+        cf = self.country_forecasts()
+        for _, r in cf[cf["h"].isin([4, 8, 12]) & (cf["h"] <= horizon)].iterrows():
+            rows.append((f"lp_{r['target']}_{r['country']}", int(r["h"]), float(r["change"]),
+                         np.nan, np.nan))
+        frame = pd.DataFrame(rows, columns=["variable", "horizon", "point", "lower", "upper"])
+        return Forecast(model_id=self.model_id, frame=frame)
+
+    def artifacts(self) -> dict[str, pd.DataFrame]:
+        if self.irf is None:
+            return {}
+        return {"panel_lp_irf": self.irf.set_index("target"),
+                "panel_lp_country_forecasts": self.country_forecasts().set_index("country")}
+
+    def reproduce(self) -> ReproReport:
+        """Mian-Sufi-Verner sign test: household credit / GDP → unemployment 12 quarters ahead,
+        t-stat of the core-spec coefficient (pass if ≥ 1.65)."""
+        if self.irf is None or self.irf.empty:
+            raise RuntimeError("fit first")
+        r = self.irf[(self.irf["target"] == "unemp") & (self.irf["spec"] == "core")
+                     & (self.irf["regressor"] == "f_credit_gdp_hh")
+                     & (self.irf["h"] == self.config.horizons)]
+        t = float(r["t"].iloc[0]) if len(r) else float("nan")
+        return ReproReport("MSV 2017: HH credit/GDP → unemployment (t-stat, h=12)", t, 3.0, 1.35)
