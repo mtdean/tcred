@@ -17,7 +17,8 @@ signed so that positive = more build-up or more stress, clipped at ±3, and aver
               housing    real house prices, % y/y (BIS; household cycle only)
     stress    realised   bankruptcies y/y (OECD counts, Eurostat index; corporate), change in
                          NPL ratio over 4 quarters (ECB by borrower; IMF all-bank, both cycles),
-                         change in unemployment over 4 quarters (household)
+                         change in unemployment over 4 quarters, UK personal insolvencies
+                         y/y (household)
               standards  net % of banks tightening (ECB bank lending survey)
 
     B (build-up score) = mean of the build-up groups present
@@ -89,6 +90,7 @@ INDICATORS: tuple[Indicator, ...] = (
     Indicator("hpi_real_yoy", "HH", "household", "housing", "level"),
     Indicator("npl_ratio", "HH", "household", "realised", "diff4"),
     Indicator("unemployment", "HH", "household", "realised", "diff4"),
+    Indicator("personal_insolvencies", "HH", "household", "realised", "yoy_sum4"),
     Indicator("lending_standards", "HH", "household", "standards", "level"),
 )
 
@@ -176,7 +178,8 @@ class GlobalCreditCycleModel(MacroModel):
 
     def required_series(self) -> list[str]:
         """The international sources (whole panels, not single series; data/intl/panel.py)."""
-        return ["intl:bis", "intl:imf_fsi", "intl:oecd", "intl:ecb", "intl:eurostat"]
+        return ["intl:bis", "intl:imf_fsi", "intl:oecd", "intl:ecb", "intl:eurostat",
+                "intl:uk_insolvency", "intl:boj"]
 
     @classmethod
     def from_fred(cls, config: GlobalCreditCycleConfig | None = None,

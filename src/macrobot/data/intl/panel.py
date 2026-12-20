@@ -1,6 +1,7 @@
 """One international panel from every source, plus a coverage report.
 
-`build_panel()` concatenates the tidy frames of BIS, IMF FSI, OECD, ECB and Eurostat (see
+`build_panel()` concatenates the tidy frames of BIS, IMF FSI, OECD, ECB, Eurostat and the national
+add-ons (UK Insolvency Service, BoJ Tankan; see
 data/intl/base.py for the columns) and writes `data/cache/intl/panel.parquet`. A source that fails
 is skipped and reported, so one outage does not blank the panel.
 
@@ -41,7 +42,8 @@ GROUPS: dict[tuple[str, str], list[tuple[str, str | None]]] = {
     ("household", "leverage"): [("credit_gdp", "HH"), ("hh_debt_income", "HH"),
                                 ("hh_debt_gdp", "HH")],
     ("household", "burden"): [("dsr", "HH"), ("hh_dsr", "HH")],
-    ("household", "stress"): [("npl_ratio", "HH"), ("unemployment", "HH")],
+    ("household", "stress"): [("npl_ratio", "HH"), ("unemployment", "HH"),
+                              ("personal_insolvencies", "HH")],
     ("household", "standards"): [("lending_standards", "HH")],
     ("household", "housing"): [("hpi_real", "HH"), ("hpi_real_yoy", "HH"),
                                ("rre_price_yoy", "HH")],
@@ -54,9 +56,11 @@ def default_sources() -> list[IntlSource]:
     from macrobot.data.intl.ecb import ECBSource
     from macrobot.data.intl.eurostat import EurostatSource
     from macrobot.data.intl.imf_fsi import IMFFSISource
+    from macrobot.data.intl.national import BoJTankanSource, UKInsolvencySource
     from macrobot.data.intl.oecd import OECDSource
 
-    return [BISSource(), IMFFSISource(), OECDSource(), ECBSource(), EurostatSource()]
+    return [BISSource(), IMFFSISource(), OECDSource(), ECBSource(), EurostatSource(),
+            UKInsolvencySource(), BoJTankanSource()]
 
 
 def panel_path() -> Path:
