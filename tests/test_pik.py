@@ -11,7 +11,7 @@ def _con():
     # position A: cash at par, then a NEW loan_id (rate text changed) paying PIK marked 85 -> bad-PIK onset, then non-accrual
     # position B: cash at par throughout (2000 quarters' worth across many borrowers so rates() passes its n filter)
     con.execute("insert into loans values ('a1','bdc','acme','Acme Inc','first','term_loan','2029-06-30'), ('a2','bdc','acme','Acme Inc','first','term_loan','2029-06-30'), ('j1','bdc','investments','Investments','first','term_loan','2029-06-30')")
-    qs = ["2023-03-31", "2023-06-30", "2023-09-30", "2023-12-31"]
+    qs = ["2023-03-31", "2023-06-30", "2023-09-30", "2023-12-31", "2024-03-31"]
     con.execute(f"insert into loan_observations values ('j1','bdc','1','{qs[0]}',100,80,100,true,'performing'), ('a1','bdc','1','{qs[0]}',100,100,100,false,'performing'), ('a2','bdc','1','{qs[1]}',100,85,100,true,'performing'), ('a2','bdc','1','{qs[2]}',100,60,100,true,'non_accrual')")
     for i in range(400):
         con.execute(f"insert into loans values ('b{i}','bdc','b{i}','Borrower {i} LLC','first','term_loan','2030-01-31')")
@@ -30,8 +30,9 @@ def test_position_key_survives_loan_id_change_and_counts_definitions():
     assert r.k_broad == 1                                        # bad-PIK onset (A's later non-accrual is not a new broad event)
 
 
-def test_private_credit_z_reads_stress_as_negative():
+def test_private_credit_z_sign():
     from corpcredit.models.nowcast import private_credit_z
     z = private_credit_z(_con(), min_n=1)
     assert z is not None and {"z_private", "z_private_hard", "z_private_broad"} <= set(z.columns)
-    assert z["z_private"].iloc[-1] < 0          # 1 hard + 1 bad-PIK onset on ~400 positions over the window: above the 2.5 % hard anchor
+    assert z["z_private"].iloc[-1] > 0          # 1 hard + 1 bad-PIK onset on ~1,600 position-quarters (~0.25 %/yr): benign vs the 2.5 % anchor
+    assert z["bdc_hard_ann_pct"].iloc[-1] < 2.5
