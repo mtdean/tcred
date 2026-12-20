@@ -5,7 +5,9 @@ conferences, Fed speeches, company earnings releases) into scores, how those sco
 and how to run all of it on another machine. Written for the handoff to the work machine:
 everything a fresh clone needs is here or linked from here.
 
-Last updated 2026-12-20. Owner of the decisions: the user. Companion docs:
+Last updated 2026-12-20. Owner of the decisions: the user. Browsable copy of this runbook (setup
+checklist, copy buttons): https://claude.ai/artifact/3ubCzsVBEVVeTMz4RneTuS, source
+`docs/text_pipeline_runbook.html` (republish to that URL after editing). Companion docs:
 `docs/STATUS.md` (whole-repo state), the work transcript-feed plan
 (https://claude.ai/artifact/BYdrep1HwyxGPtLKVD8H3A).
 
