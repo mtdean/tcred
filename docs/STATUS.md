@@ -408,7 +408,8 @@ tables (`data/intl/modeling.py`, `scripts/update_intl.py --modeling`, data card
 projections (`models/credit/panel_local_projections.py`, `scripts/run_panel_lp.py` →
 `docs/panel_local_projections.md`); second: global vs local factors
 (`models/credit/global_local_factors.py`, `scripts/run_global_local.py` →
-`docs/global_local_factors.md`). Neither is registered yet (registry.py has another session's
+`docs/global_local_factors.md`); third: the JST crisis logit (`models/credit/crisis_logit.py`,
+`scripts/run_crisis_logit.py` → `docs/crisis_logit.md`). None is registered yet (registry.py has another session's
 uncommitted edits).
 
 ## 9. Sibling repo: corp-credit

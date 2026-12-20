@@ -132,7 +132,16 @@ Suggested first models (not built):
    years; business credit build-ups matter there too (unemployment +1.4 pp, t 6).
    Not in the daily registry yet: `forecasts/registry.py` has another session's uncommitted
    edits — register `PanelLocalProjectionsModel` once that lands.
-2. Crisis logit / penalised logit on the JST annual panel, scored on the quarterly panel.
+2. **Built 2026-12-20** — crisis logit (`models/credit/crisis_logit.py`,
+   `scripts/run_crisis_logit.py` → `docs/crisis_logit.md`, outputs
+   `data/forecasts/crisis_logit_*.csv`). JST 18 AEs, crisis start in the next 2 years,
+   post-crisis years dropped, country-clustered errors. Schularick-Taylor reproduced (AUC 0.68,
+   0.67 in an expanding window from 1985). Country spec (household / business loans / GDP,
+   house prices): AUC 0.77, OOS 0.68; adding the global credit term (other countries' average
+   loans / GDP change): 0.87, OOS 0.84 — global booms dominate, business credit beats
+   household credit within country. Today global credit is −2.1 SD, so the global spec puts
+   every country far below the 5.7 % base rate; the country spec ranks Norway, India, China
+   highest. Not registered yet (same registry.py hold).
 3. **Built 2026-12-20** — global vs local factors (`models/credit/global_local_factors.py`,
    `scripts/run_global_local.py` → `docs/global_local_factors.md`, outputs
    `data/forecasts/global_local_*.csv`). Kose-Otrok-Whiteman-style world + country factors,
