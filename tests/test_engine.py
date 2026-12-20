@@ -143,3 +143,19 @@ def test_fundamentals_pd_is_monotone_and_drives_unrated_curves(ps):
     pd1 = 1 - np.prod(1 - inp["hazard"][:, :12], axis=1)
     assert pd1[1] > 4 * pd1[0]
     assert 0.002 < pd1[0] < 0.03 and 0.05 < pd1[1] < 0.30
+
+
+def test_mm_mark_table_orders_pd(ps):
+    def pd1(price, pik):
+        doc = {"as_of": "2026-01-01", "loans": [{"loan_id": "X", "borrower": "X", "segment": "middle_market", "facility_type": "term_loan", "lien": "first",
+                                                  "par": 1e6, "spread_bps": 550, "maturity": "2031-01-01", "pik_bps": 200 if pik else 0, "overrides": {"price": price}}]}
+        h = ps.loan_inputs(tape_from_dict(doc).loans, 36)["hazard"][0]
+        return 1 - np.prod(1 - h[:12]), h
+    par_cash, h0 = pd1(100, False)
+    assert par_cash < pd1(85, False)[0] < pd1(85, True)[0] < pd1(75, True)[0]
+    assert pd1(95, True)[0] > pd1(95, False)[0]
+    # the mark effect fades: month 30 hazard is the unmarked segment hazard
+    doc = {"as_of": "2026-01-01", "loans": [{"loan_id": "Y", "borrower": "Y", "segment": "middle_market", "facility_type": "term_loan", "lien": "first",
+                                              "par": 1e6, "spread_bps": 550, "maturity": "2031-01-01"}]}
+    hu = ps.loan_inputs(tape_from_dict(doc).loans, 36)["hazard"][0]
+    assert abs(h0[30] - hu[30]) < 1e-9 and h0[0] < hu[0]

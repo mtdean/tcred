@@ -127,6 +127,7 @@ def main(argv=None):
     cp.add_argument("--spread", type=float, help="your spread, bps"); cp.add_argument("--size", type=float, help="borrower size proxy, $m")
     cp.add_argument("-n", type=int, default=20); cp.add_argument("--json")
     cp.set_defaults(fn=cmd_comps)
+    sp.add_parser("backtest", help="engine PD vs realised 4-quarter default on BDC positions (TTC / PIT, by year and mark × PIK) -> docs/backtest.md").set_defaults(fn=cmd_backtest)
     sp.add_parser("pik", help="good vs bad PIK study on BDC positions: hard / broad default rates, PIK outcomes -> data/parquet/models/pik_study.json").set_defaults(fn=cmd_pik)
     sp.add_parser("priors", help="engine priors vs public evidence -> docs/priors_evidence.md, data/parquet/models/priors_evidence.json").set_defaults(fn=cmd_priors)
     sp.add_parser("data-dictionary", help="regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per table and source)").set_defaults(fn=cmd_data_dictionary)
@@ -275,6 +276,17 @@ def cmd_comps(args):
     if args.json:
         Path(args.json).write_text(json.dumps(d, indent=1, default=str))
         print(f"-> {args.json}")
+
+
+def cmd_backtest(args):
+    from .models import backtest
+    con = storage.connect(read_only=True)
+    d = backtest.build(con)
+    con.close()
+    for r in d["by_year"]:
+        print(f"{r['year']:>5}  n {int(r['n']):>7,}  hard: TTC {r['pred_hard_ttc']:.2%} PIT {r['pred_hard_pit']:.2%} real {r['real_hard']:.2%}   "
+              f"broad: TTC {r['pred_broad_ttc']:.2%} PIT {r['pred_broad_pit']:.2%} real {r['real_broad']:.2%}")
+    print(f"AUC (hard): {d['auc_hard']}  -> {backtest.OUT_MD}")
 
 
 def cmd_pik(args):

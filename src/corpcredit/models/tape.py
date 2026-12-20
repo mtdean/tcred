@@ -80,7 +80,7 @@ def tape_from_dict(doc: dict) -> Tape:
             "ltv": fin.get("ltv"), "asset_heavy": bool(fin.get("asset_heavy", False)),
             "ov_pd_1y": ov.get("pd_1y"), "ov_pd_curve": ov.get("pd_curve"), "ov_lgd_mean": ov.get("lgd_mean"), "ov_lgd_sd": ov.get("lgd_sd"),
             "ov_ccf": ov.get("ccf"), "ov_recovery_lag_months": ov.get("recovery_lag_months"), "ov_cpr": ov.get("cpr"), "ov_rho": ov.get("rho"),
-            "price": ov.get("price", 100.0), "tags": ",".join(ln.get("tags", []) or []),
+            "price": ov.get("price", 100.0), "price_given": ov.get("price") is not None, "tags": ",".join(ln.get("tags", []) or []),
         })
     L = pd.DataFrame(rows)
     if L.loan_id.duplicated().any():

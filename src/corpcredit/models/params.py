@@ -57,6 +57,14 @@ PIK_SPLIT = ({"p_hard_given_broad": 0.55, "soft_severity": 0.37},
              "BDC positions 2022-2026 (`corpcredit pik`, schedule-heading rows dropped): hard 2.1 %/yr vs broad (hard + bad-PIK onset, PIK marked < 90) "
              "3.8 %/yr; 14 % of bad-PIK onsets turn non-accrual within 8 quarters => 55 % of broad events are hard; soft events lose a median 17 pts "
              "of mark vs 46 pts at a hard flag")
+# Middle-market loans that carry a mark: 1-year PD multiplier by mark bucket × PIK, relative to the segment average, fading to 1 over
+# PRICE_PD_DECAY_MONTHS. Replaces the BSL price floor and PIK_GOOD_PD_MULT for those loans (Level-3 private marks move less than BSL
+# prices, so an 85 mark means more). Fitted by `corpcredit backtest` on BDC positions: 4-quarter non-accrual rate per cell / panel average.
+MM_MARK_PD_MULT = ({(">=97", False): 0.30, ("90-97", False): 1.0, ("80-90", False): 2.2, ("70-80", False): 3.7, ("<70", False): 3.7,
+                    (">=97", True): 1.7, ("90-97", True): 2.8, ("80-90", True): 6.0, ("70-80", True): 16.0, ("<70", True): 16.0},
+                   "BDC positions 2021-2025, 141k position-quarters (`corpcredit backtest`): 4-quarter non-accrual by mark × PIK relative to the "
+                   "1.8 % average; stable out of sample (fit 2021-23 vs test 2024-25: >=97 cash 0.39 / 0.26, 80-90 cash 2.5 / 2.3, 80-90 PIK 6.6 / 5.6, "
+                   "70-80 PIK 16 / 15); <70 cash raised from 2.2 to 3.7 to keep the table monotone")
 PIK_GOOD_PD_MULT = (2.0, "BDC positions: PIK marked >= 90 has 2-3x the 8-quarter bad-outcome rate of cash-pay positions at the same mark (`corpcredit pik`)")
 MM_PD_MULT = (1.3, "MM credit estimates default 1.2-1.5x agency B after DE/PIK amendments: Moody's 4.0/5.8%, Fitch PMR; see calibration sheet")
 # market spread by letter rating, bps over SOFR, for mark-to-market and prepay incentive. Judgement defaults; a run can pass a curve.
@@ -240,13 +248,19 @@ class ParameterSet:
                 rel = np.array(SEASONING_SMALL_BUSINESS[0]); yrs = np.minimum(age0 + np.arange(T) // 12, len(rel) - 1)
                 h = np.clip(h * rel[yrs], 0, 0.5)
             px = row.get("price")
-            if px is not None and not pd.isna(px) and px < 97:
+            mm_marked = row["segment"] == "middle_market" and bool(row.get("price_given", False)) and no_override and px is not None and not pd.isna(px)
+            if mm_marked:
+                # private mark × PIK table (BDC-fitted), fading back to the segment curve
+                mlt = MM_MARK_PD_MULT[0][(price_bucket(float(px)), float(row.get("pik_bps") or 0) > 0)]
+                wdecay = np.clip(1 - np.arange(T) / PRICE_PD_DECAY_MONTHS, 0, 1)
+                h = np.clip(h * mlt ** wdecay, 0, 0.5)
+            elif px is not None and not pd.isna(px) and px < 97:
                 # market-implied PIT floor from the N-PORT price table, decaying back to the rating curve
                 pd_mkt = PD_BY_PRICE_BSL[0][price_bucket(float(px))]
                 h_mkt = 1 - (1 - pd_mkt) ** (1 / 12)
                 wdecay = np.clip(1 - np.arange(T) / PRICE_PD_DECAY_MONTHS, 0, 1)
                 h = np.maximum(h, wdecay * h_mkt + (1 - wdecay) * h)
-            if float(row.get("pik_bps") or 0) > 0 and (px is None or pd.isna(px) or px >= 90) and no_override:
+            if not mm_marked and float(row.get("pik_bps") or 0) > 0 and (px is None or pd.isna(px) or px >= 90) and no_override:
                 h = np.clip(h * PIK_GOOD_PD_MULT[0], 0, 0.5)   # good PIK (marked >= 90): performing but riskier than cash pay
             haz[i] = h
         lgd_mean = np.zeros(n); lgd_sd = np.zeros(n); lgd_pfull = np.zeros(n)
@@ -312,6 +326,7 @@ class ParameterSet:
                {"parameter": "cov_lite_lgd_add", "value": COV_LITE_LGD_ADD[0], "source": COV_LITE_LGD_ADD[1]},
                {"parameter": "pik_split", "value": PIK_SPLIT[0] if self.pik_split else "off (--all-defaults-hard)", "source": PIK_SPLIT[1]},
                {"parameter": "pik_good_pd_mult", "value": PIK_GOOD_PD_MULT[0], "source": PIK_GOOD_PD_MULT[1]},
+               {"parameter": "mm_mark_pd_mult", "value": {f"{b}|{'pik' if p else 'cash'}": v for (b, p), v in MM_MARK_PD_MULT[0].items()}, "source": MM_MARK_PD_MULT[1]},
                {"parameter": "market_spread_bps", "value": self.market_spread_bps, "source": MARKET_SPREAD_SRC}, {"parameter": "sofr", "value": self.sofr},
                {"parameter": "seasoning_small_business", "value": SEASONING_SMALL_BUSINESS[0], "source": SEASONING_SMALL_BUSINESS[1]},
                {"parameter": "pd_by_price_bsl", "value": PD_BY_PRICE_BSL[0], "source": PD_BY_PRICE_BSL[1]},

@@ -16,6 +16,7 @@ corpcredit watchlist            # desk names in data/watchlist.csv -> alerts (ba
 corpcredit comps --sector software --lien first --spread 550   # comparable BDC loans: spreads, marks, PIK / non-accrual, realised 8q non-accrual
 corpcredit entities             # rebuild entity_xref (one entity_id per borrower across sources; lookup / watchlist use it)
 corpcredit pik                  # good vs bad PIK on BDC positions: hard / broad default rates, split used by the engine
+corpcredit backtest             # engine PD vs realised 4-quarter default on BDC positions -> docs/backtest.md
 corpcredit priors               # engine priors (LGD by lien, cov-lite, MM PD, SB industry shape) vs public evidence -> docs/priors_evidence.md
 corpcredit tape check my_tape.csv --map config/tape_map.template.json   # before a run: PD source per loan, defaults applied, problems, public marks
 corpcredit simulate --tape examples/tape_example.json --scenario severe --sims 5000 --json out.json --html out.html
@@ -94,6 +95,7 @@ business ch 7 filings and WARN notices in SMB. Add series in `src/corpcredit/mod
 
 * `docs/HANDOFF.md` — work queue, decisions taken, what needs the desk (tape, grade map, licensed feeds).
 * `docs/data_dictionary.md` — generated field reference for every table and source.
+* `docs/backtest.md` — generated: engine PD vs realised default on BDC positions, by year (TTC / PIT) and by mark × PIK.
 * `docs/priors_evidence.md` — generated: each engine prior next to what the public data imply, with n and a verdict.
 * `docs/sources.md` — every source: URLs, grain, format, gotchas, results, dead ends.
 * `docs/design.md` — data reality, schema, modeling layer, grounding tests.
@@ -111,7 +113,7 @@ src/corpcredit/
   sources/*.py                                               # one Source per data set: fetch() + transform() (docstring = what it is)
   reference/parameters.json                                  # hand-keyed published anchors
   models/{tape,params,migration,scenarios,simulate,metrics,report}.py      # the engine
-  models/{tape_import,tape_check,onepager,nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,entity,lookup,comps,pik,priors,tcred_export,dashboard,dashboard_export}.py
+  models/{tape_import,tape_check,onepager,nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,entity,lookup,comps,pik,priors,backtest,tcred_export,dashboard,dashboard_export}.py
 scripts/update.sh install_launchd.sh com.corpcredit.update.plist         # daily job
 data/  raw/<source>/  parquet/<table>/source=<src>/  warehouse.duckdb  manifest.json  runs.jsonl   (git-ignored)
 ```
