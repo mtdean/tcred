@@ -16,6 +16,7 @@ import {
   RegionalSpreads,
   SecuritisationPanel,
 } from '../components/global/GlobalPanels';
+import CreditCycleWatchPanel from '../components/global/CreditCycleWatchPanel';
 
 const REGION_OPTIONS = ['ALL', 'AMERICAS', 'EUROPE', 'ASIA-PAC', 'LATAM'] as const;
 type RegionOption = (typeof REGION_OPTIONS)[number];
@@ -84,6 +85,7 @@ export default function GlobalPage() {
         ]}
         footnote="Italic grey = stale source (not counted in composites). Hot build-up means vulnerability is accumulating; the pressure columns are where stress shows. Curve is reverse-oriented (inversion = hot). BIS quarterly data lags ~2 quarters. Click a row for its history."
       />
+      <CreditCycleWatchPanel />
       <div className="grid-2">
         <CycleClock countries={countries} selected={selected.code} onSelect={(code) => update('country', code)} />
         <RegionalSpreads data={data} />

@@ -1,0 +1,229 @@
+// Credit Cycle Watch — macrobot's international credit-cycle models (47 economies).
+//
+// Reads `cycle_triggers` from the macrobot views bundle: the world credit view
+// (phase, watch level and flags per country from global_credit_cycle, the panel
+// local projections, global vs local factors and the crisis logit) joined with
+// synthesis/cycle_triggers (pre-downturn markers, nearest phase change, odds,
+// and the single-indicator moves that would trigger it, in native units).
+// Separate from the TCRED global_macro heatmaps above, which use their own feed.
+
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { getMacroViews } from '../../lib/api';
+import { COLORS } from '../../lib/colors';
+import Panel from '../shared/Panel';
+import LoadingCursor from '../shared/LoadingCursor';
+import TooltipShell from '../charts/TooltipShell';
+import DocLink from '../macro/DocLink';
+
+type Num = number | null;
+interface WorldCountry {
+  country: string; name: string; corp_phase: string | null; hh_phase: string | null; watch: string; watch_score: number;
+  flags: string | null; note: string | null; lp_unemp_12q: Num; lp_npl_12q: Num; crisis_rel_base: Num;
+}
+interface SummaryRow {
+  country: string; cycle: string; phase: string; S: Num; B: Num; thin: boolean; nearest_risk: string | null;
+  risk_gap: Num; risk_odds_4q: Num; top_triggers: string | null; markers: Num; marker_list: string | null;
+}
+interface TriggerRow {
+  country: string; cycle: string; phase: string; to: string; score: string; gap: Num; odds_4q: Num;
+  indicator: string; unit: string; now: number; needed: number; change: number; move_sd: Num;
+}
+interface LeadRow { cycle: string; label: string; group: string; events: number; profile: string }
+interface TransitionRow { cycle: string; phase: string; future: string; p: number; n: number }
+export interface CycleTriggers {
+  world: Record<string, unknown> | null;
+  countries: WorldCountry[] | null;
+  summary: SummaryRow[] | null;
+  triggers: TriggerRow[] | null;
+  transitions: TransitionRow[] | null;
+  leads: LeadRow[] | null;
+  markers_legend: Record<string, string>;
+}
+
+const PHASE_COLOR: Record<string, string> = {
+  recovery: COLORS.chartSecondary, expansion: COLORS.positive, 'late-cycle': COLORS.accent,
+  downturn: COLORS.negative, repair: COLORS.chart6mo, unknown: COLORS.textDim,
+};
+const WATCH_COLOR: Record<string, string> = { elevated: COLORS.negative, watch: COLORS.accent, calm: COLORS.textSecondary };
+const MARKER_SHORT: Record<string, string> = {
+  buildup_peaked: 'build-up fading', house_prices_rolling: 'house prices rolling over', debt_service_rising: 'debt service rising',
+  stress_turning: 'stress turning up', standards_tightening: 'banks tightening',
+};
+const LEAD_PICK: Record<string, string[]> = {
+  household: ['credit / GDP', 'real house prices % y/y', 'debt service ratio', 'unemployment rate', 'NPL ratio', 'banks tightening standards (net %)'],
+  corporate: ['credit / GDP', 'credit-to-GDP gap', 'debt service ratio', 'bankruptcies', 'NPL ratio', 'banks tightening standards (net %)'],
+};
+const LINE_COLORS = [COLORS.accent, COLORS.chartSecondary, COLORS.chartTertiary, COLORS.negative, COLORS.chart6mo, COLORS.textPrimary];
+const axisTick = { fill: COLORS.textSecondary, fontSize: 10 };
+const head = (t: string) => (
+  <div className="muted" style={{ fontSize: 9, letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 4 }}>{t}</div>
+);
+const pct = (v: Num) => (v == null ? '—' : `${Math.round(v * 100)}%`);
+const signed = (v: Num, d = 2) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(d)}`);
+
+function Phase({ p }: { p: string | null }) {
+  if (!p) return <span className="muted">—</span>;
+  return <span style={{ fontSize: 10, padding: '1px 6px', border: `1px solid ${PHASE_COLOR[p] ?? COLORS.border}`, color: PHASE_COLOR[p] ?? COLORS.textPrimary, whiteSpace: 'nowrap' }}>{p}</span>;
+}
+
+export default function CreditCycleWatchPanel() {
+  const { data, isLoading } = useQuery({ queryKey: ['macroViews'], queryFn: () => getMacroViews().then((r) => r.data), staleTime: 15 * 60_000 });
+  const [sel, setSel] = useState<string | null>(null);
+  const [leadCycle, setLeadCycle] = useState<'household' | 'corporate'>('household');
+  const ct = (data as (typeof data & { cycle_triggers?: CycleTriggers }) | undefined)?.cycle_triggers;
+  const meth = data?.methodology?.cycle_triggers;
+
+  const rows = useMemo(() => {
+    if (!ct?.countries) return [];
+    const sum = new Map((ct.summary ?? []).map((s) => [`${s.country}|${s.cycle}`, s]));
+    return ct.countries.map((c) => {
+      const corp = sum.get(`${c.country}|corporate`);
+      const hh = sum.get(`${c.country}|household`);
+      const cands = [corp, hh].filter((x): x is SummaryRow => !!x && !x.thin && x.risk_odds_4q != null);
+      const risk = cands.sort((a, b) => (b.risk_odds_4q ?? 0) - (a.risk_odds_4q ?? 0))[0];
+      const markers = new Set([...(corp?.marker_list ?? '').split(', '), ...(hh?.marker_list ?? '').split(', ')].filter(Boolean));
+      return { ...c, corp, hh, risk, markers };
+    }).sort((a, b) => b.watch_score - a.watch_score || b.markers.size - a.markers.size || (b.risk?.risk_odds_4q ?? 0) - (a.risk?.risk_odds_4q ?? 0));
+  }, [ct]);
+
+  if (isLoading) return <Panel title="Credit Cycle Watch"><LoadingCursor /></Panel>;
+  if (!ct?.countries) return null;
+  const pick = rows.find((r) => r.country === sel) ?? rows[0];
+  const trig = (ct.triggers ?? []).filter((t) => t.country === pick?.country);
+  const world = (ct.world ?? {}) as Record<string, unknown>;
+  const leads = (ct.leads ?? []).filter((l) => l.cycle === leadCycle && LEAD_PICK[leadCycle].includes(l.label) && l.events >= 15);
+  const seen = new Set<string>();
+  const leadLines = leads.filter((l) => (seen.has(l.label) ? false : (seen.add(l.label), true)));
+  const leadData = Array.from({ length: 13 }, (_, i) => {
+    const k = i - 12;
+    const row: Record<string, number | string | null> = { k: k === 0 ? 'onset' : `${k}q` };
+    for (const l of leadLines) {
+      const m = Object.fromEntries(l.profile.split(';').map((x) => x.split(':').map(Number)));
+      row[l.label] = m[k] ?? null;
+    }
+    return row;
+  });
+  const transFrom = (cycle: string, phase: string | null | undefined) =>
+    (ct.transitions ?? []).filter((t) => t.cycle === cycle && t.phase === phase).sort((a, b) => b.p - a.p);
+  const phases = world['phases'] as Record<string, Record<string, number>> | undefined;
+  const watch = world['watch_levels'] as Record<string, number> | undefined;
+
+  return (
+    <Panel title="Credit Cycle Watch"
+      subtitle={<>macrobot · {rows.length} economies · phase, watch level, pre-downturn markers and what would trigger the next phase <DocLink m={meth} /></>}>
+      <div className="stack">
+        <div className="muted" style={{ fontSize: 10, lineHeight: 1.5 }}>
+          {watch && <>Watch: {Object.entries(watch).map(([k, v]) => `${v} ${k}`).join(' · ')}. </>}
+          {phases?.household && <>Household phases: {Object.entries(phases.household).map(([k, v]) => `${v} ${k}`).join(', ')}. </>}
+          {phases?.corporate && <>Corporate: {Object.entries(phases.corporate).map(([k, v]) => `${v} ${k}`).join(', ')}.</>}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 16 }}>
+          <div style={{ overflowX: 'auto', maxHeight: 520, overflowY: 'auto', border: `1px solid ${COLORS.border}` }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10, minWidth: 620 }}>
+              <thead style={{ position: 'sticky', top: 0, background: COLORS.bgPanel }}>
+                <tr className="muted" style={{ textAlign: 'left' }}>
+                  {['Country', 'Corporate', 'Household', 'Watch', 'Markers', 'Nearest risk', 'Odds 4q'].map((h) => (
+                    <th key={h} style={{ padding: '5px 6px', fontWeight: 400, fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', borderBottom: `1px solid ${COLORS.border}` }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.country} onClick={() => setSel(r.country)} style={{ cursor: 'pointer', background: r.country === pick?.country ? COLORS.borderBright : undefined }}>
+                    <td style={{ padding: '4px 6px', color: COLORS.textPrimary, whiteSpace: 'nowrap' }}>{r.name}</td>
+                    <td style={{ padding: '4px 6px' }}><Phase p={r.corp_phase} /></td>
+                    <td style={{ padding: '4px 6px' }}><Phase p={r.hh_phase} /></td>
+                    <td style={{ padding: '4px 6px', color: WATCH_COLOR[r.watch] ?? COLORS.textPrimary }}>{r.watch}</td>
+                    <td style={{ padding: '4px 6px' }} title={[...r.markers].map((m) => MARKER_SHORT[m] ?? m).join(', ')}>
+                      {Object.keys(MARKER_SHORT).map((m) => (
+                        <span key={m} style={{ display: 'inline-block', width: 7, height: 7, marginRight: 2, borderRadius: 4,
+                          background: r.markers.has(m) ? COLORS.accent : 'transparent', border: `1px solid ${r.markers.has(m) ? COLORS.accent : COLORS.border}` }} />
+                      ))}
+                    </td>
+                    <td style={{ padding: '4px 6px', color: COLORS.textPrimary, whiteSpace: 'nowrap' }}>{r.risk ? `${r.risk.cycle.slice(0, 4)} → ${r.risk.nearest_risk}` : '—'}</td>
+                    <td style={{ padding: '4px 6px', fontVariantNumeric: 'tabular-nums' }}>{pct(r.risk?.risk_odds_4q ?? null)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {pick && (
+            <div style={{ minWidth: 0 }}>
+              {head(`${pick.name} · what would change the cycle`)}
+              <div style={{ fontSize: 10, color: COLORS.textSecondary, marginBottom: 6, lineHeight: 1.45 }}>{pick.note}</div>
+              {(['corporate', 'household'] as const).map((cyc) => {
+                const s = cyc === 'corporate' ? pick.corp : pick.hh;
+                if (!s) return null;
+                const tr = trig.filter((t) => t.cycle === cyc);
+                const byTo = [...new Set(tr.map((t) => t.to))];
+                const tm = transFrom(cyc, s.phase).slice(0, 3);
+                return (
+                  <div key={cyc} style={{ borderTop: `1px solid ${COLORS.border}`, padding: '6px 0' }}>
+                    <div style={{ fontSize: 11, color: COLORS.textPrimary }}>
+                      {cyc} <Phase p={s.phase} /> <span className="muted" style={{ fontSize: 10 }}>stress {signed(s.S)} · build-up {signed(s.B)}{s.thin ? ' · thin data' : ''}</span>
+                    </div>
+                    {s.marker_list && <div style={{ fontSize: 10, color: COLORS.accent, marginTop: 2 }}>markers: {s.marker_list.split(', ').map((m) => MARKER_SHORT[m] ?? m).join(' · ')}</div>}
+                    {tm.length > 0 && <div className="muted" style={{ fontSize: 9, marginTop: 2 }}>history: from {s.phase}, a year later {tm.map((t) => `${pct(t.p)} ${t.future}`).join(', ')}</div>}
+                    {byTo.map((to) => {
+                      const g = tr.filter((t) => t.to === to);
+                      return (
+                        <div key={to} style={{ marginTop: 4, fontSize: 10 }}>
+                          <span style={{ color: PHASE_COLOR[to] ?? COLORS.textPrimary }}>→ {to}</span>
+                          <span className="muted"> · gap {signed(g[0].gap)} · odds {pct(g[0].odds_4q)}</span>
+                          {g.slice(0, 3).map((t, i) => (
+                            <div key={i} style={{ paddingLeft: 10, color: COLORS.textPrimary }}>
+                              {t.indicator}: {signed(t.now)} → {signed(t.needed)} <span className="muted">({signed(t.change)} {t.unit}{t.move_sd != null ? `; ${t.move_sd.toFixed(1)} sd` : ''})</span>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            {head('What came before past downturns · mean z-score, 1990-2026, all countries')}
+            {(['household', 'corporate'] as const).map((c) => (
+              <button key={c} type="button" onClick={() => setLeadCycle(c)}
+                style={{ fontSize: 9, padding: '2px 6px', cursor: 'pointer', border: `1px solid ${COLORS.border}`,
+                  background: leadCycle === c ? COLORS.borderBright : 'transparent', color: leadCycle === c ? COLORS.accent : COLORS.textSecondary }}>{c}</button>
+            ))}
+          </div>
+          <ResponsiveContainer width="100%" height={220}>
+            <LineChart data={leadData} margin={{ top: 4, right: 10, bottom: 0, left: 0 }}>
+              <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" />
+              <XAxis dataKey="k" tick={axisTick} stroke={COLORS.border} />
+              <YAxis tick={axisTick} stroke={COLORS.border} width={40} tickFormatter={(v: number) => v.toFixed(1)} />
+              <ReferenceLine y={0} stroke={COLORS.borderBright} />
+              <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
+                <TooltipShell title={String(label)}>
+                  {payload.map((p) => <div key={String(p.dataKey)} style={{ color: p.color }}>{String(p.dataKey)}: {signed(Number(p.value))}</div>)}
+                </TooltipShell>
+              ) : null} />
+              {leadLines.map((l, i) => <Line key={l.label} dataKey={l.label} stroke={LINE_COLORS[i]} dot={false} strokeWidth={1.5} isAnimationActive={false} connectNulls />)}
+            </LineChart>
+          </ResponsiveContainer>
+          <div className="muted" style={{ fontSize: 9, lineHeight: 1.5 }}>
+            {leadLines.map((l, i) => <span key={l.label} style={{ marginRight: 10 }}><span style={{ color: LINE_COLORS[i] }}>━</span> {l.label}</span>)}
+            <br />Credit growth and house prices peak 2-3 years ahead and fade; house prices turn negative about 3 quarters ahead; debt service climbs through the final year; NPLs, unemployment and bankruptcies are calmest 4-6 quarters ahead, then turn up; banks tighten at the onset.
+          </div>
+        </div>
+
+        <div className="muted" style={{ fontSize: 10, border: `1px solid ${COLORS.border}`, padding: '6px 10px', background: COLORS.bgPanel, lineHeight: 1.5 }}>
+          Triggers are the change in one indicator, holding the others fixed, that would move the stress or build-up score across the phase line;
+          odds are how often a move that large happened within a year across all countries. Everything is in-sample (full-history z-scores):
+          read it as a ranked watch list, not a probability forecast. Generated doc: macrobot docs/cycle_triggers.md.
+        </div>
+      </div>
+    </Panel>
+  );
+}
