@@ -45,6 +45,7 @@ const REGION_COLOR: Record<string, string> = {
   Americas: COLORS.chartSecondary,
   Europe: COLORS.accent,
   'Asia-Pacific': COLORS.chartTertiary,
+  'Latin America': '#e84393',
   EM: COLORS.chart6mo,
 };
 

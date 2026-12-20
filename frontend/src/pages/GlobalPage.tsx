@@ -17,13 +17,14 @@ import {
   SecuritisationPanel,
 } from '../components/global/GlobalPanels';
 
-const REGION_OPTIONS = ['ALL', 'AMERICAS', 'EUROPE', 'ASIA-PAC'] as const;
+const REGION_OPTIONS = ['ALL', 'AMERICAS', 'EUROPE', 'ASIA-PAC', 'LATAM'] as const;
 type RegionOption = (typeof REGION_OPTIONS)[number];
 const REGION_NAME: Record<RegionOption, string | null> = {
   ALL: null,
   AMERICAS: 'Americas',
   EUROPE: 'Europe',
   'ASIA-PAC': 'Asia-Pacific',
+  LATAM: 'Latin America',
 };
 
 export default function GlobalPage() {
@@ -67,7 +68,7 @@ export default function GlobalPage() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <RangeToggle options={REGION_OPTIONS} value={region} onChange={(v) => update('region', v === 'ALL' ? null : v)} />
         <span className="mono dim" style={{ fontSize: 10 }}>
-          {countries.length} ECONOMIES · LATEST PRINT {data.as_of ?? "—"} · SOURCES: BIS, OECD/FRED, ICE BOFA, ECB, EUROSTAT, AFME, UK INSOLVENCY SERVICE, BOC, OSB, BOJ, HKMA
+          {countries.length} ECONOMIES · LATEST PRINT {data.as_of ?? "—"} · SOURCES: BIS, OECD/FRED, ICE BOFA, ECB, EUROSTAT, AFME, UK INSOLVENCY SERVICE, BOC, OSB, BOJ, HKMA, BCB
         </span>
       </div>
       <GlobalHeatmap

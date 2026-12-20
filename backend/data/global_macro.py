@@ -73,14 +73,24 @@ COUNTRIES: list[tuple[str, str, str]] = [
     ("IN", "India", "Asia-Pacific"),
     ("HK", "Hong Kong", "Asia-Pacific"),
     ("SG", "Singapore", "Asia-Pacific"),
+    # Latin America: more volatile, often turns first. Argentina's inflation
+    # regime makes its nominal series extreme — own-history percentiles still
+    # work, but read its credit growth / CPI cells with that in mind.
+    ("BR", "Brazil", "Latin America"),
+    ("MX", "Mexico", "Latin America"),
+    ("CL", "Chile", "Latin America"),
+    ("CO", "Colombia", "Latin America"),
+    ("PE", "Peru", "Latin America"),
+    ("AR", "Argentina", "Latin America"),
 ]
 _CODES = {c for c, _, _ in COUNTRIES}
 _NAMES = {c: n for c, n, _ in COUNTRIES}
 
 # OECD/FRED country codes differ from BIS for the euro area.
 _FRED_CC = {"XM": "EZ"}
-# Per-country FRED overrides: the OECD US unemployment series lags BLS badly.
-_UNEMP_ID = {"US": "UNRATE", "XM": None}  # XM: Eurostat (global_europe) — FRED's EZ series ended 2023
+# Per-country FRED overrides: the OECD US unemployment series lags BLS badly;
+# XM comes from Eurostat and BR from the BCB (global_europe / global_latam).
+_UNEMP_ID = {"US": "UNRATE", "XM": None, "BR": None}  # XM: Eurostat (global_europe) — FRED's EZ series ended 2023
 # US comparators for the conditions/quality heatmap (FRED).
 _US_FRED = {
     "LEND_STD_NFC": "DRTSCILM",   # SLOOS: tightening C&I loans, large/medium firms
@@ -143,10 +153,10 @@ METRICS: list[dict] = [
      "help": "ECB Composite Indicator of Systemic Stress, monthly average (0 = calm, 1 = crisis)."},
     {"key": "NPL_HH", "label": "Household NPL / delinquency", "short": "HH NPL",
      "unit": "%", "freq": "Q", "group": "quality", "orientation": 1, "heat": True, "decimals": 2,
-     "help": "Bank non-performing loan ratio to households (ECB supervisory stats); US: consumer-loan delinquency rate; HK: mortgage delinquency ratio (HKMA)."},
+     "help": "Bank non-performing loan ratio to households (ECB supervisory stats); US: consumer-loan delinquency rate; HK: mortgage delinquency ratio (HKMA); BR: 90+ day household delinquency (BCB)."},
     {"key": "NPL_NFC", "label": "Corporate NPL / delinquency", "short": "CORP NPL",
      "unit": "%", "freq": "Q", "group": "quality", "orientation": 1, "heat": True, "decimals": 2,
-     "help": "Bank non-performing loan ratio to non-financial corporations (ECB); US: business-loan delinquency rate."},
+     "help": "Bank non-performing loan ratio to non-financial corporations (ECB); US: business-loan delinquency rate; BR: 90+ day corporate delinquency (BCB)."},
     {"key": "BIZ_INSOLV_YOY", "label": "Business insolvencies", "short": "BIZ INSOLV",
      "unit": "% y/y", "freq": "M", "group": "quality", "orientation": 1, "heat": True,
      "help": "Year-on-year change in business bankruptcies/insolvencies (Eurostat index; UK Insolvency Service, 3-month sum)."},
@@ -178,6 +188,7 @@ SPREADS: list[dict] = [
     {"id": "BAMLH0A0HYM2", "label": "US HY OAS", "region": "Americas", "fetch": False},
     {"id": "BAMLHE00EHYIOAS", "label": "Euro HY OAS", "region": "Europe", "fetch": True},
     {"id": "BAMLEMRACRPIASIAOAS", "label": "Asia EM corporate OAS", "region": "Asia-Pacific", "fetch": True},
+    {"id": "BAMLEMRLCRPILAOAS", "label": "LatAm EM corporate OAS", "region": "Latin America", "fetch": True},
     {"id": "BAMLEMHBHYCRPIOAS", "label": "EM HY corporate OAS", "region": "EM", "fetch": True},
 ]
 
@@ -416,7 +427,7 @@ SOURCE = Source(
     id="global_macro",
     label="Global credit cycle (BIS + OECD)",
     description="Cross-country credit gaps, debt service, credit growth, house prices, "
-                "policy, inflation and unemployment for 15 economies; regional HY spreads.",
+                "policy, inflation and unemployment for 21 economies; regional HY spreads.",
     fetch=fetch_global_macro,
     every_hours=24,  # quarterly/monthly data; daily catches each release
 )

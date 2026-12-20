@@ -63,6 +63,7 @@ BUILTIN_MODULES = [
     "data.global_macro",
     "data.global_europe",
     "data.global_apac",
+    "data.global_latam",
 ]
 
 # Core scheduler jobs a source id may not shadow (data/scheduler.py).
