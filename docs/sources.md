@@ -1,4 +1,10 @@
-# Source catalogue (verified 2026-11-20)
+# Source catalogue (verified 2026-11-20; narrative — see below for the live reference)
+
+> This is the **narrative** catalogue: history, results, dead ends, paid alternatives. For a
+> uniform, always-current card per source (endpoints in the code, key, tables, rows, raw archive,
+> last run, schedule, module docstring) read the generated **`docs/source_reference.md`**
+> (`corpcredit source-reference`, rebuilt by the daily job). How the sources fit together:
+> **`docs/ARCHITECTURE.md`**.
 
 Status: **active** = connector built and loading · **planned** = verified source, connector not yet built · **manual** = file must be dropped in by hand · **paid** = no free path (named so nobody re-researches it).
 Grain is the thing to read first: only tiers A–C are loan-level. Full agent reports with every URL and caveat are in `docs/research/`.
@@ -140,7 +146,7 @@ Grain is the thing to read first: only tiers A–C are loan-level. Full agent re
 
 ## Tier E — aggregates and series
 
-### FRED (`fred`, active, key in ../situation-monitor/.env)
+### FRED (`fred`, active, key `FRED_API_KEY` in `.env`; falls back to ../situation-monitor/.env on this Mac)
 * 38 series: bank C&I charge-off / delinquency (all banks, top 100, other; 1985/1987+), leases, SLOOS C&I standards / spreads / demand (1990+), Baa/Aaa–10y (long history), ICE BofA OAS (3-year history only in this environment), SOFR, Treasuries, UNRATE, INDPRO, NFCI, STLFSI4, VIX, WTI, nonfinancial corporate profits and debt, bank credit, loans to NDFIs. Fed Data Download Program retires 2027-03-31: keep everything on FRED.
 
 ### FDIC BankFind API (`fdic`, active)

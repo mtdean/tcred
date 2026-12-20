@@ -1,5 +1,7 @@
 # Handoff: work-computer tasks and open items
 
+> New here? Read `docs/ARCHITECTURE.md` (how everything fits) and `docs/source_reference.md` (every source) first.
+
 This repo was built on a personal machine against public data only. The items below need desk
 access (tapes, internal systems, licences) or a decision from the desk, and are the first things
 to do when picking this up on the work computer. Keep this file current; it is the agent's

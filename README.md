@@ -99,6 +99,8 @@ also holds the international (non-US) corporate + household credit-cycle work �
 
 ## Read these
 
+* `docs/ARCHITECTURE.md` — **start here when taking over**: data flow, sources by segment, schedule, conventions, cross-source gotchas, how to add / debug a source, decision log.
+* `docs/source_reference.md` — generated daily: one card per source (endpoints, key, tables, rows, raw archive, last run, schedule, docstring).
 * `docs/WORK_COMPUTER.md` — moving to the work computer: snapshot (`scripts/snapshot.sh`), keys, restore, `corpcredit doctor`, first tape.
 * `docs/HANDOFF.md` — work queue, decisions taken, what needs the desk (tape, grade map, licensed feeds).
 * `docs/data_dictionary.md` — generated field reference for every table and source.
@@ -116,7 +118,7 @@ also holds the international (non-US) corporate + household credit-cycle work �
 ```
 src/corpcredit/
   paths.py http.py storage.py schema.py registry.py cli.py   # manifest-driven fetch, Parquet lake, DuckDB views, canonical schema
-  courtlistener.py datadict.py doctor.py                               # budgeted CourtListener client; data dictionary generator
+  courtlistener.py datadict.py doctor.py source_reference.py           # budgeted CourtListener client; data dictionary + source reference generators
   sources/*.py                                               # one Source per data set: fetch() + transform() (docstring = what it is)
   reference/parameters.json                                  # hand-keyed published anchors
   models/{tape,params,migration,scenarios,simulate,metrics,report}.py      # the engine

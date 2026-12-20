@@ -1,7 +1,8 @@
 # Moving corp-credit to the work computer: first-day checklist
 
 Everything here is in the repo except three things that must be carried by hand: the **data** (snapshot), the **keys** (`.env`), and
-the **desk's names** (`data/watchlist.csv`, if one was started). `docs/HANDOFF.md` is the to-do list once it runs.
+the **desk's names** (`data/watchlist.csv`, if one was started). `docs/HANDOFF.md` is the to-do list once it runs. To understand the system first, read
+`docs/ARCHITECTURE.md`, then `docs/source_reference.md` (one card per source).
 
 ## On the old machine (just before the move)
 

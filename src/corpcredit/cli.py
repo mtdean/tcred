@@ -139,6 +139,7 @@ def main(argv=None):
     sp.add_parser("pik", help="good vs bad PIK study on BDC positions: hard / broad default rates, PIK outcomes -> data/parquet/models/pik_study.json").set_defaults(fn=cmd_pik)
     sp.add_parser("priors", help="engine priors vs public evidence -> docs/priors_evidence.md, data/parquet/models/priors_evidence.json").set_defaults(fn=cmd_priors)
     sp.add_parser("data-dictionary", help="regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per table and source)").set_defaults(fn=cmd_data_dictionary)
+    sp.add_parser("source-reference", help="regenerate docs/source_reference.md (one card per source: endpoints, keys, tables, rows, raw archive, last runs, docstring)").set_defaults(fn=cmd_source_reference)
     sp.add_parser("mslp-match", help="match Main Street Lending Program borrowers to bankruptcy filings (CourtListener + EDGAR) -> default labels").set_defaults(fn=cmd_mslp_match)
     db = sp.add_parser("dashboard", help="build dashboards/corp_monitor.html (credit cycle, loan-fund stress, SBA, revolvers, 8-K events)")
     db.add_argument("--out"); db.set_defaults(fn=cmd_dashboard)
@@ -327,6 +328,11 @@ def cmd_data_dictionary(args):
     p = datadict.build(con)
     con.close()
     print(f"-> {p}")
+
+
+def cmd_source_reference(args):
+    from . import source_reference
+    print(f"-> {source_reference.build()}")
 
 
 def cmd_mslp_match(args):
