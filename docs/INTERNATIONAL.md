@@ -99,19 +99,19 @@ What a cross-country model can now start from, all rebuilt by
 | Piece | Where | Notes |
 |---|---|---|
 | Source panel | `data/cache/intl/panel.parquet` | 7 sources (BIS, IMF FSI, OECD, ECB, Eurostat, UK Insolvency Service, BoJ Tankan), ~215k obs; coverage in `docs/international_coverage.md` |
-| Crisis dates | `data/intl/crises.py` | JST (18 AEs, 1870-2020) + ESRB (EU, monthly, 1970-2021) merged, COVID-2020 flagged; Laeven-Valencia (EMs) read from a hand-saved file |
-| Quarterly modeling table | `data/cache/intl/modeling_quarterly.parquet` | ~12.8k country-quarters, 64 countries, 1990-; features lagged 1 quarter, expanding-window z (no look-ahead); crisis and continuous targets. Data card: `docs/international_modeling_data.md` |
+| Crisis dates | `data/intl/crises.py` | JST (18 AEs, 1870-2020) + ESRB (EU, monthly, 1970-2021) + Laeven-Valencia 2026 (~120 countries incl. EMs, 1970-2025; hand-saved at `data/manual/laeven_valencia_2026.xlsx`, git-ignored — re-download from the IMF site on a new machine) merged: 277 events in 122 countries, COVID-2020 flagged |
+| Quarterly modeling table | `data/cache/intl/modeling_quarterly.parquet` | ~12.8k country-quarters, 64 countries, 1990- (crisis targets for 98 countries: 243 / 418 positive quarters at 1-4 / 5-12q); features lagged 1 quarter, expanding-window z (no look-ahead); crisis and continuous targets. Data card: `docs/international_modeling_data.md` |
 | Long-run table | `data/cache/intl/modeling_jst_annual.parquet` | JST 1870-2020, Schularick-Taylor design |
-| Validation + baselines | `docs/international_validation.md` | Schularick-Taylor reproduced (AUC 0.69 / 0.67 LOCO); household DSR AUC 0.84 for crises 1-4q ahead (Drehmann-Juselius); raw credit gap 0.72 / 0.65; baseline LOCO scores to beat |
+| Validation + baselines | `docs/international_validation.md` | Schularick-Taylor reproduced (AUC 0.69 / 0.67 LOCO); household DSR AUC 0.86 for crises 1-4q ahead (Drehmann-Juselius); raw credit gap 0.71 / 0.66; baseline LOCO scores to beat |
 | Descriptive phase model | `models/credit/global_credit_cycle.py` | current phase per country × cycle, daily refresh, TCRED key |
 
 Lessons from the validation that should shape the models:
 * Use the **raw** BIS credit gap (already a deviation from trend); z-scoring it loses signal.
 * Use the **DSR deviation from the country's own mean** (z), not the DSR level.
 * Household leverage (credit / GDP change) is the strongest medium-horizon crisis signal here
-  (AUC 0.72-0.73 at 5-12 quarters); corporate leverage adds little for crisis prediction.
-* Crisis targets rest on ~30 post-1990 events, mostly 2008 — fit crisis models on JST
-  (long-run) and use the quarterly panel for scoring; prefer the continuous targets (NPL,
+  (AUC 0.75 at 5-12 quarters); corporate leverage adds little for crisis prediction.
+* Crisis events cluster (2007-09 in advanced economies, 1990s transition / EM crises) — fit
+  with country-blocked splits, use JST for long-run estimation; prefer the continuous targets (NPL,
   unemployment, bankruptcy changes; 2k-8k rows, 25-46 countries) for estimation.
 * Evaluate with leave-one-country-out or time-ordered splits; never random rows.
 
@@ -127,8 +127,7 @@ Suggested first models (not built):
 ## Next
 
 1. TCRED panel (situation-monitor) for the world view.
-2. Laeven-Valencia workbook saved by hand (data/manual/laeven_valencia_2018.xlsx) to give
-   emerging markets crisis labels.
+2. ~~Laeven-Valencia workbook~~ done 2026-12-20 (2026 edition, saved by the user).
 3. Japan bankruptcies (TSR / TDB press releases only) and Korea / China corporate stress.
 4. Add the papers to knowledge/ with exact quotes (Drehmann & Juselius 2014; Drehmann, Borio &
    Tsatsaronis 2012; Adrian, Boyarchenko & Giannone 2019; Schularick & Taylor 2012; Lo Duca et

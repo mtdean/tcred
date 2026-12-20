@@ -11,11 +11,10 @@ Sources (no keys):
     ESRB European financial crises database (Lo Duca et al. 2017, ECB Occasional Paper 194;
         release 2022-01-20): EU countries + Norway, monthly start / end dates of systemic crises
         1970-2021, including the March 2020 COVID episode for every country.
-    Laeven & Valencia (2018, IMF WP 18/206, "Systemic Banking Crises Revisited"): 151 countries,
-        including emerging markets. The IMF site refuses automated downloads, so it is read only
-        if a copy is saved by hand at data/manual/laeven_valencia_2018.xlsx (sheet "Crisis Years",
-        one row per country, banking-crisis start years in a "Systemic Banking Crisis (starting
-        date)" column, comma separated). Absent → skipped.
+    Laeven & Valencia (2026, "Systemic Banking Crises: 1970-2025"; earlier edition IMF WP 18/206):
+        ~150 countries including emerging markets, start / end years 1970-2025. The IMF site
+        refuses scripted downloads, so the workbook is saved by hand at
+        data/manual/laeven_valencia_2026.xlsx (git-ignored); absent → skipped.
 
 `crisis_events()` returns one row per (country, crisis): ISO2 country, start Timestamp, end
 (ESRB only), precision ("month" / "year"), sources, covid flag. Events from different sources for
@@ -30,6 +29,7 @@ JST_REAL_LOANS_<CC> (loans / CPI, index), JST_HPI_REAL_<CC> (house prices / CPI)
 from __future__ import annotations
 
 import io
+import re
 from pathlib import Path
 
 import numpy as np
@@ -41,7 +41,7 @@ from macrobot.data.intl.countries import to_iso2
 
 JST_URL = "https://www.macrohistory.net/app/download/9834512569/JSTdatasetR6.xlsx"
 ESRB_URL = "https://www.esrb.europa.eu/pub/fcdb/esrb.fcdb20220120.en.xlsx"
-LV_PATH = Path("data") / "manual" / "laeven_valencia_2018.xlsx"
+LV_PATH = Path("data") / "manual" / "laeven_valencia_2026.xlsx"
 EVENT_COLUMNS = ["country", "start", "end", "precision", "sources", "covid"]
 
 
@@ -123,24 +123,39 @@ class ESRBCrisesSource(IntlSource):
         return out.dropna(subset=["start"])
 
 
+LV_ALIASES = {"cape verde": "CV", "czech republic": "CZ", "democratic republic of congo": "CD",
+              "egypt": "EG", "korea": "KR", "republic of congo": "CG", "russia": "RU",
+              "são tomé and príncipe": "ST", "türkiye": "TR", "turkey": "TR", "venezuela": "VE",
+              "vietnam": "VN", "yemen": "YE"}
+
+
 def laeven_valencia(path: Path | None = None) -> pd.DataFrame:
-    """Banking-crisis start years from a hand-saved Laeven-Valencia 2018 workbook (or empty)."""
+    """Systemic banking crises from the hand-saved Laeven-Valencia workbook (or empty).
+
+    Reads the 2026 edition ("Systemic Banking Crises: 1970-2025", sheet "Crisis Resolution and
+    Outcomes": one row per crisis with Country, Start, End years). Footnote markers ("Brazil 5/",
+    "1994 5/") are stripped; the file truncates the footnote text, and in the 2018 edition 5/
+    marked borderline systemic cases (France, Sweden, Switzerland 2008; US 1988) — they are kept.
+    Ongoing crises ("…" as end) get no end date. Unmatched country names are skipped.
+    """
     p = path or SETTINGS.repo_root / LV_PATH
     if not p.exists():
         return pd.DataFrame(columns=EVENT_COLUMNS)
-    d = pd.read_excel(p, "Crisis Years", dtype=str)
-    col = next(c for c in d.columns if "Banking" in str(c))
-    name_col = d.columns[0]
-    rows = []
     from macrobot.data.intl.countries import COUNTRIES
 
-    by_name = {v[1].lower(): v[0] for v in COUNTRIES.values()}
+    by_name = {v[1].lower(): v[0] for v in COUNTRIES.values()} | LV_ALIASES
+    d = pd.read_excel(p, "Crisis Resolution and Outcomes", header=None, dtype=str).iloc[1:]
+    d = d[d[2].notna() & d[2].str.strip().str[:4].str.isdigit()]
+    rows = []
     for _, r in d.iterrows():
-        cc = by_name.get(str(r[name_col]).strip().lower())
-        for y in str(r[col]).replace(";", ",").split(","):
-            y = y.strip()
-            if cc and y[:4].isdigit():
-                rows.append((cc, pd.Timestamp(f"{y[:4]}-01-01"), pd.NaT, "year", "LV", False))
+        name = re.sub(r"\s*\d/\s*$", "", str(r[0])).strip().lower()
+        cc = by_name.get(name)
+        if cc is None:
+            continue
+        start = pd.Timestamp(f"{str(r[2]).strip()[:4]}-01-01")
+        end_s = str(r[3]).strip()[:4]
+        end = pd.Timestamp(f"{end_s}-12-31") if end_s.isdigit() else pd.NaT
+        rows.append((cc, start, end, "year", "LV", False))
     return pd.DataFrame(rows, columns=EVENT_COLUMNS)
 
 

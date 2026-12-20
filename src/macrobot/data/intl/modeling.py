@@ -17,7 +17,7 @@ caveats) in the generated docs/international_modeling_data.md:
    Caveat: values are final (revised) data, not vintages; BIS and IMF revise credit / GDP.
    Targets (prefix `y_`), never lagged:
      y_crisis_1_4, y_crisis_5_12  a systemic banking crisis starts 1-4 / 5-12 quarters ahead
-                                  (data/intl/crises.py: JST + ESRB (+ Laeven-Valencia if saved),
+                                  (data/intl/crises.py: JST + ESRB + Laeven-Valencia 2026,
                                   COVID-2020 excluded; NaN during crises and where no database
                                   covers the country or the window runs past its last date)
      y_npl_d4                     change in the bank NPL ratio over the next 4 quarters, pp (IMF)
@@ -224,11 +224,13 @@ def write_data_card(q: pd.DataFrame, a: pd.DataFrame, events: pd.DataFrame,
           f"-{int(a['year'].max())} (World Wars excluded); {int(a['y_crisis'].sum())} crisis "
           "years.", "",
           "## Known limitations", "",
-          "* Few events: ~30 non-COVID crises since 1990, mostly 2007-09 — any crisis model is "
-          "fitted on one global episode plus the early-1990s Nordic / Japanese crises; use the "
-          "JST annual panel for long-run estimation and the quarterly panel for current scoring.",
-          "* Emerging markets have no crisis labels unless the Laeven-Valencia workbook is saved "
-          "by hand to data/manual/laeven_valencia_2018.xlsx (the IMF blocks scripted downloads).",
+          "* Crises cluster: many of the post-1990 events are 2007-09 (advanced economies) or "
+          "1990s transition / EM crises; fit with country-blocked splits and treat the JST "
+          "annual panel as the long-run estimation sample.",
+          "* Emerging-market crisis labels come from Laeven-Valencia (2026), saved by hand at "
+          "data/manual/laeven_valencia_2026.xlsx (git-ignored; the IMF blocks scripted downloads)"
+          " — without it those countries are unlabelled. Its 5/ footnote (borderline cases in "
+          "the 2018 edition) is not separated out.",
           "* Continuous targets (NPL, unemployment, bankruptcies) cover many more countries and "
           "are the better first modeling targets.",
           "* Final, not real-time, data: credit / GDP and NPL ratios are revised.",

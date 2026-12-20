@@ -10,26 +10,26 @@ Pooled logit of crisis starts on five lags of real loan growth: n = 2,095, 72 cr
 
 | feature | AUC crisis 1-4q | n | crises | AUC crisis 5-12q | n | crises |
 |---|---|---|---|---|---|---|
-| f_credit_gap_any | 0.715 | 2125 | 103 | 0.651 | 1944 | 167 |
-| z_credit_gap_any | 0.609 | 1816 | 80 | 0.595 | 1635 | 156 |
-| z_dsr_pnfs | 0.700 | 1004 | 60 | 0.518 | 850 | 120 |
-| z_dsr_hh | 0.838 | 776 | 52 | 0.676 | 654 | 104 |
-| z_dsr_nfc | 0.513 | 776 | 52 | 0.453 | 654 | 104 |
-| f_credit_gdp_hh | 0.686 | 1982 | 100 | 0.734 | 1801 | 167 |
-| z_credit_gdp_hh | 0.647 | 1651 | 77 | 0.717 | 1470 | 148 |
-| z_credit_gdp_nfc | 0.596 | 1651 | 77 | 0.504 | 1470 | 148 |
-| z_hpi_real_yoy_hh | 0.404 | 2007 | 92 | 0.521 | 1754 | 180 |
-| rt_B_household | 0.607 | 2179 | 96 | 0.632 | 1926 | 188 |
-| rt_B_corporate | 0.625 | 1866 | 84 | 0.527 | 1685 | 164 |
-| rt_S_household | 0.493 | 2141 | 100 | 0.505 | 1888 | 186 |
-| rt_S_corporate | 0.453 | 910 | 42 | 0.568 | 665 | 27 |
+| f_credit_gap_any | 0.710 | 3756 | 150 | 0.657 | 3456 | 248 |
+| z_credit_gap_any | 0.625 | 3210 | 104 | 0.640 | 2913 | 181 |
+| z_dsr_pnfs | 0.701 | 1938 | 64 | 0.534 | 1704 | 128 |
+| z_dsr_hh | 0.857 | 1037 | 52 | 0.711 | 907 | 104 |
+| z_dsr_nfc | 0.511 | 1037 | 52 | 0.465 | 907 | 104 |
+| f_credit_gdp_hh | 0.716 | 3404 | 127 | 0.750 | 3104 | 211 |
+| z_credit_gdp_hh | 0.671 | 2827 | 93 | 0.751 | 2530 | 172 |
+| z_credit_gdp_nfc | 0.594 | 2827 | 93 | 0.527 | 2530 | 172 |
+| z_hpi_real_yoy_hh | 0.404 | 3515 | 116 | 0.546 | 3114 | 212 |
+| rt_B_household | 0.585 | 4231 | 140 | 0.658 | 3788 | 245 |
+| rt_B_corporate | 0.627 | 3401 | 120 | 0.566 | 3087 | 205 |
+| rt_S_household | 0.484 | 4168 | 136 | 0.516 | 3504 | 222 |
+| rt_S_corporate | 0.569 | 2785 | 70 | 0.596 | 2127 | 53 |
 
 ## 3. Baselines to beat (leave-one-country-out)
 
 | target | features | n | countries | AUC / OOS R² vs zero-change | corr |
 |---|---|---|---|---|---|
-| y_crisis_1_4 | rt_B_household, rt_B_corporate | 1866 | 24 | AUC 0.569 | |
-| y_crisis_5_12 | rt_B_household, rt_B_corporate | 1685 | 24 | AUC 0.585 | |
+| y_crisis_1_4 | rt_B_household, rt_B_corporate | 3401 | 41 | AUC 0.592 | |
+| y_crisis_5_12 | rt_B_household, rt_B_corporate | 3087 | 40 | AUC 0.608 | |
 | y_npl_d4 | rt_B_household, rt_B_corporate | 2644 | 46 | R² 0.051 | 0.220 |
 | y_npl_d4 | rt_B_household, rt_B_corporate, rt_S_household, rt_S_corporate | 2099 | 46 | R² 0.083 | 0.286 |
 | y_unemp_d4 | rt_B_household, rt_B_corporate | 3347 | 32 | R² 0.060 | 0.229 |

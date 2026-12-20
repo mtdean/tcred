@@ -39,3 +39,27 @@ def test_crisis_indicator_marks_pre_crisis_window_and_masks_crisis():
     assert np.isnan(y[pd.Timestamp("2019-12-31")])        # COVID excluded; beyond coverage
     jp = crisis_indicator(ev, q, ["ES", "JP"])["JP"]
     assert jp.isna().all()                                # country not covered at all
+
+
+def test_laeven_valencia_2026_layout(tmp_path):
+    import openpyxl
+
+    from macrobot.data.intl.crises import laeven_valencia
+
+    wb = openpyxl.Workbook()
+    wb.active.title = "CRISES"
+    ws = wb.create_sheet("Crisis Resolution and Outcomes")
+    ws.append(["Country", None, "Start", "End", "Output loss 1/"])
+    ws.append(["Brazil 5/", None, "1990", "1994 5/", "1"])
+    ws.append(["Korea", None, "1997", "1998", "2"])
+    ws.append(["Sri Lanka 5/", None, "2023", "…", "…"])
+    ws.append(["Atlantis", None, "2001", "2002", "0"])
+    ws.append(["1/ Output losses are computed as ...", None, None, None, None])
+    p = tmp_path / "lv.xlsx"
+    wb.save(p)
+    ev = laeven_valencia(p).set_index("country")
+    assert set(ev.index) == {"BR", "KR", "LK"}  # unknown name skipped, footnote row ignored
+    assert ev.loc["BR", "start"] == pd.Timestamp("1990-01-01")
+    assert ev.loc["BR", "end"] == pd.Timestamp("1994-12-31")
+    assert pd.isna(ev.loc["LK", "end"])
+    assert laeven_valencia(tmp_path / "missing.xlsx").empty

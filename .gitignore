@@ -42,3 +42,6 @@ data/pensford/
 
 # run logs
 logs/
+
+# third-party files saved by hand (e.g. the Laeven-Valencia crisis workbook)
+data/manual/
