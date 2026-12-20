@@ -23,6 +23,10 @@ adverse trough), so macro scenarios share the engine's DFAST-calibrated severity
 mapping R² 0.39; Fed severely adverse trough −2.00 raw vs −2.79 calibrated (scale 1.40); example
 book ES 99 18.5 % raw vs 32.2 % under `severe` — the linear mapping, fitted on mostly normal
 quarters, understates tails, so use the scaled files for severity and the raw ones for shape.
+Tail check (2026-12-20, `compare_mappings`, in the summary file): a hinge mapping (R² 0.50) gives a severely adverse trough of
+−1.52 and a stress-quarters-only fit −1.74 — both milder than linear. The bank-based factor's worst historical quarter is −1.57
+(2009Q2), so no data-driven mapping reaches −2.79: the gap is structural (the Fed's loss rates are harsher than 2009 as seen
+through this factor), not a fitting flaw. Linear stays the default; `_dfast_scaled` carries regulatory severity.
 """
 from __future__ import annotations
 
@@ -65,6 +69,40 @@ def fit_mapping(con) -> dict:
     return {"const": float(b[0]), "du4": float(b[1]), "spread": float(b[2]), "r2": float(r2), "n": int(len(d)),
             "sample": f"{d.index.min().date()} to {d.index.max().date()}", "resid_sd": float(resid.std()),
             "last_u": u.tail(4).round(3).tolist(), "last_u_quarters": [str(q.date()) for q in u.tail(4).index]}
+
+
+def compare_mappings(con, sc: dict | None) -> dict:
+    """Alternative mappings tested 2026-12-20 (kept in the summary so nobody re-runs the search): a hinge model (extra slopes
+    above a 2.5 pp spread and a 1 pp unemployment rise) and a fit on stress quarters only (z_blend < −0.5). Both fit the
+    extremes LESS severely than the linear model; history's worst quarter (z_blend −1.57, 2009Q2) bounds any data-driven
+    mapping, so the engine's DFAST-calibrated −2.79 is reachable only by scaling."""
+    u = _quarterly(con, "fred:UNRATE")
+    spr = _quarterly(con, "fred:BAA10Y")
+    zf = pd.read_parquet(PARQUET / "models" / "systematic_factor.parquet")
+    z = pd.Series(zf["z_blend"].to_numpy(dtype=float), index=pd.to_datetime(zf["quarter"])).resample("QE").last()
+    d = pd.DataFrame({"z": z, "du4": u - u.shift(4), "spread": spr}).dropna()
+
+    def ols(X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, float]:
+        X = np.column_stack([np.ones(len(X)), X])
+        b, *_ = np.linalg.lstsq(X, y, rcond=None)
+        r = y - X @ b
+        return b, float(1 - r.var() / y.var())
+
+    hinge_x = lambda du, sp: np.column_stack([du, sp, np.maximum(sp - 2.5, 0), np.maximum(du - 1, 0)])  # noqa: E731
+    bh, r2h = ols(hinge_x(d["du4"].to_numpy(), d["spread"].to_numpy()), d["z"].to_numpy())
+    m = d["z"] < -0.5
+    bs, r2s = ols(np.column_stack([d.loc[m, "du4"], d.loc[m, "spread"]]), d.loc[m, "z"].to_numpy())
+    out = {"history_min_z_blend": round(float(d["z"].min()), 3), "history_min_quarter": str(d["z"].idxmin().date()),
+           "hinge": {"coef": [round(float(x), 3) for x in bh], "r2": round(r2h, 3)},
+           "stress_only": {"coef": [round(float(x), 3) for x in bs], "r2": round(r2s, 3), "n": int(m.sum())}}
+    if sc is not None:
+        uu = np.r_[u.tail(4).to_numpy(), np.array(sc["variables"]["unemployment_rate"], dtype=float)]
+        du = uu[4:] - uu[:-4]
+        sp = np.array(sc["variables"]["bbb_spread"], dtype=float)
+        out["hinge"]["trough"] = round(float((np.column_stack([np.ones(len(du)), hinge_x(du, sp)]) @ bh).min()), 3)
+        out["stress_only"]["trough"] = round(float((bs[0] + bs[1] * du + bs[2] * sp).min()), 3)
+        out["scenario"] = sc["name"]
+    return out
 
 
 def translate(sc: dict, m: dict, phi_q: float, months: int = 120) -> dict:
@@ -119,6 +157,7 @@ def run(con, input_path: Path | None = None, out_dir: Path | None = None) -> dic
                             "trough_quarter": v["quarters"][int(np.argmin(v["quarterly_z"]))]})
     summary = {"generated": str(date.today()), "input": str(src), "input_generated": doc.get("generated"),
                "mapping": m, "phi_quarterly": phi, "scenarios": written, "dfast_scale": scale,
+               "alternative_mappings": compare_mappings(con, next((x for x in doc["scenarios"] if "severely_adverse" in x["name"]), None)),
                "dfast_calibrated_trough_z": SEVERE_DFAST_TROUGH_Z}
     (out / "macro_scenarios_summary.json").write_text(json.dumps(summary, indent=1))
     return summary

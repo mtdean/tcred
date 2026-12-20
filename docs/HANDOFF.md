@@ -27,7 +27,10 @@ to-do list across sessions.
       (daily job) maps each path to a Z path — Z = 0.42 − 0.14·ΔU₄q − 0.31·spread, fitted on corp-credit's own 1986-2026
       history (R² 0.39) — and writes `data/scenarios/<name>.json` + a `_dfast_scaled` variant (×1.40 so the Fed severely
       adverse trough equals the engine's −2.79). Raw severely adverse trough −2.00: example book ES99 18.5 % vs 32.2 % under
-      `severe` — the linear mapping understates tails; use `_dfast_scaled` for severity. Run any of them with
+      `severe` — the linear mapping understates tails; use `_dfast_scaled` for severity. Tail check (2026-12-20): a hinge mapping
+      (R² 0.50) and a stress-quarters-only fit give milder troughs (−1.52, −1.74) than linear; the factor's worst historical
+      quarter is −1.57 (2009Q2), so the gap to −2.79 is structural (Fed loss rates are harsher than 2009 through this lens), not
+      a fitting flaw — linear stays, `_dfast_scaled` carries regulatory severity (comparison in `macro_scenarios_summary.json`). Run any of them with
       `corpcredit simulate --scenario data/scenarios/fed_ccar_2026_severely_adverse_dfast_scaled.json`. **On the work
       computer: copy the macrobot file across and point `MACROBOT_SCENARIOS` at it** (no network link between machines).
 - [x] **Severe scenario = Fed DFAST** (desk decision 2026-12-18). `scenarios.named("severe")` now uses trough `SEVERE_DFAST_TROUGH_Z = -2.79`, fitted by `calibrate.calibrate_severe_to_dfast` (least squares on log ratios over the Fed's 2025 low / typical / high hypothetical portfolios): engine 9-quarter EL / utilised 2.40 / 4.89 / 8.45 % vs Fed 2.1 / 5.8 / 8.5 %; ~22 % one-year SG default at the trough. The old agency-based definition (11 % SG) is `severe_agency`; `depression` = trough − 0.5. **Re-run `calibrate_severe_to_dfast` and update the constant whenever PD / LGD parameters, CCFs or the Fed portfolios change** (each new Fed methodology year).
