@@ -55,7 +55,7 @@ HP-filter re-computation matches theirs), and the Drehmann-Juselius AUCs as a st
 | 2 | `data/intl/imf_fsi.py`: NPL ratio, provisions, RE exposure, household and NFC balance sheets (14 indicators) | **done** 2026-12-20: NPL ratio 153 countries; HH 19-47; NFC 16-34 |
 | 3 | `data/intl/oecd.py`: bankruptcies, unemployment, CLI (house prices come from BIS) | **done** 2026-12-20: bankruptcies 24 countries (20 current), unemployment 40, CLI 17 |
 | 4 | `data/intl/ecb.py` + `eurostat.py`: NPL by counterparty (HH vs NFC), BLS standards, bankruptcies | **done** 2026-12-20: SUP NPL 22 areas from 2020Q2 (the I7005 definition starts then); BLS 19 areas from 2003; Eurostat bankruptcy index 35 countries 2015-2026Q3 |
-| 5 | Country panel: one tidy table (country ISO2, sector, concept, period, value, source) + coverage report | todo |
+| 5 | Country panel: one tidy table (country ISO2, sector, concept, period, value, source) + coverage report | **done** 2026-12-20: `data/intl/panel.py`, `scripts/update_intl.py` → `data/cache/intl/panel.parquet` + `docs/international_coverage.md`. 214k obs, 2,076 series; 21 economies with ≥3 corporate and ≥3 household signal groups current |
 | 6 | `models/credit/global_credit_cycle.py`: scores + phase per country-sector, with tests | todo |
 | 7 | TCRED export (world-view payload) and docs | todo |
 | 8 | National add-ons (BoE, UK Insolvency Service, RBA, StatCan, Japan) where the panel is thin | later |
