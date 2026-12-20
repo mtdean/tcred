@@ -191,7 +191,7 @@ Suggested first models (not built):
    panel vintage (`panel.save_vintage`, from 2026-12-20; `load_vintage(as_of)` for real-time
    backtests once a history accumulates). Data gaps checked 2026-12-20: Japan bankruptcies (no
    scriptable source: TSR/TDB press only, SME Agency page 403, e-Stat needs an appId), Korea
-   (ECOS / KOSIS need a free key — user to register), China (nothing free).
+   (ECOS / KOSIS need a free key — skipped by user decision 2026-12-20), China (nothing free).
 
 ## Cycle triggers (added 2026-12-20)
 
