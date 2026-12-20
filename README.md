@@ -25,6 +25,7 @@ corpcredit nowcast              # systematic credit factor Z_t (default-implied 
 corpcredit calibrate            # grounding checks: SBA rho / PD model, severity, PIT backtest, engine vs Fed DFAST portfolios
 corpcredit distributions --html reports/distributions.html   # PD by characteristic, LGD fits, factor shape, EAD / CCF, plan recoveries, covenants
 corpcredit mslp-match           # Main Street Lending Program borrowers -> bankruptcy filings (default labels)
+corpcredit doctor               # readiness: packages, keys (never printed), proxy, network to every source host, data, archives, schedule
 corpcredit export-tcred         # series for the situation monitor (TCRED) plugin
 corpcredit export-dashboard | dashboard   # older JSON datasets / self-contained HTML monitor
 ```
@@ -93,6 +94,7 @@ business ch 7 filings and WARN notices in SMB. Add series in `src/corpcredit/mod
 
 ## Read these
 
+* `docs/WORK_COMPUTER.md` — moving to the work computer: snapshot (`scripts/snapshot.sh`), keys, restore, `corpcredit doctor`, first tape.
 * `docs/HANDOFF.md` — work queue, decisions taken, what needs the desk (tape, grade map, licensed feeds).
 * `docs/data_dictionary.md` — generated field reference for every table and source.
 * `docs/backtest.md` — generated: engine PD vs realised default on BDC positions, by year (TTC / PIT) and by mark × PIK.
@@ -109,7 +111,7 @@ business ch 7 filings and WARN notices in SMB. Add series in `src/corpcredit/mod
 ```
 src/corpcredit/
   paths.py http.py storage.py schema.py registry.py cli.py   # manifest-driven fetch, Parquet lake, DuckDB views, canonical schema
-  courtlistener.py datadict.py                               # budgeted CourtListener client; data dictionary generator
+  courtlistener.py datadict.py doctor.py                               # budgeted CourtListener client; data dictionary generator
   sources/*.py                                               # one Source per data set: fetch() + transform() (docstring = what it is)
   reference/parameters.json                                  # hand-keyed published anchors
   models/{tape,params,migration,scenarios,simulate,metrics,report}.py      # the engine

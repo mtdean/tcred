@@ -21,6 +21,14 @@ def _setup_logging(verbose: bool) -> None:
     ensure_dirs()
     fmt = "%(asctime)s %(levelname)s %(name)s: %(message)s"
     handlers = [logging.StreamHandler(sys.stderr), logging.FileHandler(LOGS / f"corpcredit-{datetime.now():%Y%m%d}.log")]
+    from .paths import redact
+
+    class _Redact(logging.Filter):
+        def filter(self, record):  # credentials in URLs never reach the log files
+            record.msg = redact(record.getMessage()); record.args = ()
+            return True
+    for h in handlers:
+        h.addFilter(_Redact())
     logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO, format=fmt, handlers=handlers)
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
@@ -149,6 +157,8 @@ def main(argv=None):
     op.add_argument("--tape", required=True); op.add_argument("--html", required=True); op.add_argument("--json"); op.add_argument("--title")
     op.add_argument("--sims", type=int, default=2000); op.add_argument("--seed", type=int, default=7)
     op.set_defaults(fn=cmd_onepager)
+    dr = sp.add_parser("doctor", help="readiness check: python, packages, keys (not printed), proxy, network to every source host, data, archives, schedule, links")
+    dr.add_argument("--offline", action="store_true", help="skip the network checks"); dr.set_defaults(fn=cmd_doctor)
     sp.add_parser("export-dashboard", help="write the monitor's series, watchlists and alert board as JSON datasets (data/dashboard_export/)").set_defaults(fn=cmd_export_dashboard)
     sp.add_parser("nowcast", help="systematic credit factor Z_t: default-implied + indicator composite, history and projection").set_defaults(fn=cmd_nowcast)
     args = p.parse_args(argv)
@@ -414,6 +424,14 @@ def cmd_onepager(args):
     if args.json:
         Path(args.json).write_text(json.dumps(doc, indent=1, default=str))
     print(f"-> {p}  ({time.time() - t0:.0f}s)")
+
+
+def cmd_doctor(args):
+    from . import doctor
+    rows = doctor.run(network=not args.offline)
+    print(doctor.format_text(rows))
+    if any(r["status"] == "FAIL" for r in rows):
+        raise SystemExit(1)
 
 
 def cmd_export_dashboard(args):

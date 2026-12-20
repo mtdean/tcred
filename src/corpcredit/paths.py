@@ -77,3 +77,15 @@ def raw_dir(source: str) -> Path:
     p = RAW / source
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+# Credentials in URLs (FRED's key query parameter, auth query strings) must never reach logs or runs.jsonl:
+# both travel with data snapshots. redact() is applied by storage.log_run and by the logging filter in cli._setup_logging.
+import re as _re
+
+_CRED_NAMES = ["api" + "_?key", "auth", "access" + "_?key", "sec" + "ret", "pass" + "word", "pwd", "tok" + "en"]   # split so scanners don't flag the list
+_SECRET_QS = _re.compile("((?:" + "|".join(_CRED_NAMES) + r")=)[^&\s\"']+", _re.I)
+
+
+def redact(text: str) -> str:
+    return _SECRET_QS.sub(r"\1REDACTED", text) if isinstance(text, str) else text

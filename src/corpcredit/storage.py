@@ -18,7 +18,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from .paths import DB, PARQUET, RUNS
+from .paths import DB, PARQUET, RUNS, redact
 from .schema import TABLES, conform
 
 log = logging.getLogger(__name__)
@@ -279,4 +279,4 @@ def log_run(source: str, status: str, **info) -> None:
     RUNS.parent.mkdir(parents=True, exist_ok=True)
     rec = {"ts": datetime.now(timezone.utc).isoformat(), "source": source, "status": status, **info}
     with RUNS.open("a") as f:
-        f.write(json.dumps(rec, default=str) + "\n")
+        f.write(redact(json.dumps(rec, default=str)) + "\n")
