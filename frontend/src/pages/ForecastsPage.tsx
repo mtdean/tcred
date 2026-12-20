@@ -34,6 +34,7 @@ import ProductDelinquencyPanel from '../components/macro/ProductDelinquencyPanel
 import SpendingSplitPanel from '../components/macro/SpendingSplitPanel';
 import AbfPlaybookPanel from '../components/macro/AbfPlaybookPanel';
 import StressLabPanel from '../components/macro/StressLabPanel';
+import BeigeBookTopicsPanel from '../components/macro/BeigeBookTopicsPanel';
 import ScenarioChainPanel from '../components/macro/ScenarioChainPanel';
 import DocLink, { type MethodologyEntry } from '../components/macro/DocLink';
 
@@ -374,6 +375,7 @@ const VIEWS = [
   { key: 'playbook', label: 'ABF Playbook' },
   { key: 'consumer', label: 'Consumer Watch' },
   { key: 'household', label: 'Household Squeeze' },
+  { key: 'commentary', label: 'Fed Commentary' },
   { key: 'history', label: 'History' },
 ];
 
@@ -457,6 +459,11 @@ export default function ForecastsPage() {
       <Tabs.Content value="household" className="stack">
         <ProductDelinquencyPanel views={data} />
         <SpendingSplitPanel views={data} />
+      </Tabs.Content>
+
+      {/* What the Fed's District contacts are saying, by topic (Beige Book). */}
+      <Tabs.Content value="commentary" className="stack">
+        <BeigeBookTopicsPanel views={data} />
       </Tabs.Content>
 
       <Tabs.Content value="playbook" className="stack">
