@@ -188,7 +188,10 @@ Suggested first models (not built):
    ~~DJ-style AUCs~~ done 2026-12-20 (`credit_cycle_validation.dj_style_auc`, report §2b:
    household DSR 0.87 at h 1 → ~0.53 by h 14, the DJ shape; credit gap 0.63-0.73, flat but
    below DJ's 0.80-0.86 — EM and imported 2008 crises in our sample), a recession-event
-   reproduction of JST 2013, a Drehmann-Borio-Tsatsaronis financial-cycle filter.
+   reproduction of JST 2013, ~~a Drehmann-Borio-Tsatsaronis financial-cycle filter~~ done
+   2026-12-20 (`models/credit/financial_cycle.py`, `scripts/run_financial_cycle.py` →
+   `docs/financial_cycle.md`; 36 countries; 60 % of crisis starts within ±3 years of a peak; most
+   countries now in a medium-term contraction after 2020-21 peaks).
 5. Real-time vintages: publishers serve final data only, so macrobot now saves its own weekly
    panel vintage (`panel.save_vintage`, from 2026-12-20; `load_vintage(as_of)` for real-time
    backtests once a history accumulates). Data gaps checked 2026-12-20: Japan bankruptcies (no

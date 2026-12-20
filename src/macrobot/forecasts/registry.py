@@ -56,6 +56,7 @@ def register_defaults() -> None:
     from macrobot.models.credit.earnings_tone import EarningsToneModel
     from macrobot.models.credit.ebp import ExcessBondPremiumModel
     from macrobot.models.credit.filings_distress import FilingsDistressModel
+    from macrobot.models.credit.financial_cycle import FinancialCycleModel
     from macrobot.models.credit.floating_rate import FloatingRateCreditModel
     from macrobot.models.credit.funding_stress import FundingStressModel
     from macrobot.models.credit.gdp_at_risk import GDPatRiskModel
@@ -125,6 +126,7 @@ def register_defaults() -> None:
         PanelLocalProjectionsModel,
         GlobalLocalFactorModel,
         CrisisLogitModel,
+        FinancialCycleModel,
         SahmRuleModel,
         YieldCurveProbitModel,
         NationalFinancialConditionsIndexModel,

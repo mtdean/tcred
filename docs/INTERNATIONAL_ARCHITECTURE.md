@@ -66,6 +66,7 @@ moving to the user's work computer, so nothing here depends on it.
 | `src/macrobot/models/credit/panel_local_projections.py` | panel LPs (Driscoll-Kraay), boom hinge, pooled forecasts, OOS test, `pressure()`, `jst_lp()` |
 | `src/macrobot/models/credit/global_local_factors.py` | world + country factor model (ridge ALS), shares, attribution, synchronisation |
 | `src/macrobot/models/credit/crisis_logit.py` | JST crisis logit (3 specs), evaluation, `score_quarterly()` |
+| `src/macrobot/models/credit/financial_cycle.py` | Drehmann-Borio-Tsatsaronis medium-term financial cycle: CF band-pass of real credit, credit / GDP, real house prices; Harding-Pagan turning points; crisis check |
 | `src/macrobot/models/credit/credit_cycle_validation.py` | Schularick-Taylor reproduction, Drehmann-Juselius AUCs, baselines |
 | `scripts/update_intl.py [--force] [--modeling]` | refresh sources → panel → coverage report (→ crisis events, modeling tables, data card) |
 | `scripts/run_panel_lp.py` · `run_global_local.py` · `run_crisis_logit.py` · `validate_intl.py` | fit a model and write its report and CSVs |

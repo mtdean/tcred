@@ -11,6 +11,7 @@ refits or mutates them. Inputs:
     global_local_sync.csv             rolling synchronisation
     crisis_logit_scores.csv           P(systemic banking crisis in 2 years), global and country
                                       specs
+    financial_cycle_current.csv       medium-term (8-30 year) financial cycle: value and phase
 
 Watch flags per country (transparent rules; thresholds in `WatchRules`):
     phase     corporate or household phase is downturn or late-cycle
@@ -98,10 +99,17 @@ def build(directory: Path, rules: WatchRules | None = None) -> tuple[pd.DataFram
                     rows[r["country"]][col] = _num(r["p_crisis"])
                     if spec == "scoring":
                         rows[r["country"]]["crisis_rel_base"] = _num(r["relative_to_base"])
+    fc = _read(directory, "financial_cycle_current.csv")
+    if not fc.empty:
+        for _, r in fc.iterrows():
+            if r["country"] in rows:
+                rows[r["country"]]["fincycle"] = _num(r["cycle"])
+                rows[r["country"]]["fincycle_phase"] = r["phase"]
     t = pd.DataFrame(rows.values())
     for c in ("corp_phase", "hh_phase", "lp_unemp_12q", "lp_npl_12q", "lp_bankr_12q",
               "corp_stress_local", "hh_stress_local", "crisis_rel_base", "crisis_p_global",
-              "crisis_p_country", "corp_stress_world", "hh_stress_world"):
+              "crisis_p_country", "corp_stress_world", "hh_stress_world", "fincycle",
+              "fincycle_phase"):
         if c not in t:
             t[c] = np.nan
     t.insert(1, "name", [country_name(c) for c in t["country"]])
@@ -154,6 +162,9 @@ def note(r: pd.Series) -> str:
     rel = _num(r.get("crisis_rel_base"))
     if np.isfinite(rel):
         parts.append(f"crisis risk {rel:.1f}× base on country credit")
+    fp = r.get("fincycle_phase")
+    if isinstance(fp, str):
+        parts.append(f"medium-term financial cycle {fp} ({_num(r.get('fincycle')):+.1f} SD)")
     loc = max(np.nan_to_num(_num(r.get("corp_stress_local"))),
               np.nan_to_num(_num(r.get("hh_stress_local"))))
     if loc >= 0.5:
@@ -231,13 +242,15 @@ def write(t: pd.DataFrame, summary: dict, directory: Path, doc: Path) -> None:
           "credit conditions (below-average credit growth today → most paths improve): compare "
           "countries rather than reading levels.", "",
           "| country | watch | flags | corporate | household | LP 12q unemp / NPL (pp) | "
-          "crisis × base | stress local corp / hh | note |",
-          "|---|---|---|---|---|---|---|---|---|"]
+          "crisis × base | stress local corp / hh | financial cycle | note |",
+          "|---|---|---|---|---|---|---|---|---|---|"]
     for _, r in t.iterrows():
         L.append(f"| {r['country']} {r['name']} | {r['watch']} | {r['flags']} | "
                  f"{r['corp_phase'] if isinstance(r['corp_phase'], str) else ''} | "
                  f"{r['hh_phase'] if isinstance(r['hh_phase'], str) else ''} | "
                  f"{f(r['lp_unemp_12q'], 1)} / {f(r['lp_npl_12q'], 1)} | "
                  f"{rel(r['crisis_rel_base'])} | "
-                 f"{f(r['corp_stress_local'], 1)} / {f(r['hh_stress_local'], 1)} | {r['note']} |")
+                 f"{f(r['corp_stress_local'], 1)} / {f(r['hh_stress_local'], 1)} | "
+                 f"{r['fincycle_phase'] if isinstance(r['fincycle_phase'], str) else ''} | "
+                 f"{r['note']} |")
     doc.write_text("\n".join(L) + "\n")
