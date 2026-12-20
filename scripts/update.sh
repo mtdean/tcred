@@ -26,6 +26,7 @@ STATUS=$?
 .venv/bin/corpcredit pik >> "$LOG" 2>&1 || echo "pik failed" >> "$LOG"                              # data/parquet/models/pik_study.json
 .venv/bin/corpcredit backtest >> "$LOG" 2>&1 || echo "backtest failed" >> "$LOG"                    # docs/backtest.md
 .venv/bin/corpcredit priors >> "$LOG" 2>&1 || echo "priors failed" >> "$LOG"                        # docs/priors_evidence.md
+.venv/bin/corpcredit macro-scenarios >> "$LOG" 2>&1 || echo "macro-scenarios skipped (no macrobot file?)" >> "$LOG"   # data/scenarios/ from macrobot
 .venv/bin/corpcredit status >> "$LOG" 2>&1
 find logs -name 'update-*.log' -mtime +60 -delete
 exit $STATUS

@@ -79,8 +79,9 @@ The full cards are in `docs/source_reference.md`.
 2. `build-db` rebuilds the DuckDB views.
 3. `export-dashboard` and `export-tcred` write the dashboard JSON and the TCRED plugin input.
 4. `data-dictionary` and `source-reference` regenerate their docs.
-5. `entities`, `watchlist` (only if `data/watchlist.csv` exists), `pik`, `backtest` and `priors`
-   run.
+5. `entities`, `watchlist` (only if `data/watchlist.csv` exists), `pik`, `backtest`, `priors` and
+   `macro-scenarios` run. `macro-scenarios` reads macrobot's scenario file and is skipped if the
+   file is absent.
 6. `status` prints row counts per table and source.
 
 Each post-update step is non-blocking. A failure is logged as `<step> failed` and the rest
@@ -181,4 +182,8 @@ These are operational. The source-specific quirks are in each card's docstring.
 - **situation-monitor (TCRED):** the dashboard. It reads `data/dashboard_export/tcred_series.json`
   via `plugins/corpcredit.py` (set `CORPCREDIT_EXPORT` if the repos are not siblings).
 - **macro-research (macrobot):** macro and international credit-cycle work. It never imports
-  corp-credit, and nothing flows from it into corp-credit.
+  corp-credit, and corp-credit never imports it.
+  - **One file flows in (2026-12-20):** macrobot's `scenario_paths_for_corpcredit.json`, which
+    holds macro scenario paths. `corpcredit macro-scenarios` turns it into Z-path scenario files
+    in `data/scenarios/` (`models/macro_scenarios.py`).
+  - **On the work computer,** copy the file and set `MACROBOT_SCENARIOS`.

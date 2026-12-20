@@ -160,6 +160,9 @@ def main(argv=None):
     op.add_argument("--sims", type=int, default=2000); op.add_argument("--seed", type=int, default=7)
     op.add_argument("--no-settings", action="store_true", help="skip the desk-settings slider grid (20 extra current-cycle runs)")
     op.set_defaults(fn=cmd_onepager)
+    ms = sp.add_parser("macro-scenarios", help="macrobot macro scenario paths (Fed baseline / severely adverse) -> Z-path scenario files in data/scenarios/ for `simulate --scenario <file>`")
+    ms.add_argument("--input", help="macrobot scenario_paths_for_corpcredit.json (default: $MACROBOT_SCENARIOS or ../macro-research/data/forecasts/)")
+    ms.set_defaults(fn=cmd_macro_scenarios)
     dr = sp.add_parser("doctor", help="readiness check: python, packages, keys (not printed), proxy, network to every source host, data, archives, schedule, links")
     dr.add_argument("--offline", action="store_true", help="skip the network checks"); dr.set_defaults(fn=cmd_doctor)
     sp.add_parser("export-dashboard", help="write the monitor's series, watchlists and alert board as JSON datasets (data/dashboard_export/)").set_defaults(fn=cmd_export_dashboard)
@@ -434,6 +437,18 @@ def cmd_onepager(args):
     if args.json:
         Path(args.json).write_text(json.dumps(doc, indent=1, default=str))
     print(f"-> {p}  ({time.time() - t0:.0f}s)")
+
+
+def cmd_macro_scenarios(args):
+    from .models import macro_scenarios
+    con = storage.connect(read_only=True)
+    s = macro_scenarios.run(con, Path(args.input) if args.input else None)
+    con.close()
+    m = s["mapping"]
+    print(f"mapping ({m['sample']}, n {m['n']}, R2 {m['r2']:.2f}): Z = {m['const']:+.3f} {m['du4']:+.3f}*dU4q {m['spread']:+.3f}*spread")
+    for x in s["scenarios"]:
+        print(f"{x['name']:<36} trough Z {x['trough']:+.2f} ({x['trough_quarter']})  -> {x['file']}")
+    print(f"engine DFAST-calibrated severe trough: {s['dfast_calibrated_trough_z']:+.2f}")
 
 
 def cmd_doctor(args):

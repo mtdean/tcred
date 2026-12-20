@@ -19,6 +19,15 @@ to-do list across sessions.
       0.87 %/yr across the weight; the cut-off moves broad defaults (1.4 → 2.0 %/yr) but hardly the loss (extra defaults are
       milder). CLI: `simulate --bad-pik-cutoff 85 --scenario current_w50`. **Desk: pick the cut-off and the weight; then set the
       defaults** (`THRESH` in models/pik.py, `PIK_SPLIT` in params.py, and which scenario the one-pager's table uses).
+- [x] **Macro scenarios from macrobot → engine** (agreed 2026-12-20). macrobot writes
+      `scenario_paths_for_corpcredit.json` (Fed baseline / severely adverse: unemployment, BBB−10y spread, GDP, 10y;
+      `macro-research/scripts/export_scenarios_for_corpcredit.py`, in its daily refresh); `corpcredit macro-scenarios`
+      (daily job) maps each path to a Z path — Z = 0.42 − 0.14·ΔU₄q − 0.31·spread, fitted on corp-credit's own 1986-2026
+      history (R² 0.39) — and writes `data/scenarios/<name>.json` + a `_dfast_scaled` variant (×1.40 so the Fed severely
+      adverse trough equals the engine's −2.79). Raw severely adverse trough −2.00: example book ES99 18.5 % vs 32.2 % under
+      `severe` — the linear mapping understates tails; use `_dfast_scaled` for severity. Run any of them with
+      `corpcredit simulate --scenario data/scenarios/fed_ccar_2026_severely_adverse_dfast_scaled.json`. **On the work
+      computer: copy the macrobot file across and point `MACROBOT_SCENARIOS` at it** (no network link between machines).
 - [x] **Severe scenario = Fed DFAST** (desk decision 2026-12-18). `scenarios.named("severe")` now uses trough `SEVERE_DFAST_TROUGH_Z = -2.79`, fitted by `calibrate.calibrate_severe_to_dfast` (least squares on log ratios over the Fed's 2025 low / typical / high hypothetical portfolios): engine 9-quarter EL / utilised 2.40 / 4.89 / 8.45 % vs Fed 2.1 / 5.8 / 8.5 %; ~22 % one-year SG default at the trough. The old agency-based definition (11 % SG) is `severe_agency`; `depression` = trough − 0.5. **Re-run `calibrate_severe_to_dfast` and update the constant whenever PD / LGD parameters, CCFs or the Fed portfolios change** (each new Fed methodology year).
 - [ ] **Internal grade → agency rating map.** The engine's PD term structure is keyed to agency
       symbols (`reference_tables.transition_1y`, `cum_default`). Add `config/grade_map.json`:
