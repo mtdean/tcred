@@ -23,6 +23,17 @@ if [[ -f .env ]]; then
 fi
 PY="$REPO/.venv/bin/python"
 
+# International credit cycles (docs/INTERNATIONAL.md). Runs before update_forecasts so the
+# registered global_credit_cycle model reads today's LP loss pressure. Sources re-download only
+# when their 7-day cache expires. Each step is non-blocking: a failure here must not stop the
+# rest of the refresh. Rewrites docs/international_*.md, panel_local_projections.md,
+# global_local_factors.md and crisis_logit.md (generated, dated).
+for step in "update_intl.py --modeling" "run_panel_lp.py" "run_global_local.py" \
+            "run_crisis_logit.py" "validate_intl.py"; do
+  "$PY" scripts/${=step} >/dev/null
+  echo "--- intl ${step%% *} exit=$?"
+done
+
 "$PY" scripts/update_forecasts.py
 upd=$?
 echo "--- update_forecasts exit=$upd"

@@ -409,7 +409,8 @@ projections (`models/credit/panel_local_projections.py`, `scripts/run_panel_lp.p
 `docs/panel_local_projections.md`); second: global vs local factors
 (`models/credit/global_local_factors.py`, `scripts/run_global_local.py` →
 `docs/global_local_factors.md`); third: the JST crisis logit (`models/credit/crisis_logit.py`,
-`scripts/run_crisis_logit.py` → `docs/crisis_logit.md`). None is registered yet (registry.py has another session's
+`scripts/run_crisis_logit.py` → `docs/crisis_logit.md`). All three run daily from
+`scripts/daily_refresh.sh` (international block, before update_forecasts). None is registered yet (registry.py has another session's
 uncommitted edits).
 
 ## 9. Sibling repo: corp-credit

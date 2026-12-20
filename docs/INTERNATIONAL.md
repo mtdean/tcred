@@ -86,7 +86,15 @@ python scripts/update_intl.py                                     # refresh data
 python scripts/update_forecasts.py --models global_credit_cycle   # fit, store, write artifacts
 python scripts/run_synthesis.py                                   # rewrite the TCRED bundle
 ```
-The daily refresh runs the last two (the model refreshes stale source caches itself, 7-day TTL).
+**Automatic (since 2026-12-20):** `scripts/daily_refresh.sh` (weekdays 07:00) runs, before
+`update_forecasts.py`: `update_intl.py --modeling`, `run_panel_lp.py`, `run_global_local.py`,
+`run_crisis_logit.py`, `validate_intl.py` (~35 s; sources re-download only when their 7-day
+cache expires; each step non-blocking, exit codes in logs/refresh_<date>.log). The registered
+`global_credit_cycle` then reads the fresh LP pressure, and `run_synthesis.py` rewrites the TCRED
+bundle. The generated docs (international_*.md, panel_local_projections.md,
+global_local_factors.md, crisis_logit.md) are rewritten each run, so they show as modified in git
+until committed. The three newer models are refreshed by their scripts, not the forecast store —
+registering them (forecasts/registry.py) waits on another session's uncommitted edits there.
 Outputs: `data/forecasts/global_credit_cycle_latest.csv` (every country × cycle with drivers),
 `global_credit_cycle_history.csv` (all quarters), the `global_credit_cycle` key in
 `tcred_views.json`, and `gcc_*` rows in the forecast store (non-thin rows only).
