@@ -76,6 +76,7 @@ INDICATORS: tuple[Indicator, ...] = (
     Indicator("nfc_debt_gdp", "NFC", "corporate", "leverage", "diff12"),
     Indicator("credit_gap", None, "both", "leverage", "level"),
     Indicator("dsr", "NFC", "corporate", "burden", "level"),
+    Indicator("dsr", "PNFS", "both", "burden", "level"),   # 32 economies vs 17 for the split
     Indicator("nfc_interest_coverage", "NFC", "corporate", "burden", "level", -1),
     Indicator("bankruptcies", "NFC", "corporate", "realised", "yoy_sum4"),
     Indicator("bankruptcies_index", "NFC", "corporate", "realised", "yoy_mean4"),

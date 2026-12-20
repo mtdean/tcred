@@ -11,7 +11,7 @@ _Last updated: 2026-12-20._
 
 - **41 registered models** run live from public data (table in §3; the 41st, `global_credit_cycle`, is in §9a), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 472 offline tests pass (`pytest`, about 55 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 480 offline tests pass (`pytest`, about 56 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -381,6 +381,11 @@ holds five sources (BIS, IMF FSI, OECD, ECB, Eurostat) in one tidy panel
 `docs/international_coverage.md`); `models/credit/global_credit_cycle.py` (registered,
 experimental) scores the corporate and household cycle of each country and calls a phase;
 TCRED key `global_credit_cycle`. The TCRED frontend panel is not built yet.
+**Ready to model** (2026-12-20): crisis dates (`data/intl/crises.py`: JST + ESRB), modeling
+tables (`data/intl/modeling.py`, `scripts/update_intl.py --modeling`, data card
+`docs/international_modeling_data.md`) and readiness checks with baselines
+(`scripts/validate_intl.py` → `docs/international_validation.md`). Start from the
+"Ready to model" section of `docs/INTERNATIONAL.md`.
 
 ## 9. Sibling repo: corp-credit
 

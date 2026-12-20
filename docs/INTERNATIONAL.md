@@ -58,7 +58,8 @@ HP-filter re-computation matches theirs), and the Drehmann-Juselius AUCs as a st
 | 5 | Country panel: one tidy table (country ISO2, sector, concept, period, value, source) + coverage report | **done** 2026-12-20: `data/intl/panel.py`, `scripts/update_intl.py` → `data/cache/intl/panel.parquet` + `docs/international_coverage.md`. 214k obs, 2,076 series; 21 economies with ≥3 corporate and ≥3 household signal groups current |
 | 6 | `models/credit/global_credit_cycle.py`: scores + phase per country-sector, with tests | **done** 2026-12-20: registered (runs in the daily refresh); 66 country-cycles non-thin; stylised 2004-12 US / Spain calls tested on a real extract |
 | 7 | TCRED export (world-view payload) and docs | **data side done** 2026-12-20: `tcred_views.json` key `global_credit_cycle`; TCRED frontend panel not built yet |
-| 8 | National add-ons (BoE, UK Insolvency Service, RBA, StatCan, Japan) where the panel is thin | later |
+| 8 | National add-ons where the panel is thin | **partly done** 2026-12-20: UK company + personal insolvencies, BoJ Tankan lending attitude (`data/intl/national.py`). Japan bankruptcies not machine-readable |
+| 9 | Crisis dates, modeling tables, validation | **done** 2026-12-20: see "Ready to model" |
 
 Country codes: ISO 3166 alpha-2 everywhere (BIS / ECB / Eurostat native; IMF and OECD ISO3 are mapped in
 `data/intl/countries.py`). Aggregates keep the source's code (BIS `XM` = euro area).
@@ -90,15 +91,46 @@ Outputs: `data/forecasts/global_credit_cycle_latest.csv` (every country × cycle
 `global_credit_cycle_history.csv` (all quarters), the `global_credit_cycle` key in
 `tcred_views.json`, and `gcc_*` rows in the forecast store (non-thin rows only).
 
+## Ready to model (2026-12-20)
+
+What a cross-country model can now start from, all rebuilt by
+`python scripts/update_intl.py --modeling` then `python scripts/validate_intl.py`:
+
+| Piece | Where | Notes |
+|---|---|---|
+| Source panel | `data/cache/intl/panel.parquet` | 7 sources (BIS, IMF FSI, OECD, ECB, Eurostat, UK Insolvency Service, BoJ Tankan), ~215k obs; coverage in `docs/international_coverage.md` |
+| Crisis dates | `data/intl/crises.py` | JST (18 AEs, 1870-2020) + ESRB (EU, monthly, 1970-2021) merged, COVID-2020 flagged; Laeven-Valencia (EMs) read from a hand-saved file |
+| Quarterly modeling table | `data/cache/intl/modeling_quarterly.parquet` | ~12.8k country-quarters, 64 countries, 1990-; features lagged 1 quarter, expanding-window z (no look-ahead); crisis and continuous targets. Data card: `docs/international_modeling_data.md` |
+| Long-run table | `data/cache/intl/modeling_jst_annual.parquet` | JST 1870-2020, Schularick-Taylor design |
+| Validation + baselines | `docs/international_validation.md` | Schularick-Taylor reproduced (AUC 0.69 / 0.67 LOCO); household DSR AUC 0.84 for crises 1-4q ahead (Drehmann-Juselius); raw credit gap 0.72 / 0.65; baseline LOCO scores to beat |
+| Descriptive phase model | `models/credit/global_credit_cycle.py` | current phase per country × cycle, daily refresh, TCRED key |
+
+Lessons from the validation that should shape the models:
+* Use the **raw** BIS credit gap (already a deviation from trend); z-scoring it loses signal.
+* Use the **DSR deviation from the country's own mean** (z), not the DSR level.
+* Household leverage (credit / GDP change) is the strongest medium-horizon crisis signal here
+  (AUC 0.72-0.73 at 5-12 quarters); corporate leverage adds little for crisis prediction.
+* Crisis targets rest on ~30 post-1990 events, mostly 2008 — fit crisis models on JST
+  (long-run) and use the quarterly panel for scoring; prefer the continuous targets (NPL,
+  unemployment, bankruptcy changes; 2k-8k rows, 25-46 countries) for estimation.
+* Evaluate with leave-one-country-out or time-ordered splits; never random rows.
+
+Suggested first models (not built):
+1. Panel local projections (Jordà 2005) of NPL / unemployment / bankruptcy changes at 1-12
+   quarters on build-up and stress z's, country fixed effects — the cross-country analogue of
+   corp-credit's systematic factor; reports how a leverage build-up translates into losses.
+2. Crisis logit / penalised logit on the JST annual panel, scored on the quarterly panel.
+3. Global vs local cycle: a dynamic factor model on country stress scores to split each
+   country's cycle into a world component and an idiosyncratic one (synchronisation).
+4. Feed the result into the cycle model's phase rule (replace the equal weights).
+
 ## Next
 
-1. TCRED panel (situation-monitor) for the world view: table by country with corporate and
-   household phase, B / S, drivers; a B-vs-S scatter.
-2. National add-ons where corporate stress is missing or stale: UK Insolvency Service (GB
-   bankruptcies stop 2025Q3 in OECD), Japan (TSR / TDB bankruptcies), Korea, and BoE card
-   write-offs for UK households.
-3. Splice the pre-2020 ECB NPL definition (I7000) so euro-area NPL z-scores use 2015- history.
-4. Real-time (expanding-window) backtest of the phase calls against crisis dates (Laeven-Valencia
-   systemic banking crises database; the ESRB crises database for Europe).
-5. Add the papers to knowledge/ with exact quotes (Drehmann & Juselius 2014; Drehmann, Borio &
-   Tsatsaronis 2012; Adrian, Boyarchenko & Giannone 2019) and replace the paraphrases.
+1. TCRED panel (situation-monitor) for the world view.
+2. Laeven-Valencia workbook saved by hand (data/manual/laeven_valencia_2018.xlsx) to give
+   emerging markets crisis labels.
+3. Japan bankruptcies (TSR / TDB press releases only) and Korea / China corporate stress.
+4. Add the papers to knowledge/ with exact quotes (Drehmann & Juselius 2014; Drehmann, Borio &
+   Tsatsaronis 2012; Adrian, Boyarchenko & Giannone 2019; Schularick & Taylor 2012; Lo Duca et
+   al. 2017; Jordà, Schularick & Taylor 2017) and replace the paraphrases.
+5. Real-time vintages: credit / GDP and NPLs are revised; the modeling tables use final data.
