@@ -17,6 +17,7 @@ const NewsPage = lazy(() => import('./pages/NewsPage'));
 const MarketsPage = lazy(() => import('./pages/MarketsPage'));
 const MacroPage = lazy(() => import('./pages/MacroPage'));
 const ForecastsPage = lazy(() => import('./pages/ForecastsPage'));
+const GlobalPage = lazy(() => import('./pages/GlobalPage'));
 const PrivateCreditPage = lazy(() => import('./pages/PrivateCreditPage'));
 const RegulatoryPage = lazy(() => import('./pages/RegulatoryPage'));
 const AnalystPage = lazy(() => import('./pages/AnalystPage'));
@@ -39,6 +40,7 @@ export default function App() {
             <Route path="/markets" element={<MarketsPage />} />
             <Route path="/macro" element={<MacroPage />} />
             <Route path="/forecasts" element={<ForecastsPage />} />
+            <Route path="/global" element={<GlobalPage />} />
             <Route path="/private-credit" element={<PrivateCreditPage />} />
             <Route path="/regulatory" element={<RegulatoryPage />} />
             <Route path="/analyst" element={<AnalystPage />} />

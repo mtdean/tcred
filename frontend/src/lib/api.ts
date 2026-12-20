@@ -39,6 +39,7 @@ import type {
   H8SeriesMetrics,
   MacroForecasts,
   MacroViews,
+  GlobalOverview,
   KbraPresale,
   MarketRow,
   MetricPoint,
@@ -485,6 +486,7 @@ export const getFredHistory = (seriesId: string, limit = 260) =>
 export const getForwardCurve = () => api.get<ForwardCurveData>('/fred/forward-curve');
 export const getMacroForecasts = () => api.get<MacroForecasts>('/macro/forecasts');
 export const getMacroViews = () => api.get<MacroViews>('/macro/forecasts/views');
+export const getGlobalOverview = () => api.get<GlobalOverview>('/global/overview');
 export const getSofrRates = (limit = 300) =>
   api.get<SofrPoint[]>('/fred/sofr', { params: { limit } });
 

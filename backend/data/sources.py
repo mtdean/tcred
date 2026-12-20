@@ -60,6 +60,9 @@ BUILTIN_MODULES = [
     "data.fdic",
     "data.kcfed_sbls",
     "data.edgar_distress",
+    "data.global_macro",
+    "data.global_europe",
+    "data.global_apac",
 ]
 
 # Core scheduler jobs a source id may not shadow (data/scheduler.py).

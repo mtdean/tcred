@@ -877,3 +877,86 @@ export interface DatasetFreshness {
   note: string | null;
   unscored?: number;
 }
+
+// ── Global credit cycle (GET /api/global/overview) ─────────────────────────
+export type GlobalMetricGroup = 'buildup' | 'pressure' | 'conditions' | 'quality' | 'context';
+export type GlobalPhase = 'late' | 'downturn' | 'recovery' | 'deleveraging';
+
+export interface GlobalMetric {
+  key: string;
+  label: string;
+  short: string;
+  unit: string;
+  freq: 'M' | 'Q';
+  group: GlobalMetricGroup;
+  orientation: 1 | -1;
+  heat: boolean;
+  help: string;
+  /** Display precision (CISS is a 0-1 index, so 3). */
+  decimals?: number;
+}
+
+export interface GlobalCell {
+  value: number;
+  date: string;
+  chg_1y: number | null;
+  pctl: number | null;
+  /** Percentile oriented so 100 = hottest (most late-cycle / stressed). */
+  heat: number | null;
+  stale: boolean;
+  n_obs: number;
+}
+
+export interface GlobalCountry {
+  code: string;
+  name: string;
+  region: string;
+  cells: Record<string, GlobalCell>;
+  buildup: number | null;
+  pressure: number | null;
+  conditions: number | null;
+  quality: number | null;
+  cycle: {
+    gap: number | null;
+    gap_chg_4q: number | null;
+    date: string | null;
+    phase: GlobalPhase | null;
+  };
+  /** Quarterly [date, value] pairs since 2000, per metric key. */
+  history: Record<string, [string, number][]>;
+}
+
+export interface GlobalSpread {
+  id: string;
+  label: string;
+  region: string;
+  value: number;
+  date: string;
+  chg_3m: number | null;
+  chg_1y: number | null;
+  pctl_3y: number | null;
+  history: [string, number][];
+}
+
+export interface GlobalOverview {
+  as_of: string | null;
+  generated_at: string;
+  pctl_since: string;
+  metrics: GlobalMetric[];
+  countries: GlobalCountry[];
+  spreads: GlobalSpread[];
+  securitisation: GlobalSecuritisation[];
+}
+
+export interface GlobalSecuritisation {
+  id: string;
+  label: string;
+  region: string;
+  unit: string;
+  kind: 'stock' | 'flow' | 'issuance' | 'collateral' | 'collateral_us';
+  freq: 'M' | 'Q';
+  value: number;
+  date: string;
+  chg_1y: number | null;
+  history: [string, number][];
+}

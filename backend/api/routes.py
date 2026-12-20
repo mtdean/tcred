@@ -1031,6 +1031,15 @@ def trigger_macro_forecasts_refresh():
     return ingest_macro_forecasts()
 
 
+# ── GLOBAL CREDIT CYCLE (BIS + OECD, Global tab) ───────────
+@router.get("/global/overview")
+def get_global_overview_route():
+    """Cross-country heatmap cells, composites, cycle phase, quarterly history
+    and regional spreads in one payload (data/global_macro.py)."""
+    from data.global_macro import get_global_overview
+    return get_global_overview()
+
+
 @router.get("/macro/forecasts/views")
 def get_macro_forecast_views():
     """Structured visualization payload: ensemble paths with per-model members,

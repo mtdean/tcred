@@ -33,13 +33,14 @@ class TestBuiltins:
         assert [s.id for s in found] == [
             "manheim", "cfpb", "trace", "sce", "sba", "nfib",
             "philly_cards", "fdic", "fdic_rates", "kcfed_sbls", "edgar_distress",
+            "global_macro", "global_europe", "afme_securitisation", "global_apac",
         ]
         assert all(s.origin == "builtin" for s in found)
         cadence = {s.id: s.every_hours for s in found}
         assert cadence == {
             "manheim": 24, "cfpb": 24, "trace": 12, "sce": 168, "sba": 168, "nfib": 168,
             "philly_cards": 168, "fdic": 168, "fdic_rates": 168, "kcfed_sbls": 168,
-            "edgar_distress": 24,
+            "edgar_distress": 24, "global_macro": 24, "global_europe": 24, "afme_securitisation": 168, "global_apac": 24,
         }
 
     def test_builtin_import_failure_is_logged_not_raised(self, caplog, tmp_path):

@@ -87,6 +87,7 @@ _ROUTES = {
     "credit": "/macro?cat=corporate",
     "h8_bank_credit": "/macro?cat=banks", "lending": "/macro?cat=banks",
     "trace_liquidity": "/macro",
+    "global": "/global",
 }
 
 

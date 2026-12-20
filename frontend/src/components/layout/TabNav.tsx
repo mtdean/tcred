@@ -7,6 +7,7 @@ const TABS: { to: string; label: string }[] = [
   { to: '/markets', label: 'Markets' },
   { to: '/macro', label: 'Macro' },
   { to: '/forecasts', label: 'Forecasts' },
+  { to: '/global', label: 'Global' },
   { to: '/private-credit', label: 'Private Credit' },
   { to: '/regulatory', label: 'Regulatory' },
   { to: '/analyst', label: 'Analyst' },

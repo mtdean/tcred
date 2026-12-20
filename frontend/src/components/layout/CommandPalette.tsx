@@ -86,6 +86,7 @@ const PAGES: {
     keywords: "h8 sloos lending standards credit impulse",
   },
   { to: "/forecasts", label: "Forecasts", keywords: "model ensemble overview" },
+  { to: "/global", label: "Global", keywords: "international europe asia canada australia japan china uk credit cycle bis heatmap" },
   {
     to: "/forecasts?view=credit",
     label: "Forecasts › Credit",
