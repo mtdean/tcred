@@ -38,6 +38,7 @@ def main() -> int:
     from macrobot.data.intl.panel import load_panel, panel_path
     from macrobot.models.credit.panel_local_projections import (
         PanelLocalProjectionsModel,
+        credit_bites_back,
         jst_lp,
         target_levels,
     )
@@ -60,6 +61,8 @@ def main() -> int:
     m.pressure().to_csv(out / "panel_lp_pressure.csv", index=False)  # read by global_credit_cycle
     jst = jst_lp(JSTSource().raw())
     jst.to_csv(out / "panel_lp_jst_irf.csv", index=False)
+    cbb = credit_bites_back(JSTSource().raw())
+    cbb["paths"].to_csv(out / "panel_lp_credit_bites_back.csv", index=False)
     rep = m.reproduce()
 
     def cell(r: pd.Series) -> str:
@@ -111,6 +114,26 @@ def main() -> int:
                 L.append(f"| {LABEL.get(reg, reg)} | " + " | ".join(
                     cell(g.loc[h]) if h in g.index else "" for h in (1, 3, 5)) + " |")
             L.append("")
+    ev, cp = cbb["events"], cbb["paths"].set_index("h")
+    L += ["## When Credit Bites Back: recession events (JST 1870-2008)", "",
+          f"{len(ev)} business-cycle peaks in real GDP per capita, {int(ev['financial'].sum())} "
+          "financial (a JST crisis within ±2 years of the peak); excess credit = loans / GDP "
+          "change per year over the preceding expansion, demeaned (mean before normal / financial "
+          f"recessions {ev.loc[~ev['financial'], 'excess_credit_raw'].mean():.2f} / "
+          f"{ev.loc[ev['financial'], 'excess_credit_raw'].mean():.2f} pp a year; JST 2013: 0.24 / "
+          "1.26). Cumulative change in real GDP per capita from the peak (%); the credit rows are "
+          f"the effect of one SD ({cbb['sd_excess_credit']:.2f} pp a year) of excess credit, "
+          "t-stats clustered by country. JST 2013: financial recessions ~4 % lower than normal "
+          "after 5 years; one SD of excess credit lowers the path by ~1 % (normal) and ~1.9 % "
+          "(financial).", "",
+          "| years after peak | normal | financial | excess credit: normal "
+          "| excess credit: financial |",
+          "|---|---|---|---|---|"]
+    for h, r in cp.iterrows():
+        L.append(f"| {h} | {r['b_normal']:+.2f} | {r['b_financial']:+.2f} | "
+                 f"{r['b_normal_x_credit']:+.2f} ({r['t_normal_x_credit']:+.1f}) | "
+                 f"{r['b_financial_x_credit']:+.2f} ({r['t_financial_x_credit']:+.1f}) |")
+    L.append("")
     L += ["## Pseudo-out-of-sample (2006 onward, expanding window)", "",
           "RMSE relative to a no-change forecast (< 1 beats it). `fe` = the fixed-effects LP; "
           "`pooled` = no intercept (used for the country paths); `pooled+const` = with a common "

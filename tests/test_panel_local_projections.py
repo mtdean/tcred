@@ -130,3 +130,28 @@ def test_jst_annual_lp_runs_and_signs():
     x = r[(r["target"] == "rgdp") & (r["spec"] == "base") & (r["regressor"] == "f_hh_loans_gdp_d3")]
     assert x.set_index("h").loc[4, "beta"] < 0 and x.set_index("h").loc[4, "t"] < -2
     assert (r["countries"] == 10).all()
+
+
+def test_credit_bites_back_events_and_paths():
+    from macrobot.models.credit.panel_local_projections import credit_bites_back, recession_events
+
+    rng = np.random.default_rng(11)
+    rows = []
+    for iso in ["USA", "GBR", "FRA", "DEU", "ITA", "ESP"]:
+        years = np.arange(1950, 2009)
+        g = 0.02 + rng.normal(0, 0.02, len(years))
+        crisis = np.zeros(len(years), dtype=int)
+        crisis[rng.choice(len(years) - 6, 2, replace=False)] = 1
+        for i in np.where(crisis)[0]:
+            g[i:i + 3] -= 0.04          # crises deepen the following recession
+        loans = 50 * np.exp(np.cumsum(rng.normal(0.03, 0.02, len(years))))
+        rows.append(pd.DataFrame({"iso": iso, "year": years,
+                                  "rgdpbarro": 100 * np.exp(np.cumsum(g)), "tloans": loans,
+                                  "gdp": 100 * np.exp(np.cumsum(g)), "crisisJST": crisis}))
+    raw = pd.concat(rows, ignore_index=True)
+    ev = recession_events(raw)
+    assert len(ev) > 20 and ev["financial"].any() and (~ev["financial"]).any()
+    assert abs(ev["excess_credit"].mean()) < 1e-9
+    r = credit_bites_back(raw)
+    p = r["paths"].set_index("h")
+    assert set(p.index) == {1, 2, 3, 4, 5} and p.loc[3, "b_financial"] < p.loc[3, "b_normal"]

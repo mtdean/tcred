@@ -496,3 +496,77 @@ def jst_lp(jst_raw: pd.DataFrame, horizons: int = 5, lags: int = 2, start: int =
                                  "t": b / s if s > 0 else np.nan, "n": res["n"],
                                  "countries": res["countries"]})
     return pd.DataFrame(rows)
+
+
+# --- "When Credit Bites Back" (Jordà, Schularick & Taylor 2013): recession-event projections ---
+
+
+def recession_events(jst_raw: pd.DataFrame, crisis_window: int = 2, start: int = 1870,
+                     end: int = 2008) -> pd.DataFrame:
+    """Business-cycle peaks in JST real GDP per capita with their type and excess credit.
+
+    A peak is a year whose real GDP per capita (Barro) exceeds the previous and the next year
+    (annual Bry-Boschan, as in JST 2013); World War years are skipped. A recession is
+    **financial** if a JST systemic crisis starts within ±`crisis_window` years of the peak, else
+    **normal**. Excess credit = change in bank loans / GDP (pp per year) over the preceding
+    expansion (last trough to peak), minus its mean over all peaks — JST 2013's measure.
+    Default sample 1870-2008 (the paper's)."""
+    from macrobot.data.intl.countries import to_iso2
+    from macrobot.data.intl.modeling import WARS
+
+    rows = []
+    for iso, d in jst_raw.sort_values(["iso", "year"]).groupby("iso"):
+        d = d.set_index("year")
+        y = np.log(d["rgdpbarro"])
+        lg = 100 * d["tloans"] / d["gdp"]
+        crisis_years = set(d.index[d["crisisJST"] == 1])
+        yrs = [t for t in y.index if start <= t <= end and t not in WARS]
+        last_trough = None
+        for t in y.index:
+            if t - 1 not in y.index or t + 1 not in y.index:
+                continue
+            if y[t] < y[t - 1] and y[t] < y[t + 1]:
+                last_trough = t
+            if t in yrs and y[t] > y[t - 1] and y[t] > y[t + 1]:
+                fin = any(abs(c - t) <= crisis_window for c in crisis_years)
+                xc = np.nan
+                if last_trough is not None and t > last_trough and \
+                        np.isfinite(lg.get(t, np.nan)) and np.isfinite(lg.get(last_trough, np.nan)):
+                    xc = (lg[t] - lg[last_trough]) / (t - last_trough)
+                path = {h: 100 * (y.get(t + h, np.nan) - y[t]) for h in range(1, 6)}
+                rows.append({"country": to_iso2(iso), "peak": t, "financial": fin,
+                             "excess_credit_raw": xc, **{f"y{h}": v for h, v in path.items()}})
+    ev = pd.DataFrame(rows)
+    ev["excess_credit"] = ev["excess_credit_raw"] - ev["excess_credit_raw"].mean()
+    return ev
+
+
+def credit_bites_back(jst_raw: pd.DataFrame, **kw) -> dict:  # type: ignore[no-untyped-def]
+    """Local projections on recession events: 100 × log real GDP per capita h years after the
+    peak (h = 1..5) on normal / financial dummies and their interactions with excess credit
+    (pooled, errors clustered by country). Returns the event table, mean paths by type, and the
+    effect of one SD of excess credit within each type, with t-stats.
+
+    JST 2013 (WP version; note knowledge/papers/jorda-schularick-taylor-2013.md): "for both types
+    of recession, more credit-intensive expansions tend to be followed by deeper recessions and
+    slower recoveries" (abstract); "the 5-year post-peak recovery path would be lower on average by
+    1% in normal recessions and by 1.9% in financial recessions" (p. 29) per SD; financial
+    recessions about 4 % lower than normal ones after 5 years."""
+    import statsmodels.api as sm
+
+    ev = recession_events(jst_raw, **kw).dropna(subset=["excess_credit"])
+    sd = float(ev["excess_credit"].std())
+    out_rows = []
+    for h in range(1, 6):
+        d = ev.dropna(subset=[f"y{h}"])
+        n_ = (~d["financial"]).astype(float)
+        f_ = d["financial"].astype(float)
+        X = pd.DataFrame({"normal": n_, "financial": f_,
+                          "normal_x_credit": n_ * d["excess_credit"] / sd,
+                          "financial_x_credit": f_ * d["excess_credit"] / sd})
+        res = sm.OLS(d[f"y{h}"], X).fit(cov_type="cluster",
+                                        cov_kwds={"groups": pd.factorize(d["country"])[0]})
+        out_rows.append({"h": h, "n": len(d), "n_financial": int(f_.sum()),
+                         **{f"b_{k}": float(v) for k, v in res.params.items()},
+                         **{f"t_{k}": float(v) for k, v in res.tvalues.items()}})
+    return {"events": ev, "sd_excess_credit": sd, "paths": pd.DataFrame(out_rows)}

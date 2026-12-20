@@ -157,6 +157,18 @@ Rows 934-1,006, 18 countries.
 | real house prices y/y | **-0.76** (-7.0) | **-0.75** (-5.2) | **-0.38** (-3.2) |
 |   household build-up above +1 SD (boom hinge) | **-0.53** (-3.2) | -0.32 (-0.6) | +0.32 (+0.5) |
 
+## When Credit Bites Back: recession events (JST 1870-2008)
+
+263 business-cycle peaks in real GDP per capita, 81 financial (a JST crisis within ±2 years of the peak); excess credit = loans / GDP change per year over the preceding expansion, demeaned (mean before normal / financial recessions 0.33 / 0.90 pp a year; JST 2013: 0.24 / 1.26). Cumulative change in real GDP per capita from the peak (%); the credit rows are the effect of one SD (2.25 pp a year) of excess credit, t-stats clustered by country. JST 2013: financial recessions ~4 % lower than normal after 5 years; one SD of excess credit lowers the path by ~1 % (normal) and ~1.9 % (financial).
+
+| years after peak | normal | financial | excess credit: normal | excess credit: financial |
+|---|---|---|---|---|
+| 1 | -2.46 | -3.08 | +0.26 (+1.3) | +0.77 (+3.0) |
+| 2 | -0.82 | -2.58 | -0.19 (-0.5) | -1.14 (-3.7) |
+| 3 | +1.23 | -1.46 | +0.26 (+0.7) | -1.45 (-2.0) |
+| 4 | +2.50 | -0.59 | -0.35 (-0.6) | -1.37 (-1.2) |
+| 5 | +3.70 | +0.61 | -0.36 (-0.4) | -1.81 (-1.6) |
+
 ## Pseudo-out-of-sample (2006 onward, expanding window)
 
 RMSE relative to a no-change forecast (< 1 beats it). `fe` = the fixed-effects LP; `pooled` = no intercept (used for the country paths); `pooled+const` = with a common intercept (the pre-2026-12-20 variant, biased by post-crisis drift); `dynamics` = lagged changes only — the bar the build-up indicators must clear.

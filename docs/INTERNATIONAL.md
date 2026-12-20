@@ -187,8 +187,11 @@ Suggested first models (not built):
    = back-to-normal date, DJ horizons (DSR best 1-10 quarters, gap 11-20). Open from the notes:
    ~~DJ-style AUCs~~ done 2026-12-20 (`credit_cycle_validation.dj_style_auc`, report §2b:
    household DSR 0.87 at h 1 → ~0.53 by h 14, the DJ shape; credit gap 0.63-0.73, flat but
-   below DJ's 0.80-0.86 — EM and imported 2008 crises in our sample), a recession-event
-   reproduction of JST 2013, ~~a Drehmann-Borio-Tsatsaronis financial-cycle filter~~ done
+   below DJ's 0.80-0.86 — EM and imported 2008 crises in our sample), ~~a recession-event
+   reproduction of JST 2013~~ done 2026-12-20 (`credit_bites_back`, report section in
+   docs/panel_local_projections.md: 263 peaks 1870-2008, financial recessions 3.1 pp lower than
+   normal after 5 years vs ~4 in JST; one SD of excess credit −1.8 % in financial recessions (JST
+   −1.9 %), −0.4 % (n.s.) in normal ones (JST −1.0 %)), ~~a Drehmann-Borio-Tsatsaronis financial-cycle filter~~ done
    2026-12-20 (`models/credit/financial_cycle.py`, `scripts/run_financial_cycle.py` →
    `docs/financial_cycle.md`; 36 countries; 60 % of crisis starts within ±3 years of a peak; most
    countries now in a medium-term contraction after 2020-21 peaks).
