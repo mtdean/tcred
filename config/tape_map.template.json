@@ -1,0 +1,47 @@
+{
+  "_comment": "Identity map for examples/tape_template.csv (column names = tape fields). Fill the template, then: corpcredit tape check my_tape.csv --map config/tape_map.template.json ; corpcredit tape import my_tape.csv --map config/tape_map.template.json --out tape.json",
+  "columns": {
+    "loan_id": "loan_id",
+    "borrower": "borrower",
+    "borrower_group": "borrower_group",
+    "sponsor": "sponsor",
+    "industry": "industry",
+    "segment": "segment",
+    "facility_type": "facility_type",
+    "lien": "lien",
+    "par": "par",
+    "funded": "funded",
+    "spread_bps": "spread_bps",
+    "floor_bps": "floor_bps",
+    "reference_rate": "reference_rate",
+    "coupon_fixed": "coupon_fixed",
+    "pik_bps": "pik_bps",
+    "oid_points": "oid_points",
+    "upfront_fee_bps": "upfront_fee_bps",
+    "undrawn_fee_bps": "undrawn_fee_bps",
+    "origination": "origination",
+    "maturity": "maturity",
+    "amortization_pct_pa": "amortization_pct_pa",
+    "non_call_months": "non_call_months",
+    "covenant_lite": "covenant_lite",
+    "rating": "rating",
+    "call_premium_points": "call_premium_points"
+  },
+  "financials": {
+    "ebitda": "ebitda",
+    "total_debt": "total_debt",
+    "interest_expense": "interest_expense",
+    "revenue": "revenue",
+    "leverage": "leverage",
+    "interest_coverage": "interest_coverage",
+    "ltv": "ltv"
+  },
+  "overrides": {
+    "price": "price",
+    "pd_1y": "pd_1y",
+    "lgd_mean": "lgd_mean",
+    "ccf": "ccf"
+  },
+  "as_of": "2026-12-31",
+  "book": "hold_to_maturity"
+}

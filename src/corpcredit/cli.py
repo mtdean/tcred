@@ -140,6 +140,10 @@ def main(argv=None):
     tim = tis.add_parser("import", help="convert a CSV / Parquet / Excel export into a tape JSON via a SchemaMap")
     tim.add_argument("file"); tim.add_argument("--map", required=True); tim.add_argument("--out", required=True); tim.add_argument("--sheet")
     tim.set_defaults(fn=cmd_tape_import)
+    tck = tis.add_parser("check", help="what the engine will assume for a tape: field fill, PD source per loan, defaults applied, problems, public-data matches")
+    tck.add_argument("file", help="tape JSON, or a desk export with --map"); tck.add_argument("--map"); tck.add_argument("--sheet")
+    tck.add_argument("--no-public", action="store_true", help="skip the warehouse lookup of tape borrowers"); tck.add_argument("--json")
+    tck.set_defaults(fn=cmd_tape_check)
     sp.add_parser("export-dashboard", help="write the monitor's series, watchlists and alert board as JSON datasets (data/dashboard_export/)").set_defaults(fn=cmd_export_dashboard)
     sp.add_parser("nowcast", help="systematic credit factor Z_t: default-implied + indicator composite, history and projection").set_defaults(fn=cmd_nowcast)
     args = p.parse_args(argv)
@@ -360,6 +364,24 @@ def cmd_tape_import(args):
     _P(args.out).write_text(_json.dumps(doc, indent=1, default=str))
     L = doc["loans"]
     print(f"{len(L)} loans -> {args.out}  (par {sum(l['par'] for l in L)/1e6:,.1f}mm; {sum(1 for l in L if 'financials' in l)} with financials, {sum(1 for l in L if l.get('rating')) } rated)")
+
+
+def cmd_tape_check(args):
+    from .models import tape_check
+    from .models.tape import load_tape, tape_from_dict
+    if args.map:
+        from .models.tape_import import build_tape
+        tape = tape_from_dict(build_tape(Path(args.file), Path(args.map), args.sheet))
+    else:
+        tape = load_tape(args.file)
+    con = None if args.no_public else storage.connect(read_only=True)
+    d = tape_check.check(tape, con)
+    if con is not None:
+        con.close()
+    print(tape_check.format_text(d))
+    if args.json:
+        Path(args.json).write_text(json.dumps(d, indent=1, default=str))
+        print(f"-> {args.json}")
 
 
 def cmd_export_dashboard(args):

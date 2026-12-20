@@ -66,6 +66,10 @@ def build_tape(source: Path, schema_map: Path, sheet: str | None = None) -> dict
     for f in numeric:
         if f in out and f not in tr:
             out[f] = pd.to_numeric(out[f].astype(str).str.replace(r"[,$%\s]", "", regex=True), errors="coerce")
+    if "call_premium_points" in out and "call_premium_points" not in tr:
+        out["call_premium_points"] = pd.to_numeric(out["call_premium_points"], errors="coerce")
+    if "covenant_lite" in out and "covenant_lite" not in tr:   # true / false / yes / no / 1 / 0 / blank
+        out["covenant_lite"] = out["covenant_lite"].map(lambda v: str(v).strip().lower() in ("true", "1", "yes", "y", "t"))
     for f in ("maturity", "origination"):
         if f in out and f not in tr:
             out[f] = pd.to_datetime(out[f], errors="coerce")
