@@ -1,0 +1,101 @@
+{
+ "data": {
+  "structures": [
+   {
+    "dimensions": {
+     "series": [
+      {
+       "id": "COUNTRY",
+       "values": [
+        {
+         "id": "GBR"
+        },
+        {
+         "id": "BRA"
+        },
+        {
+         "id": "G163"
+        }
+       ]
+      },
+      {
+       "id": "SECTOR",
+       "values": [
+        {
+         "id": "S12CFSI"
+        }
+       ]
+      },
+      {
+       "id": "INDICATOR",
+       "values": [
+        {
+         "id": "AQ12_CFSI_PT"
+        }
+       ]
+      },
+      {
+       "id": "FREQUENCY",
+       "values": [
+        {
+         "id": "Q"
+        }
+       ]
+      }
+     ],
+     "observation": [
+      {
+       "id": "TIME_PERIOD",
+       "values": [
+        {
+         "value": "2026-Q2"
+        },
+        {
+         "value": "2026-Q1"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "dataSets": [
+   {
+    "series": {
+     "0:0:0:0": {
+      "observations": {
+       "0": [
+        "0.86",
+        null
+       ],
+       "1": [
+        "0.90",
+        null
+       ]
+      }
+     },
+     "1:0:0:0": {
+      "observations": {
+       "0": [
+        "4.29",
+        null
+       ],
+       "1": [
+        null,
+        null
+       ]
+      }
+     },
+     "2:0:0:0": {
+      "observations": {
+       "0": [
+        "2.1",
+        null
+       ]
+      }
+     }
+    }
+   }
+  ]
+ }
+}

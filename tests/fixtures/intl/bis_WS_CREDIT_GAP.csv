@@ -1,0 +1,3 @@
+STRUCTURE,STRUCTURE_ID,ACTION,FREQ:Frequency,BORROWERS_CTY:Borrowers' country,TC_BORROWERS:Borrowing sector,TC_LENDERS:Lending sector,CG_DTYPE:Credit gap data type,TIME_PERIOD:Time period or range,OBS_VALUE:Observation Value
+dataflow,BIS:WS_CREDIT_GAP(1.0),I,Q: Quarterly,CN: China,P: Private non-financial sector,A: All sectors,C: Credit-to-GDP gaps (actual-trend),2026-Q2,-7.7
+dataflow,BIS:WS_CREDIT_GAP(1.0),I,Q: Quarterly,CN: China,P: Private non-financial sector,A: All sectors,A: Credit-to-GDP ratios (actual data),2026-Q2,201.0
