@@ -35,6 +35,7 @@ import SpendingSplitPanel from '../components/macro/SpendingSplitPanel';
 import AbfPlaybookPanel from '../components/macro/AbfPlaybookPanel';
 import StressLabPanel from '../components/macro/StressLabPanel';
 import BeigeBookTopicsPanel from '../components/macro/BeigeBookTopicsPanel';
+import FomcStancePanel from '../components/macro/FomcStancePanel';
 import ScenarioChainPanel from '../components/macro/ScenarioChainPanel';
 import DocLink, { type MethodologyEntry } from '../components/macro/DocLink';
 
@@ -463,6 +464,7 @@ export default function ForecastsPage() {
 
       {/* What the Fed's District contacts are saying, by topic (Beige Book). */}
       <Tabs.Content value="commentary" className="stack">
+        <FomcStancePanel views={data} />
         <BeigeBookTopicsPanel views={data} />
       </Tabs.Content>
 
