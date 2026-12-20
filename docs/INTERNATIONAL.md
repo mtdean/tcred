@@ -133,8 +133,16 @@ Suggested first models (not built):
    Not in the daily registry yet: `forecasts/registry.py` has another session's uncommitted
    edits — register `PanelLocalProjectionsModel` once that lands.
 2. Crisis logit / penalised logit on the JST annual panel, scored on the quarterly panel.
-3. Global vs local cycle: a dynamic factor model on country stress scores to split each
-   country's cycle into a world component and an idiosyncratic one (synchronisation).
+3. **Built 2026-12-20** — global vs local factors (`models/credit/global_local_factors.py`,
+   `scripts/run_global_local.py` → `docs/global_local_factors.md`, outputs
+   `data/forecasts/global_local_*.csv`). Kose-Otrok-Whiteman-style world + country factors,
+   estimated by ridge-penalised ALS on the cycle signals in four blocks (household / corporate ×
+   build-up / stress). World stress factors peak in 2009 (household +3.6, corporate +3.0 SD),
+   bottom in 2005-06 and 2015-16, rise in 2020 and 2023. The world factor explains 12-23 % of
+   indicator variance on average (country factors 12-54 %); synchronisation peaked around 2010
+   and is low now: current stress (France corporate, Italy / Australia household, US corporate)
+   is almost entirely local. World build-up factors sit near their 2023-24 lows (−0.9 / −1.1 SD),
+   turning up. Not registered yet (same registry.py hold).
 4. **Done 2026-12-20** — the cycle model's build-up score B is now the LP loss pressure
    (`PanelLocalProjectionsModel.pressure()`, written to `data/forecasts/panel_lp_pressure.csv`
    by `scripts/run_panel_lp.py`; equal weights remain the fallback, `B_equal` / `B_lp` /

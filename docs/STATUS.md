@@ -9,16 +9,16 @@ _Last updated: 2026-12-20._
 
 ## 1. Snapshot
 
-- **41 registered models** run live from public data (table in §3; the 41st, `global_credit_cycle`, is in §9a), plus
+- **42 registered models** run live from public data (table in §3; `global_credit_cycle` is in §9a), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 480 offline tests pass (`pytest`, about 56 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 499 offline tests pass (`pytest`, about 58 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
   that bundle in place, so the dashboard is current once the script exits with 0. Logs go to
   `logs/refresh_YYYYMMDD.log` (kept 30 days). A warm run takes about 45 s; a cold-cache run takes about 6 min.
 - **TCRED** (`~/situation-monitor`) surfaces: Forecasts (Overview / Credit /
-  Rates & Macro / Stress Lab / History, ABF Playbook, Consumer Watch), Private Credit
+  Rates & Macro / Stress Lab / History, ABF Playbook, Consumer Watch, Household Squeeze, Fed Commentary), Private Credit
   (floating rate / coverage), ABS & Macro (consumer credit). Bundle schema
   `TCRED_SCHEMA_VERSION = 0.3.0` (`reporting/tcred.py`).
 
@@ -71,6 +71,7 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 | ABF | `consumer_delinquency` | Andersson et al. 2013 | reproduced: 2006-09 pecking order (mortgage/HELOC 90+ flows first above 1.25× 2005 in 2006Q3-Q4 and peak 6-12×; cards 2008Q3, 1.75×). Unemployment betas by product; real-wage term not significant |
 | ABF | `consumer_early_warning` | Armantier et al. 2017 | 7 of 11 indicators lead card charge-offs by 4-5 quarters. Small sample: about 40 quarters with one upswing |
 | Credit | `beige_book_credit` | Balke-Petersen 2002 | the 4-quarter change leads charge-offs; the level is coincident |
+| Macro | `beige_book_topics` | Balke-Petersen 2002; Filippou et al. 2024 (Cleveland Fed) | experimental, display only. FinBERT tone by District × topic, 2001+: overall tone vs GDP growth +0.56, housing tone leads starts +0.36, credit-quality tone leads card charge-offs −0.21. Labor tone helps `unemployment_direct` 2006-21 but hurts since 2022, so it is not used. Live Haiku reads since 2026-11-25 |
 | Credit | `filings_distress` | Mayew et al. 2015 | reproduced (aggregate analogue): going-concern Δ4q leads C&I charge-offs, corr +0.50 on the cached 2001-2026 EDGAR fixture; forbearance recession AUC 0.74 |
 | Credit | `cre_cycle` | Duca-Ling 2020 | reproduced: CRE lending standards lead prices (corr −0.63 at 2q) and delinquency (+0.70). Bank CRE delinquency forecast 0.83/0.87/0.91/0.93× persistence at 1-4q (`scripts/validate_cre.py`; 4q edge not significant) |
 | Credit | `corporate_coverage` | Ippolito-Ozdagli-Perez-Orive 2018 | reproduced: floating-rate channel in the Census QFR, 1-year pass-through β ≈ 0.35-0.54 for bank-dependent classes under $1B vs 0.21 for $5B+. Coverage, leverage, rate paid by asset size (manufacturing, 2000-2026) |
@@ -84,7 +85,19 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 | Macro | `component_inflation` | Atkeson-Ohanian 2001 | beats Atkeson-Ohanian |
 | DSGE | `smets_wouters_2007` | Smets-Wouters 2007 | reproduced: monetary IRFs match Fig 4; 1966-2004 loglik −947 at posterior means (paper's marginal density ≈ −923). Calibrated, not re-estimated live. Historical shock decomposition |
 
-## 4. Recent changes (2026-12-15 to 2026-12-18)
+## 4. Recent changes (2026-12-15 to 2026-12-20)
+
+- **Text → numbers: Beige Book topics** (2026-12-20). New `macrobot.text` package shared by every
+  unstructured source (and to be copied by the work-side transcript job): PDF word repair, sentence
+  splitting, topic rules, FinBERT (`ProsusAI/finbert`, revision pinned) with a chunked on-disk score
+  cache, and live Claude Haiku reads (`text/llm.py`). `beige_book_topics` splits all 207 reports into
+  the National Summary and 12 Districts, scores 162,851 sentences, and exports tone, breadth and
+  price/wage direction per topic. Rule: model inputs use FinBERT only (no hindsight); Haiku reads only
+  releases from `LIVE_START` (2026-11-25) forward and stays display-only until about 8 quarters of live
+  record beat FinBERT. Validation in `scripts/validate_beige_book_topics.py` (results in the model
+  docstring). TCRED: Forecasts → Fed Commentary tab. Needs the `[text]` extra (torch, transformers,
+  anthropic) and `ANTHROPIC_API_KEY` in `.env` for the Haiku layer; without the key the model still
+  runs on FinBERT. Work transcript feed plan: https://claude.ai/artifact/BYdrep1HwyxGPtLKVD8H3A.
 
 - **Stress Lab sliders reach the linked models** (2026-12-18). `scenario_link.linked_response` is now the
   single implementation of the linked arithmetic; `link_scenario` (scenario library) and the stress
@@ -338,7 +351,11 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 4. Smets-Wouters follow-ups: rerun `scripts/estimate_sw.py` now that `b` is scaled correctly;
    check why the live forecast expects 1.5 %/q GDP growth next quarter (trend 0.43, last 0.91),
    likely the demeaned-hours observable; a TCRED panel for `shock_decomposition`.
-5. `floating_rate_credit`: take leverage median and dispersion from the desk's book (a desk-input
+5. **Text sources, next:** FOMC statements, minutes and press-conference transcripts (hawk/dove
+   score tested against market forwards in `policy_path`); Fed speeches; EDGAR 8-K earnings press
+   releases (Item 2.02, Exhibit 99). Then test FinBERT credit-quality tone in place of the lexicon
+   index in `default_cycle_soft`. Work transcript feed waits on compliance (plan doc in §4).
+6. `floating_rate_credit`: take leverage median and dispersion from the desk's book (a desk-input
    file like `abf_deals.csv`) instead of the stylized defaults. `corporate_coverage` gives the
    public QFR middle-market aggregate (debt/EBITDA 3.3x, rate 7.3%) as a reference point.
 
@@ -359,6 +376,8 @@ docs/STATUS.md          this file          docs/HISTORY.md   iteration log 1-62
 docs/{ROADMAP,ARCHITECTURE,DATA_SOURCES}.md
 knowledge/              reading list, consolidated learnings, papers/*.md
 src/macrobot/
+  text/        clean (PDF repair, sentences), topics, scoring (FinBERT + cache), beige_book
+               (District split), llm (live Haiku reads)
   data/        fred, treasury (GSW), nyfed_hhdc, nyfed_sce, phil_cce, beigebook, edgar_fts,
                pensford, fredmd (FRED-MD/QD vintages), bea (bulk NIPA files); stub: bls
   models/      term_structure/ credit/ macro/ nowcasting/ dsge/   (see §3)
@@ -387,7 +406,10 @@ tables (`data/intl/modeling.py`, `scripts/update_intl.py --modeling`, data card
 (`scripts/validate_intl.py` → `docs/international_validation.md`). Start from the
 "Ready to model" section of `docs/INTERNATIONAL.md`. First model on it: panel local
 projections (`models/credit/panel_local_projections.py`, `scripts/run_panel_lp.py` →
-`docs/panel_local_projections.md`); not registered yet.
+`docs/panel_local_projections.md`); second: global vs local factors
+(`models/credit/global_local_factors.py`, `scripts/run_global_local.py` →
+`docs/global_local_factors.md`). Neither is registered yet (registry.py has another session's
+uncommitted edits).
 
 ## 9. Sibling repo: corp-credit
 
