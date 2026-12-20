@@ -210,6 +210,19 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1111/0022-1082.00402"},
         "notebook": None,
     },
+    "fed_speeches": {
+        "label": "Fed Speeches",
+        "explanation": (
+            "Speeches by the Chair, Vice Chairs and Governors since 2006 (from the Board's "
+            "speech pages; Reserve Bank presidents are not included). Speeches about policy or "
+            "the outlook are scored with the same hawk/dove word list as FOMC statements. "
+            "Stance = mean over the last 45 days; dispersion = spread of speakers' average "
+            "stance, a gauge of disagreement. Since November 2026 Claude Haiku also reads each "
+            "new policy speech; those reads are display-only."
+        ),
+        "paper": {"cite": "Apel & Blix Grimaldi (2012, Riksbank WP 261)", "link": ""},
+        "notebook": None,
+    },
     "fomc_stance": {
         "label": "FOMC Stance",
         "explanation": (
@@ -624,6 +637,50 @@ def fomc_stance_block(directory: Path | None = None) -> dict | None:
         out["llm"] = [{k: clean(v) for k, v in r.items()
                        if k in ("kind", "meeting", "released", "stance", "inflation_concern",
                                 "labor_concern", "guidance", "quotes")}
+                      for r in llm.to_dict("records")]
+    return out
+
+
+def fed_speeches_block(directory: Path | None = None, n_recent: int = 25) -> dict | None:
+    """Board speech stance: weekly stance/dispersion history, speakers' recent
+    stance, the latest policy speeches and live Haiku reads, from the
+    `fed_speeches` artifacts. None if absent."""
+    from macrobot.config import SETTINGS
+
+    d = directory or SETTINGS.forecast_dir
+    p = d / "fed_speeches_list.csv"
+    if not p.exists():
+        return None
+
+    def clean(v: object) -> object:
+        if isinstance(v, (bool, np.bool_)):
+            return bool(v)
+        return None if isinstance(v, float) and not np.isfinite(v) else v
+
+    lst = pd.read_csv(p, index_col=0, parse_dates=["date"])
+    out: dict = {"recent": [{"date": r["date"].date().isoformat(), "speaker": r["speaker"],
+                             "chair": bool(r["chair"]), "title": clean(r["title"]),
+                             "index": float(r["index"]), "hawk": int(r["hawk"]),
+                             "dove": int(r["dove"])}
+                            for _, r in lst.tail(n_recent).iterrows()],
+                 "history": None, "speakers": None, "llm": None}
+    p = d / "fed_speeches_daily.csv"
+    if p.exists():
+        h = pd.read_csv(p, index_col=0, parse_dates=True)
+        out["history"] = [{"date": k.date().isoformat(),
+                           **{c: clean(float(v)) for c, v in r.items()}}
+                          for k, r in h.iterrows()]
+    p = d / "fed_speeches_speakers.csv"
+    if p.exists():
+        g = pd.read_csv(p, index_col=0)
+        out["speakers"] = [{"speaker": k, "n": int(r["n"]), "stance": float(r["stance"]),
+                            "last": str(r["last"])[:10], "chair": bool(r["chair"])}
+                           for k, r in g.iterrows()]
+    p = d / "fed_speeches_llm.csv"
+    if p.exists():
+        llm = pd.read_csv(p, index_col=0)
+        out["llm"] = [{k: clean(v) for k, v in r.items()
+                       if k in ("kind", "meeting", "stance", "guidance", "quotes")}
                       for r in llm.to_dict("records")]
     return out
 
@@ -1217,6 +1274,11 @@ def tcred_views_payload(
     fs = fomc_stance_block()
     if fs is not None:
         payload["fomc_stance"] = fs
+
+    # Board speeches between meetings.
+    spb = fed_speeches_block()
+    if spb is not None:
+        payload["fed_speeches"] = spb
 
     # Consumer early warning: leading indicators and expectations by group.
     cw = consumer_watch_block(store)
