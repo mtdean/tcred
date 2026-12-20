@@ -3,6 +3,8 @@
 > **Read this first** if you are taking over the international credit-cycle work.
 > * `docs/INTERNATIONAL_SOURCES.md`: every external source, field by field.
 > * `docs/INTERNATIONAL.md`: plan, build log and findings.
+> * **`docs/world_credit_view.md`** — the one-page answer: every country's corporate and household
+>   cycle, projected losses, crisis risk and watch level (generated daily).
 > * Generated reports (rewritten daily — do not edit):
 >   * `docs/international_coverage.md`
 >   * `docs/international_modeling_data.md`
@@ -89,7 +91,11 @@ asleep). It runs `scripts/daily_refresh.sh`, which logs to `logs/refresh_<YYYYMM
    `global_credit_cycle`, `panel_local_projections`, `global_local_factors` and `crisis_logit`.
    Their nowcasts are appended to the forecast store, and their artifacts are written to
    `data/forecasts/`.
-3. **`run_synthesis.py`** rewrites the TCRED bundle, including the `global_credit_cycle` key.
+3. **`run_world_view.py`** joins the four models' fresh artifacts into one row per country
+   (`synthesis/world_credit_view.py` → `data/forecasts/world_credit_view.{csv,json}`,
+   `docs/world_credit_view.md`): phases, LP 12-quarter projections, world vs local stress, crisis
+   probabilities, watch flags and a one-line note.
+4. **`run_synthesis.py`** rewrites the TCRED bundle, including the `global_credit_cycle` key.
 
 The generated `docs/*.md` reports are rewritten on every run, so they show as modified in git
 until committed.

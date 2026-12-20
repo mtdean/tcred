@@ -45,6 +45,10 @@ echo "--- score_live exit=$?"
 "$PY" scripts/sw_decomposition.py
 echo "--- sw_decomposition exit=$?"
 
+# World credit view: joins the four international models' fresh artifacts (synthesis only).
+"$PY" scripts/run_world_view.py >/dev/null
+echo "--- world_view exit=$?"
+
 # Rebuild the bundle even if some models were skipped (exit 1 only means no model ran).
 if [[ $upd -eq 0 ]]; then
   "$PY" scripts/run_synthesis.py
