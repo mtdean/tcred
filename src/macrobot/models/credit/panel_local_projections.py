@@ -21,6 +21,11 @@ Method (Jordà 2005, "Estimation and Inference of Impulse Responses by Local Pro
                 core       raw BIS credit gap, 3-year change in household and in NFC credit /
                            GDP, real house price growth
                 core_dsr   core + the private-sector DSR deviation from its own mean (z)
+                core_boom  core + max(household credit build-up − 1 SD, 0): a hinge that lets
+                           the household-credit effect steepen in large booms — the state
+                           dependence of Jordà, Schularick & Taylor (2013), "When Credit Bites
+                           Back", *JMCB* 45(s2) (paraphrase: recessions preceded by credit booms
+                           are deeper). A positive hinge coefficient = convex losses in booms.
     controls  L lags of the target's quarterly change; country fixed effects α_i^h (within
               transformation)
     inference Driscoll-Kraay standard errors (Driscoll & Kraay 1998): robust to heteroskedasticity,
@@ -52,7 +57,9 @@ from macrobot.data.base import Panel
 from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
 
 CORE = ("f_credit_gap_any", "f_credit_gdp_hh", "f_credit_gdp_nfc", "f_hpi_real_yoy_hh")
-SPECS: dict[str, tuple[str, ...]] = {"core": CORE, "core_dsr": (*CORE, "z_dsr_pnfs")}
+HINGE = "f_credit_gdp_hh_above1"   # max(household credit build-up − 1 SD, 0), built in fit_data
+SPECS: dict[str, tuple[str, ...]] = {"core": CORE, "core_dsr": (*CORE, "z_dsr_pnfs"),
+                                     "core_boom": (*CORE, HINGE)}
 TARGETS = ("npl", "unemp", "bankr")
 
 
@@ -214,10 +221,14 @@ class PanelLocalProjectionsModel(MacroModel):
     def fit_data(self, features: pd.DataFrame, levels: pd.DataFrame
                  ) -> PanelLocalProjectionsModel:
         cfg = self.config
-        regs = sorted({r for spec in cfg.specs.values() for r in spec})
+        regs = sorted({r for spec in cfg.specs.values() for r in spec} - {HINGE})
         f = features[["country", "quarter", *[r for r in regs if r in features]]].copy()
+        for r in regs:
+            if r not in f:
+                f[r] = np.nan
         mu, sd = f[regs].mean(), f[regs].std()
         f[regs] = (f[regs] - mu) / sd
+        f[HINGE] = (f["f_credit_gdp_hh"] - 1.0).clip(lower=0)   # state dependence: big booms
         self.scale = pd.DataFrame({"mean": mu, "sd": sd})
         self.features, self.levels = f, levels
         rows = []
@@ -360,3 +371,73 @@ class PanelLocalProjectionsModel(MacroModel):
                      & (self.irf["h"] == self.config.horizons)]
         t = float(r["t"].iloc[0]) if len(r) else float("nan")
         return ReproReport("MSV 2017: HH credit/GDP → unemployment (t-stat, h=12)", t, 3.0, 1.35)
+
+
+# --- long-run annual version (JST 1870-2020) ------------------------------------------------
+
+JST_REGS = ("f_hh_loans_gdp_d3", "f_bus_loans_gdp_d3", "f_hpi_real_g1")
+JST_HINGE = "f_hh_loans_gdp_d3_above1"
+
+
+def jst_lp_inputs(jst_raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(features, levels) for annual LPs from the raw JST file, World Wars excluded.
+
+    Features (standardised in `jst_lp`): 3-year change in household and in business loans / GDP
+    (pp), real house price growth (%). Levels: `rgdp` = 100 × log real GDP per capita (Barro),
+    `unemp` = unemployment rate. Years are stored as Dec-31 dates in the `quarter` column so the
+    quarterly helpers apply unchanged (a "quarter" step is one year here).
+    """
+    from macrobot.data.intl.countries import to_iso2
+    from macrobot.data.intl.modeling import WARS
+
+    j = jst_raw.sort_values(["iso", "year"]).copy()
+    j["country"] = j["iso"].map(to_iso2)
+    j["quarter"] = pd.to_datetime(j["year"].astype(int).astype(str) + "-12-31")
+    g = j.groupby("iso")
+    hh = 100 * j["thh"] / j["gdp"]
+    bus = 100 * j["tbus"] / j["gdp"]
+    j["f_hh_loans_gdp_d3"] = hh - hh.groupby(j["iso"]).shift(3)
+    j["f_bus_loans_gdp_d3"] = bus - bus.groupby(j["iso"]).shift(3)
+    real_hp = np.log(j["hpnom"] / j["cpi"])
+    j["f_hpi_real_g1"] = 100 * (real_hp - real_hp.groupby(j["iso"]).shift(1))
+    j["rgdp"] = 100 * np.log(j["rgdpbarro"])
+    del g
+    war = j["year"].isin(WARS)
+    feats = j.loc[~war, ["country", "quarter", *JST_REGS]].replace([np.inf, -np.inf], np.nan)
+    levels = {}
+    for cc, d in j.groupby("country"):
+        d = d.set_index("quarter")
+        for t in ("rgdp", "unemp"):
+            s = d[t].where(~d["year"].isin(WARS))
+            levels[(cc, t)] = s
+    return feats.reset_index(drop=True), pd.DataFrame(levels)
+
+
+def jst_lp(jst_raw: pd.DataFrame, horizons: int = 5, lags: int = 2, start: int = 1950,
+           level: float = 0.90) -> pd.DataFrame:
+    """Annual panel LPs on JST (country FE, Driscoll-Kraay): responses of real GDP per capita
+    (%) and unemployment (pp) at 1..`horizons` years to one-SD regressors, specs `base`
+    (JST_REGS) and `boom` (+ hinge above +1 SD of the household build-up). Mian-Sufi-Verner
+    stylised fact: household loans / GDP build-up → lower GDP and higher unemployment 2-4 years on.
+    Default sample from 1950 (the household / business split is thin before)."""
+    feats, levels = jst_lp_inputs(jst_raw)
+    feats = feats[feats["quarter"].dt.year >= start].copy()
+    mu, sd = feats[list(JST_REGS)].mean(), feats[list(JST_REGS)].std()
+    feats[list(JST_REGS)] = (feats[list(JST_REGS)] - mu) / sd
+    feats[JST_HINGE] = (feats["f_hh_loans_gdp_d3"] - 1.0).clip(lower=0)
+    z = {0.90: 1.6449, 0.95: 1.96}.get(level, 1.6449)
+    rows = []
+    for target in ("rgdp", "unemp"):
+        for spec, regs in (("base", JST_REGS), ("boom", (*JST_REGS, JST_HINGE))):
+            for h in range(1, horizons + 1):
+                df = lp_frame(feats, levels, target, h, regs, lags)
+                res = fit_lp(df, regs, lags, h) if not df.empty else None
+                if res is None:
+                    continue
+                for r in regs:
+                    b, s = res["beta"][r], res["se"][r]
+                    rows.append({"target": target, "spec": spec, "regressor": r, "h": h,
+                                 "beta": b, "se": s, "lower": b - z * s, "upper": b + z * s,
+                                 "t": b / s if s > 0 else np.nan, "n": res["n"],
+                                 "countries": res["countries"]})
+    return pd.DataFrame(rows)

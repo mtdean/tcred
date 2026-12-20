@@ -20,7 +20,12 @@ LABEL = {"f_credit_gap_any": "credit gap (raw, pp)",
          "f_credit_gdp_hh": "household credit/GDP, 3y chg",
          "f_credit_gdp_nfc": "NFC credit/GDP, 3y chg",
          "f_hpi_real_yoy_hh": "real house prices y/y",
-         "z_dsr_pnfs": "private DSR vs own mean (z)"}
+         "z_dsr_pnfs": "private DSR vs own mean (z)",
+         "f_credit_gdp_hh_above1": "  household build-up above +1 SD (boom hinge)",
+         "f_hh_loans_gdp_d3": "household loans/GDP, 3y chg",
+         "f_bus_loans_gdp_d3": "business loans/GDP, 3y chg",
+         "f_hpi_real_g1": "real house prices y/y",
+         "f_hh_loans_gdp_d3_above1": "  household build-up above +1 SD (boom hinge)"}
 UNIT = {"npl": "pp", "unemp": "pp", "bankr": "%"}
 NAME = {"npl": "bank NPL ratio", "unemp": "unemployment rate", "bankr": "bankruptcies"}
 
@@ -28,9 +33,11 @@ NAME = {"npl": "bank NPL ratio", "unemp": "unemployment rate", "bankr": "bankrup
 def main() -> int:
     from macrobot.config import SETTINGS
     from macrobot.data.intl import modeling as M
+    from macrobot.data.intl.crises import JSTSource
     from macrobot.data.intl.panel import load_panel, panel_path
     from macrobot.models.credit.panel_local_projections import (
         PanelLocalProjectionsModel,
+        jst_lp,
         target_levels,
     )
 
@@ -49,6 +56,8 @@ def main() -> int:
     irf.to_csv(out / "panel_lp_irf.csv", index=False)
     cf.to_csv(out / "panel_lp_country_forecasts.csv", index=False)
     oos.to_csv(out / "panel_lp_oos.csv", index=False)
+    jst = jst_lp(JSTSource().raw())
+    jst.to_csv(out / "panel_lp_jst_irf.csv", index=False)
     rep = m.reproduce()
 
     def cell(r: pd.Series) -> str:
@@ -79,6 +88,27 @@ def main() -> int:
                 L.append(f"| {LABEL.get(reg, reg)} | " + " | ".join(
                     cell(g.loc[h]) if h in g.index else "" for h in (4, 8, 12)) + " |")
             L.append("")
+    L += ["## Long run: JST annual panel, 18 advanced economies, 1950-2020", "",
+          "Same design on annual data (`jst_lp`): cumulative change in real GDP per capita (%) and "
+          "unemployment (pp) h years ahead per one-SD regressor; 2 lags of the outcome's change, "
+          "country fixed effects, Driscoll-Kraay t-stats. Many more busts than the quarterly "
+          "panel, so it is the better sample for the size of the effects.", ""]
+    jn = {"rgdp": "real GDP per capita (%)", "unemp": "unemployment (pp)"}
+    for target in ("rgdp", "unemp"):
+        for spec in ("base", "boom"):
+            x = jst[(jst["target"] == target) & (jst["spec"] == spec)]
+            if x.empty:
+                continue
+            n = x.groupby("h")[["n", "countries"]].first()
+            L += [f"### {jn[target]} — spec `{spec}`", "",
+                  f"Rows {int(n['n'].min()):,}-{int(n['n'].max()):,}, "
+                  f"{int(n['countries'].max())} countries.", "",
+                  "| regressor | h = 1 | h = 3 | h = 5 |", "|---|---|---|---|"]
+            for reg, g in x.groupby("regressor", sort=False):
+                g = g.set_index("h")
+                L.append(f"| {LABEL.get(reg, reg)} | " + " | ".join(
+                    cell(g.loc[h]) if h in g.index else "" for h in (1, 3, 5)) + " |")
+            L.append("")
     L += ["## Pseudo-out-of-sample (2006 onward, expanding window)", "",
           "RMSE relative to a no-change forecast (< 1 beats it). `fe` = the fixed-effects LP; "
           "`pooled` = common intercept (used for the country paths); `dynamics` = lagged changes "
@@ -105,7 +135,12 @@ def main() -> int:
                      f"{trip(cc, 'npl')} | {trip(cc, 'unemp')} | {trip(cc, 'bankr')} |")
     L += ["", "Reading: in-sample, household leverage build-up is the robust predictor of later "
           "losses (NPLs, unemployment, bankruptcies) and the DSR adds at 1-2 years, while recent "
-          "house price growth lowers near-term losses. Out of sample (2006 onward) the build-up "
+          "house price growth lowers near-term losses. The long-run JST panel confirms it "
+          "(household loans → lower GDP and higher unemployment 3-5 years on) and adds that "
+          "business credit build-ups matter there too. The boom hinge is mixed: steeper "
+          "unemployment response in the largest household booms (quarterly), but not for NPLs "
+          "(likely because the big pre-2008 booms predate those countries' NPL series) and only "
+          "weakly for GDP at 5 years (JST). Out of sample (2006 onward) the build-up "
           "indicators do not yet improve point forecasts over the outcome's own recent "
           "dynamics: pre-2009 training windows contain almost no busts. Use the responses for "
           "scenario translation; treat the country paths as indicative."]

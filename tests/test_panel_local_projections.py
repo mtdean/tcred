@@ -75,3 +75,58 @@ def test_forecasts_and_oos_tables():
     o = m.oos()
     assert {"rel_fe", "rel_pooled", "rel_dynamics"} <= set(o.columns) and len(o) == 1
     assert o["rel_pooled"].iloc[0] < 1.0  # the build-up signal is real in this DGP
+
+
+def test_boom_hinge_picks_up_convex_losses():
+    rng = np.random.default_rng(5)
+    feats, levels = [], {}
+    for i in range(12):
+        cc = "Z" + "ABCDEFGHIJKLMNOP"[i]
+        x = np.zeros(len(Q))
+        for t in range(1, len(Q)):
+            x[t] = 0.9 * x[t - 1] + rng.normal()
+        u = np.full(len(Q), 5.0)
+        for t in range(4, len(Q)):
+            u[t] = u[t - 1] + 0.3 * max(x[t - 4] - 2.0, 0) - 0.3 * max(x[t - 5] - 2.0, 0) \
+                + rng.normal(0, 0.05)
+        feats.append(pd.DataFrame({"country": cc, "quarter": Q, "f_credit_gdp_hh": x}))
+        levels[(cc, "unemp")] = pd.Series(u, index=Q)
+    from macrobot.models.credit.panel_local_projections import HINGE
+
+    cfg = PanelLPConfig(specs={"boom": ("f_credit_gdp_hh", HINGE)}, targets=("unemp",),
+                        horizons=6, lags=2, min_countries=5)
+    m = PanelLocalProjectionsModel(cfg).fit_data(pd.concat(feats, ignore_index=True),
+                                                 pd.DataFrame(levels))
+    hinge = m.irf[(m.irf["regressor"] == HINGE) & (m.irf["h"] == 5)].iloc[0]
+    assert hinge["beta"] > 0 and hinge["t"] > 2
+
+
+def test_jst_annual_lp_runs_and_signs():
+    from macrobot.models.credit.panel_local_projections import jst_lp
+
+    rng = np.random.default_rng(7)
+    rows = []
+    isos = ["USA", "GBR", "FRA", "DEU", "ITA", "ESP", "JPN", "CAN", "AUS", "SWE"]
+    for iso in isos:
+        thh = 30.0
+        g = 100.0
+        hh_path, gdp_path = [], []
+        for _ in range(1950, 2021):
+            thh = max(5.0, thh + rng.normal(0, 2))
+            hh_path.append(thh)
+        hh = np.array(hh_path)
+        d3 = np.r_[np.zeros(3), hh[3:] - hh[:-3]]
+        for t in range(len(hh)):
+            g *= np.exp(0.02 - 0.002 * (d3[t - 3] if t >= 3 else 0) + rng.normal(0, 0.005))
+            gdp_path.append(g)
+        years = np.arange(1950, 2021)
+        n = len(years)
+        rows.append(pd.DataFrame({"iso": iso, "year": years, "thh": hh,
+                                  "tbus": 50.0 + rng.normal(0, 1, n), "gdp": 100.0,
+                                  "hpnom": np.exp(rng.normal(0, 0.05, n).cumsum()),
+                                  "cpi": 1.0, "rgdpbarro": gdp_path,
+                                  "unemp": 5 + rng.normal(0, 0.3, n)}))
+    r = jst_lp(pd.concat(rows, ignore_index=True), horizons=4)
+    x = r[(r["target"] == "rgdp") & (r["spec"] == "base") & (r["regressor"] == "f_hh_loans_gdp_d3")]
+    assert x.set_index("h").loc[4, "beta"] < 0 and x.set_index("h").loc[4, "t"] < -2
+    assert (r["countries"] == 10).all()

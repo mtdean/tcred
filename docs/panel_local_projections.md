@@ -29,6 +29,18 @@ Rows 1,352-1,662, countries 29-30.
 | real house prices y/y | -0.06 (-1.3) | -0.03 (-0.4) | +0.04 (+0.3) |
 | private DSR vs own mean (z) | **+0.24** (+3.0) | **+0.37** (+2.4) | +0.35 (+1.6) |
 
+## bank NPL ratio (pp) — spec `core_boom`
+
+Rows 1,734-2,141, countries 37-38.
+
+| regressor | h = 4 | h = 8 | h = 12 |
+|---|---|---|---|
+| credit gap (raw, pp) | **+0.35** (+2.1) | +0.64 (+1.6) | +0.66 (+1.0) |
+| household credit/GDP, 3y chg | **+0.26** (+2.4) | **+0.71** (+2.8) | **+1.63** (+4.7) |
+| NFC credit/GDP, 3y chg | **-0.20** (-2.1) | **-0.39** (-1.7) | -0.34 (-1.0) |
+| real house prices y/y | **-0.32** (-4.6) | **-0.46** (-4.4) | **-0.49** (-3.8) |
+|   household build-up above +1 SD (boom hinge) | **-0.59** (-2.1) | **-1.28** (-2.3) | **-2.37** (-2.9) |
+
 ## unemployment rate (pp) — spec `core`
 
 Rows 3,028-3,345, countries 29-29.
@@ -51,6 +63,18 @@ Rows 1,671-1,911, countries 22-22.
 | NFC credit/GDP, 3y chg | -0.08 (-0.5) | +0.01 (+0.0) | +0.32 (+1.1) |
 | real house prices y/y | **-0.42** (-3.4) | **-0.43** (-3.4) | -0.23 (-1.1) |
 | private DSR vs own mean (z) | **+0.20** (+2.7) | **+0.36** (+2.8) | **+0.38** (+2.2) |
+
+## unemployment rate (pp) — spec `core_boom`
+
+Rows 3,028-3,345, countries 29-29.
+
+| regressor | h = 4 | h = 8 | h = 12 |
+|---|---|---|---|
+| credit gap (raw, pp) | +0.14 (+0.9) | +0.05 (+0.2) | -0.20 (-0.8) |
+| household credit/GDP, 3y chg | +0.13 (+1.4) | **+0.37** (+1.9) | **+0.72** (+3.0) |
+| NFC credit/GDP, 3y chg | -0.04 (-0.3) | +0.07 (+0.3) | +0.33 (+1.2) |
+| real house prices y/y | **-0.43** (-3.1) | **-0.45** (-2.7) | -0.27 (-1.3) |
+|   household build-up above +1 SD (boom hinge) | +0.18 (+0.8) | +0.65 (+1.2) | **+1.21** (+1.8) |
 
 ## bankruptcies (%) — spec `core`
 
@@ -75,6 +99,64 @@ Rows 1,129-1,324, countries 18-18.
 | real house prices y/y | -1.65 (-0.9) | +3.08 (+1.2) | **+6.79** (+1.9) |
 | private DSR vs own mean (z) | **+3.30** (+2.2) | +4.18 (+1.6) | +1.41 (+0.3) |
 
+## bankruptcies (%) — spec `core_boom`
+
+Rows 1,352-1,593, countries 22-23.
+
+| regressor | h = 4 | h = 8 | h = 12 |
+|---|---|---|---|
+| credit gap (raw, pp) | -0.59 (-0.1) | -2.29 (-0.3) | -3.04 (-0.3) |
+| household credit/GDP, 3y chg | +1.93 (+0.8) | +5.58 (+1.1) | **+13.71** (+2.2) |
+| NFC credit/GDP, 3y chg | +2.55 (+0.9) | **+7.02** (+1.9) | **+10.95** (+2.0) |
+| real house prices y/y | -2.77 (-1.5) | +1.35 (+0.5) | **+5.78** (+2.1) |
+|   household build-up above +1 SD (boom hinge) | +6.81 (+1.1) | +6.57 (+0.5) | -8.54 (-0.8) |
+
+## Long run: JST annual panel, 18 advanced economies, 1950-2020
+
+Same design on annual data (`jst_lp`): cumulative change in real GDP per capita (%) and unemployment (pp) h years ahead per one-SD regressor; 2 lags of the outcome's change, country fixed effects, Driscoll-Kraay t-stats. Many more busts than the quarterly panel, so it is the better sample for the size of the effects.
+
+### real GDP per capita (%) — spec `base`
+
+Rows 946-1,018, 18 countries.
+
+| regressor | h = 1 | h = 3 | h = 5 |
+|---|---|---|---|
+| household loans/GDP, 3y chg | -0.21 (-1.2) | **-1.26** (-3.7) | **-2.49** (-3.5) |
+| business loans/GDP, 3y chg | **-0.56** (-1.8) | **-1.19** (-2.1) | -1.31 (-1.4) |
+| real house prices y/y | **+1.55** (+4.8) | **+1.49** (+3.6) | **+1.33** (+2.5) |
+
+### real GDP per capita (%) — spec `boom`
+
+Rows 946-1,018, 18 countries.
+
+| regressor | h = 1 | h = 3 | h = 5 |
+|---|---|---|---|
+| household loans/GDP, 3y chg | -0.26 (-1.2) | **-1.23** (-3.2) | **-2.18** (-3.1) |
+| business loans/GDP, 3y chg | **-0.57** (-1.8) | **-1.18** (-2.1) | -1.24 (-1.3) |
+| real house prices y/y | **+1.54** (+4.8) | **+1.49** (+3.6) | **+1.34** (+2.5) |
+|   household build-up above +1 SD (boom hinge) | +0.24 (+0.7) | -0.15 (-0.2) | -1.47 (-1.5) |
+
+### unemployment (pp) — spec `base`
+
+Rows 934-1,006, 18 countries.
+
+| regressor | h = 1 | h = 3 | h = 5 |
+|---|---|---|---|
+| household loans/GDP, 3y chg | -0.06 (-0.7) | +0.08 (+0.7) | **+0.36** (+2.8) |
+| business loans/GDP, 3y chg | **+0.50** (+5.2) | **+1.15** (+6.8) | **+1.39** (+6.2) |
+| real house prices y/y | **-0.77** (-6.9) | **-0.76** (-5.2) | **-0.38** (-3.2) |
+
+### unemployment (pp) — spec `boom`
+
+Rows 934-1,006, 18 countries.
+
+| regressor | h = 1 | h = 3 | h = 5 |
+|---|---|---|---|
+| household loans/GDP, 3y chg | +0.05 (+0.6) | +0.14 (+0.8) | +0.30 (+1.6) |
+| business loans/GDP, 3y chg | **+0.51** (+5.4) | **+1.16** (+7.0) | **+1.38** (+6.3) |
+| real house prices y/y | **-0.76** (-7.0) | **-0.75** (-5.2) | **-0.38** (-3.2) |
+|   household build-up above +1 SD (boom hinge) | **-0.53** (-3.2) | -0.32 (-0.6) | +0.32 (+0.5) |
+
 ## Pseudo-out-of-sample (2006 onward, expanding window)
 
 RMSE relative to a no-change forecast (< 1 beats it). `fe` = the fixed-effects LP; `pooled` = common intercept (used for the country paths); `dynamics` = lagged changes only — the bar the build-up indicators must clear.
@@ -87,18 +169,27 @@ RMSE relative to a no-change forecast (< 1 beats it). `fe` = the fixed-effects L
 | npl | core_dsr | 4 | 1,446 | 1.179 | 0.929 | 0.885 |
 | npl | core_dsr | 8 | 1,257 | 1.420 | 0.954 | 0.912 |
 | npl | core_dsr | 12 | 1,065 | 1.473 | 0.972 | 0.947 |
+| npl | core_boom | 4 | 1,918 | 1.105 | 0.893 | 0.890 |
+| npl | core_boom | 8 | 1,702 | 1.271 | 0.914 | 0.884 |
+| npl | core_boom | 12 | 1,460 | 1.557 | 0.981 | 0.929 |
 | unemp | core | 4 | 2,215 | 1.083 | 1.033 | 1.065 |
 | unemp | core | 8 | 2,099 | 1.147 | 1.037 | 1.066 |
 | unemp | core | 12 | 1,983 | 1.172 | 1.025 | 1.070 |
 | unemp | core_dsr | 4 | 1,703 | 1.188 | 1.080 | 1.091 |
 | unemp | core_dsr | 8 | 1,540 | 1.395 | 1.137 | 1.147 |
 | unemp | core_dsr | 12 | 1,376 | 1.650 | 1.181 | 1.249 |
+| unemp | core_boom | 4 | 2,215 | 1.084 | 1.034 | 1.065 |
+| unemp | core_boom | 8 | 2,099 | 1.147 | 1.038 | 1.066 |
+| unemp | core_boom | 12 | 1,983 | 1.164 | 1.022 | 1.070 |
 | bankr | core | 4 | 1,330 | 1.098 | 1.024 | 0.968 |
 | bankr | core | 8 | 1,244 | 1.186 | 1.055 | 1.017 |
 | bankr | core | 12 | 1,156 | 1.192 | 1.035 | 1.045 |
 | bankr | core_dsr | 4 | 1,171 | 1.069 | 1.006 | 0.941 |
 | bankr | core_dsr | 8 | 1,049 | 1.191 | 1.060 | 1.035 |
 | bankr | core_dsr | 12 | 921 | 1.285 | 1.148 | 1.094 |
+| bankr | core_boom | 4 | 1,330 | 1.112 | 1.019 | 0.968 |
+| bankr | core_boom | 8 | 1,244 | 1.216 | 1.054 | 1.017 |
+| bankr | core_boom | 12 | 1,156 | 1.200 | 1.045 | 1.045 |
 
 ## Country paths (pooled forecasting variant, projected change at h = 4 / 8 / 12)
 
@@ -142,4 +233,4 @@ RMSE relative to a no-change forecast (< 1 beats it). `fe` = the fixed-effects L
 | TR | core_dsr | 2026-09-30 | +0.3 / +0.2 / -0.6 | +0.4 / +0.3 / -0.4 |  |
 | US | core_dsr | 2026-09-30 | -0.2 / -0.6 / -1.1 | -0.2 / -0.6 / -1.3 | -0.9 / -11.4 / -21.7 |
 
-Reading: in-sample, household leverage build-up is the robust predictor of later losses (NPLs, unemployment, bankruptcies) and the DSR adds at 1-2 years, while recent house price growth lowers near-term losses. Out of sample (2006 onward) the build-up indicators do not yet improve point forecasts over the outcome's own recent dynamics: pre-2009 training windows contain almost no busts. Use the responses for scenario translation; treat the country paths as indicative.
+Reading: in-sample, household leverage build-up is the robust predictor of later losses (NPLs, unemployment, bankruptcies) and the DSR adds at 1-2 years, while recent house price growth lowers near-term losses. The long-run JST panel confirms it (household loans → lower GDP and higher unemployment 3-5 years on) and adds that business credit build-ups matter there too. The boom hinge is mixed: steeper unemployment response in the largest household booms (quarterly), but not for NPLs (likely because the big pre-2008 booms predate those countries' NPL series) and only weakly for GDP at 5 years (JST). Out of sample (2006 onward) the build-up indicators do not yet improve point forecasts over the outcome's own recent dynamics: pre-2009 training windows contain almost no busts. Use the responses for scenario translation; treat the country paths as indicative.

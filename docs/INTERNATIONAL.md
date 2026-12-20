@@ -125,6 +125,11 @@ Suggested first models (not built):
    adds at 1-2 years; recent house price growth lowers near-term losses. Out of sample
    (2006-) the build-up indicators do not beat the outcomes' own recent dynamics as point
    forecasts, and country fixed effects hurt forecasts (country paths use a pooled variant).
+   2026-12-20 additions: a boom hinge (`core_boom`: extra slope above +1 SD of household
+   build-up) — steeper unemployment response in the largest booms (t 1.9 at 12q), not for NPLs;
+   and the long-run JST version (`jst_lp`, 18 AEs, 1950-2020): +1 SD household loans / GDP
+   build-up → real GDP per capita −2.5 % (t −3.5) and unemployment +0.36 pp (t 2.8) after 5
+   years; business credit build-ups matter there too (unemployment +1.4 pp, t 6).
    Not in the daily registry yet: `forecasts/registry.py` has another session's uncommitted
    edits — register `PanelLocalProjectionsModel` once that lands.
 2. Crisis logit / penalised logit on the JST annual panel, scored on the quarterly panel.
