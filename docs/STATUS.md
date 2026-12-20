@@ -9,7 +9,7 @@ _Last updated: 2026-12-20._
 
 ## 1. Snapshot
 
-- **48 registered models** run live from public data (table in §3; `global_credit_cycle`, `panel_local_projections`, `global_local_factors`, `crisis_logit` and `financial_cycle` are in §9a), plus
+- **49 registered models** run live from public data (table in §3; `global_credit_cycle`, `panel_local_projections`, `global_local_factors`, `crisis_logit` and `financial_cycle` are in §9a), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
 - **Tests:** 510 offline tests pass (`pytest`, about 59 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
