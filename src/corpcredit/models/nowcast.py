@@ -123,30 +123,67 @@ def build(con) -> pd.DataFrame:
     return out
 
 
+def flag_recall(con) -> pd.Series:
+    """Quarterly share of reported non-accrual fair value that position-level flags capture, over BDCs that report their own
+    non-accrual measure (FV-weighted). 2023-2025Q2 ~5-15 %; 2025Q3 58 %, 2025Q4 72 %, 2026Q2 ~100 %: filers began footnoting
+    non-accruals in XBRL in 2025H2 (checked 2026-12-20)."""
+    import json as _json
+    r = con.execute("select split_part(series_id, ':', 2) cik, period, value, extra from macro_series "
+                    "where series_id like 'bdc_nonaccrual:%:pct_fv' and split_part(series_id, ':', 2) <> 'all'").df()
+    if r.empty:
+        return pd.Series(dtype=float)
+    ex = r["extra"].map(_json.loads)
+    r["basis"], r["bu"], r["fv"] = ex.map(lambda e: e.get("basis")), ex.map(lambda e: e.get("bottom_up_pct")), ex.map(lambda e: e.get("portfolio_fv"))
+    r = r[(r["basis"] != "bottom_up") & (r["value"] > 0)]
+    r["q"] = pd.to_datetime(r["period"]) + pd.offsets.QuarterEnd(0)
+    g = r.groupby("q").apply(lambda x: pd.Series({"n": len(x), "recall": np.average(x["bu"], weights=x["fv"]) / np.average(x["value"], weights=x["fv"])}),
+                             include_groups=False)
+    return g.loc[g["n"] >= 15, "recall"]
+
+
 def private_credit_z(con, rho: float = 0.15, min_n: int = 10000) -> pd.DataFrame | None:
-    """Trailing-4Q default-implied Z from BDC positions (hard and broad), columns z_private_hard, z_private_broad, z_private."""
-    try:
-        from . import params as P
+    """Private-credit (BDC) cycle reading. Since 2026-12-20 built from the non-accrual share the BDCs REPORT themselves
+    (`bdc_nonaccrual:all:pct_fv_reported`, FV-weighted over reporters), not from position-level flags.
+
+    Why: position flags were 5-15 % complete before 2025H2 and ~100 % by 2026Q2 (flag_recall), so flag-based onset rates
+    jumped as existing non-accruals got tagged — a disclosure change, not stress (reported share flat at 0.7-1.1 %).
+    Reading: trailing-4Q mean reported share, scaled so its 2022-26 average maps to Z = 0 against the engine's middle-market
+    hard anchor (SEGMENT_LEVEL_1Y × p_hard), inverted to a Vasicek Z (`z_private`). With ~4 years of history it measures stress relative
+    to that period's average. Flag-based columns are kept for diagnosis only (`z_private_flagged_*`, `bdc_*_flagged_ann_pct`),
+    plus `bdc_flag_recall`."""
+    from . import params as P
+    lvl = P.SEGMENT_LEVEL_1Y["middle_market"][0]
+    hard_anchor = lvl * P.PIK_SPLIT[0]["p_hard_given_broad"]
+    rep = con.execute("select period, value from macro_series where series_id = 'bdc_nonaccrual:all:pct_fv_reported' order by period").df()
+    if rep.empty:
+        return None
+    s = pd.Series(rep["value"].to_numpy(dtype=float), index=pd.to_datetime(rep["period"]) + pd.offsets.QuarterEnd(0))
+    s = s[~s.index.duplicated(keep="last")].sort_index()
+    stock = s.rolling(4, min_periods=4).mean().dropna()
+    if stock.empty:
+        return None
+    # scale so the period-average reading maps to Z = 0: the conditional rate at Z = 0 is below the long-run mean (Jensen)
+    p_at_z0 = float(norm.cdf(norm.ppf(hard_anchor) / np.sqrt(1 - rho)))
+    hard_rep = 100 * p_at_z0 * stock / stock.mean()
+    out = pd.DataFrame({"bdc_nonaccrual_reported_pct": stock, "bdc_hard_ann_pct": hard_rep,
+                        "z_private": implied_z(hard_rep, rho, hard_anchor)})
+    try:   # diagnostics: the old flag-based rates (biased by flag coverage)
         from .pik import THRESH, _bad, panel
         df = panel(con)
+        d = df[df["consec"] & (df["prev_na"] == False)].copy()  # noqa: E712
+        d["bad"] = _bad(d["pik"], d["mark"], THRESH) & ~_bad(d["prev_pik"], d["prev_mark"], THRESH) & ~d["na"]
+        q = d.groupby(d["as_of"].dt.to_timestamp(how="end").dt.normalize()).agg(n=("na", "size"), k=("na", "sum"), b=("bad", "sum"))
+        r = q.rolling(4).sum().dropna()
+        r = r[r["n"] >= min_n]
+        r.index = pd.DatetimeIndex(r.index) + pd.offsets.QuarterEnd(0)
+        fh = 100 * (4 * r["k"] / r["n"]).clip(upper=0.9)
+        fb = 100 * (4 * (r["k"] + r["b"]) / r["n"]).clip(upper=0.9)
+        out = out.join(pd.DataFrame({"bdc_hard_flagged_ann_pct": fh, "bdc_broad_flagged_ann_pct": fb,
+                                     "z_private_flagged_hard": implied_z(fh, rho, hard_anchor),
+                                     "z_private_flagged_broad": implied_z(fb, rho, lvl)}), how="outer")
     except Exception:
-        return None
-    d = df[df["consec"] & (df["prev_na"] == False)].copy()  # noqa: E712
-    if d.empty:
-        return None
-    d["bad"] = _bad(d["pik"], d["mark"], THRESH) & ~_bad(d["prev_pik"], d["prev_mark"], THRESH) & ~d["na"]
-    q = d.groupby(d["as_of"].dt.to_timestamp(how="end").dt.normalize()).agg(n=("na", "size"), k=("na", "sum"), b=("bad", "sum"))
-    r = q.rolling(4).sum().dropna()
-    r = r[r["n"] >= min_n]
-    if r.empty:
-        return None
-    lvl = P.SEGMENT_LEVEL_1Y["middle_market"][0]
-    hard = 100 * (4 * r["k"] / r["n"]).clip(upper=0.9)
-    broad = 100 * (4 * (r["k"] + r["b"]) / r["n"]).clip(upper=0.9)
-    out = pd.DataFrame({"z_private_hard": implied_z(hard, rho, lvl * P.PIK_SPLIT[0]["p_hard_given_broad"]),
-                        "z_private_broad": implied_z(broad, rho, lvl), "bdc_hard_ann_pct": hard, "bdc_broad_ann_pct": broad})
-    out["z_private"] = out[["z_private_hard", "z_private_broad"]].mean(axis=1)
-    out.index = pd.DatetimeIndex(out.index) + pd.offsets.QuarterEnd(0)
+        pass
+    out = out.join(flag_recall(con).rename("bdc_flag_recall"), how="left")
     out.index.name = "quarter"
     return out
 

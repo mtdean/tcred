@@ -16,6 +16,9 @@ holder CIK | borrower_key | lien | facility_type | maturity month (cuts one-quar
 summed par / fair value / cost, any PIK, any non-accrual. Rows whose borrower name is a schedule heading ('Investments', 'First Lien
 Debt', 'Acquisition Date …'; entity.JUNK_BORROWER_SQL) are dropped so they cannot merge into one fake position. Mark = fair value / par × 100, else fair value / cost × 100.
 
+Caveat (2026-12-20): non-accrual flags in BDC XBRL captured only 5-15 % of reported non-accruals before 2025H2 and ~100 %
+by 2026Q2 (nowcast.flag_recall), so hard rates mix low-recall years with catch-up years: indicative, not calibrated.
+
 Outputs (`corpcredit pik`, also part of `corpcredit priors`): data/parquet/models/pik_study.json
   rates          annualised hard and broad default rates by year (quarterly hazard on positions performing the quarter before),
                  with threshold sensitivity (85 / 90 / 95).

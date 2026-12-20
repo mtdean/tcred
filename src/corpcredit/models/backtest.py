@@ -13,7 +13,7 @@ the engine as what the engine would know about an unrated middle-market loan: se
 Outcome within 4 quarters: hard = first non-accrual; broad = hard or bad-PIK onset (PIK & mark < 90). Positions that leave the panel
 before 4 quarters without an event are dropped (repaid, sold or restructured — outcome unknown), so read levels with care.
 Findings 2026-12-19: (1) the BSL price table under-weighted private marks and bad PIK got no hard-PD uplift (AUC 0.685) → MM_MARK_PD_MULT
-(fitted here, stable out of sample) lifted AUC to 0.771; (2) levels: TTC hard 1.9 % vs realised 1.8 %; (3) the 2025 cohort realised
+(fitted here, stable out of sample) lifted AUC to 0.771; (2) levels: TTC hard 1.9 % vs realised 1.8 %; (3) [CORRECTED 2026-12-20: realised outcomes are position-flag onsets, and flag coverage rose from ~10 % to ~100 % of reported non-accruals in 2025H2-2026, so (3) is largely a disclosure artifact — see docs/HANDOFF.md] the 2025 cohort realised
 4.9 % hard / 7.7 % broad while the bank-C&I-based cycle factor read benign (z ≈ −0.2) — the nowcast needs a private-credit input.
 Reported: by cohort year (n, predicted TTC / PIT, realised — hard and broad), by mark × PIK cell (rank-ordering), and the AUC of the
 engine PD for the hard outcome. Caveat: hard is a lower bound (footnote non-accrual flags are incomplete), the engine's middle-market

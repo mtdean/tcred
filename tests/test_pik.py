@@ -30,9 +30,17 @@ def test_position_key_survives_loan_id_change_and_counts_definitions():
     assert r.k_broad == 1                                        # bad-PIK onset (A's later non-accrual is not a new broad event)
 
 
-def test_private_credit_z_sign():
+def test_private_credit_z_uses_reported_totals():
+    import duckdb
+    import pandas as pd
     from corpcredit.models.nowcast import private_credit_z
-    z = private_credit_z(_con(), min_n=1)
-    assert z is not None and {"z_private", "z_private_hard", "z_private_broad"} <= set(z.columns)
-    assert z["z_private"].iloc[-1] > 0          # 1 hard + 1 bad-PIK onset on ~1,600 position-quarters (~0.25 %/yr): benign vs the 2.5 % anchor
-    assert z["bdc_hard_ann_pct"].iloc[-1] < 2.5
+    con = duckdb.connect()
+    q = pd.date_range("2023-03-31", periods=12, freq="QE")
+    vals = [0.9] * 8 + [0.9, 1.4, 1.8, 2.2]                     # reported non-accrual share rises at the end
+    con.execute("create table macro_series as select * from (values " + ",".join(
+        f"('bdc_nonaccrual:all:pct_fv_reported', DATE '{d.date()}', {v}, '{{}}')" for d, v in zip(q, vals)) +
+        ") t(series_id, period, value, extra)")
+    z = private_credit_z(con)
+    assert z is not None and {"z_private", "bdc_hard_ann_pct", "bdc_nonaccrual_reported_pct"} <= set(z.columns)
+    assert abs(float(z["z_private"].iloc[:5].mean())) < 0.5     # flat stretch reads near zero
+    assert z["z_private"].iloc[-1] < z["z_private"].iloc[0] - 0.3  # rising reported stock -> stress (negative Z)

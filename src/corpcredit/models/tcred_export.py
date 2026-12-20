@@ -43,9 +43,9 @@ PANELS = [
         ("CC_Z_BLEND", "BLEND (+ INDICATORS)", "select quarter as period, z_blend from systematic_factor where z_blend is not null"),
         ("CC_Z_PRIVATE", "PRIVATE CREDIT (BDC DEFAULTS)", "select quarter as period, z_private from systematic_factor where z_private is not null"),
         ("CC_Z_MM", "MIDDLE MARKET (BLEND + PRIVATE)", "select quarter as period, z_mm from systematic_factor where z_mm is not null")]),
-    ("Private Credit: Default Rates", "% / YR, TRAILING 4Q · BDC POSITIONS · HARD = NON-ACCRUAL, BROAD = + BAD PIK (MARK < 90)", "pct", 2, "quarterly", [
-        ("CC_BDC_DEFAULT_HARD", "HARD (NON-ACCRUAL ONSET)", "select quarter as period, bdc_hard_ann_pct from systematic_factor where bdc_hard_ann_pct is not null"),
-        ("CC_BDC_DEFAULT_BROAD", "BROAD (+ BAD-PIK ONSET)", "select quarter as period, bdc_broad_ann_pct from systematic_factor where bdc_broad_ann_pct is not null")]),
+    ("Private Credit: Default Rates", "% / YR · BDCs · HARD-DEFAULT RATE IMPLIED BY REPORTED NON-ACCRUALS (TRAILING 4Q) VS POSITION FLAGS", "pct", 2, "quarterly", [
+        ("CC_BDC_DEFAULT_HARD", "IMPLIED BY REPORTED NON-ACCRUALS", "select quarter as period, bdc_hard_ann_pct from systematic_factor where bdc_hard_ann_pct is not null"),
+        ("CC_BDC_DEFAULT_FLAGGED", "FROM POSITION FLAGS (COVERAGE-BIASED)", "select quarter as period, bdc_hard_flagged_ann_pct from systematic_factor where bdc_hard_flagged_ann_pct is not null")]),
     ("Covenant-Lite Share (EDGAR credit agreements)", "% OF AGREEMENTS · PUBLIC BORROWERS (ANNUAL)", "pct", 1, "quarterly", [
         ("CC_COV_LITE_SHARE", "COV-LITE", """select make_date(extract(year from doc_date)::int, 1, 1) period, 100 * avg(case when agreement_cov_lite then 1.0 else 0 end) value
                                            from (select distinct doc_url, doc_date, agreement_cov_lite from covenants where source = 'edgar_covenants') group by 1 having count(*) >= 50""")]),
