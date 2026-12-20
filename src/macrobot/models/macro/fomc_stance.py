@@ -36,7 +36,6 @@ monthly series on their release date, not the meeting date.
 """
 from __future__ import annotations
 
-import os
 import re
 import warnings
 from collections.abc import Sequence
@@ -51,6 +50,13 @@ from macrobot.data.base import Panel
 from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
 from macrobot.text.clean import is_boilerplate, split_sentences
 from macrobot.text.stance import StanceScorer
+
+
+def _llm_enabled() -> bool:
+    from macrobot.text.llm import llm_enabled
+
+    return llm_enabled()
+
 
 if TYPE_CHECKING:
     from macrobot.data.fomc import FomcDocument
@@ -117,7 +123,7 @@ class FomcStanceModel(MacroModel):
         cfg = config or FomcStanceConfig()
         docs = FomcSource().documents(cfg.start_year, refresh=refresh, kinds=cfg.kinds)
         m = cls(cfg).fit_documents(docs)
-        if cfg.llm_live and os.getenv("ANTHROPIC_API_KEY"):
+        if cfg.llm_live and _llm_enabled():
             from macrobot.text.llm import FomcLlmReader
 
             try:

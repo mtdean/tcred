@@ -13,6 +13,11 @@ are promoted only after about 8 quarters of live record beat FinBERT out of
 sample (docs/STATUS.md §6). Dates and years in the text are masked before
 sending, so any later comparison runs on the same footing.
 
+Switch: the LLM layer runs only when `ANTHROPIC_API_KEY` is set and
+`MACROBOT_LLM` is not "off" (`llm_enabled()`). On a machine where sending text to
+an external API is not allowed, set `MACROBOT_LLM=off` (or leave the key unset):
+every model still runs on FinBERT and the dictionaries.
+
 Results are cached append-only in `data/cache/text_scores/llm_<source>.parquet`,
 keyed by (release, section, model, prompt version). Needs `ANTHROPIC_API_KEY`
 (read from the environment by the SDK; never logged).
@@ -67,6 +72,13 @@ class TopicRead(BaseModel):
 
 class SectionRead(BaseModel):
     topics: list[TopicRead]
+
+
+def llm_enabled() -> bool:
+    """True when the Haiku layer may run on this machine."""
+    import os
+
+    return bool(os.getenv("ANTHROPIC_API_KEY")) and os.getenv("MACROBOT_LLM", "").lower() != "off"
 
 
 _MONTHS = ("January|February|March|April|May|June|July|August|September|October|November|"

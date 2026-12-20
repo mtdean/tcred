@@ -121,5 +121,7 @@ schema with the user before wiring it up.)
   `docs/INTERNATIONAL_ARCHITECTURE.md` (how it fits, what runs when, how to debug), then
   `docs/INTERNATIONAL_SOURCES.md` (every source: endpoint, series, cache, gotchas) and
   `docs/INTERNATIONAL.md` (plan, log, findings). Health check: `scripts/check_intl_sources.py`.
+- Text pipeline (Beige Book, FOMC, speeches, earnings releases) and the work-machine handoff →
+  `docs/TEXT_PIPELINE.md` (setup checklist, `scripts/text_pipeline_check.py`, cache bundle)
 - Sibling repo **corp-credit** (`~/corp-credit`: corporate-credit warehouse + loan-level loss engine) →
   `docs/STATUS.md` §9 and `docs/DATA_SOURCES.md` "corp-credit". Read its files; never import it (same rule as TCRED).

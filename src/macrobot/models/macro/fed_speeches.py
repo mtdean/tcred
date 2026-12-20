@@ -29,7 +29,6 @@ disagree raise dispersion.
 """
 from __future__ import annotations
 
-import os
 import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -44,6 +43,13 @@ from macrobot.data.fed_speeches import Speech, policy_relevant
 from macrobot.models.base import Forecast, MacroModel, ModelConfig, PaperRef, ReproReport
 from macrobot.text.clean import is_boilerplate, split_sentences
 from macrobot.text.stance import StanceScorer
+
+
+def _llm_enabled() -> bool:
+    from macrobot.text.llm import llm_enabled
+
+    return llm_enabled()
+
 
 if TYPE_CHECKING:
     from macrobot.text.llm import FomcLlmReader
@@ -88,7 +94,7 @@ class FedSpeechesModel(MacroModel):
 
         cfg = config or FedSpeechesConfig()
         m = cls(cfg).fit_speeches(FedSpeechSource().speeches(cfg.start_year, refresh=refresh))
-        if cfg.llm_live and os.getenv("ANTHROPIC_API_KEY"):
+        if cfg.llm_live and _llm_enabled():
             from macrobot.text.llm import FomcLlmReader
 
             try:

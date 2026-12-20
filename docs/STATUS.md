@@ -89,6 +89,14 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-20)
 
+- **Text pipeline runbook + handoff tools** (2026-12-20). `docs/TEXT_PIPELINE.md` documents the
+  whole text stack for the work-machine move; `scripts/text_pipeline_check.py` (setup check),
+  `scripts/text_pipeline_bundle.py export|import` (caches + FinBERT in one file),
+  `MACROBOT_FINBERT_PATH` (offline model) and `MACROBOT_LLM=off` (no external API).
+- **Earnings releases** (2026-12-20). `data/edgar_earnings.py` (8-K Item 2.02 Exhibit 99, ~90
+  companies in 7 credit-relevant groups, 2004+) and `earnings_tone` (FinBERT by topic, guidance
+  raised/cut, credit phrases; group × quarter cells in the transcript-feed layout). Validation
+  pending the full download.
 - **Fed speeches** (2026-12-20). `data/fed_speeches.py` reads the Board's yearly speech indexes
   (speaker, date, title, Chair role from the speaker line); `fed_speeches` scores policy speeches
   with the FOMC word list and builds a 45-day stance, speaker disagreement and the Chair's latest.

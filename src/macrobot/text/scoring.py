@@ -10,10 +10,18 @@ full re-score, never a silent mix.
 Scores are cached per (scorer, revision, sentence hash) in a parquet file under
 `data/cache/text_scores/`, so history is scored once and each new release adds a
 few thousand sentences.
+
+Offline machines (no Hugging Face access, e.g. behind a work proxy): set
+`MACROBOT_FINBERT_PATH` to a local copy of the pinned snapshot (config.json,
+model.safetensors, tokenizer files). `scripts/text_pipeline_bundle.py export`
+writes that folder into the bundle; `import` unpacks it and prints the line to
+add to `.env`. The local copy must be the pinned revision, because cached scores
+are keyed by it.
 """
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -78,9 +86,11 @@ class FinbertScorer:
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-        self._tok = AutoTokenizer.from_pretrained(FINBERT_MODEL, revision=self.revision)
-        model = AutoModelForSequenceClassification.from_pretrained(
-            FINBERT_MODEL, revision=self.revision).eval()
+        local = os.getenv("MACROBOT_FINBERT_PATH")
+        src = local or FINBERT_MODEL
+        rev = None if local else self.revision        # a local folder is the pinned snapshot
+        self._tok = AutoTokenizer.from_pretrained(src, revision=rev)
+        model = AutoModelForSequenceClassification.from_pretrained(src, revision=rev).eval()
         dev = self._device or ("mps" if torch.backends.mps.is_available()
                                else "cuda" if torch.cuda.is_available() else "cpu")
         self._model = model.to(dev)

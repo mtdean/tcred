@@ -61,7 +61,6 @@ a positive direction.
 """
 from __future__ import annotations
 
-import os
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -77,6 +76,13 @@ from macrobot.text.beige_book import NATIONAL, release_sentences, split_district
 from macrobot.text.clean import WordRepair
 from macrobot.text.scoring import SentenceScorer
 from macrobot.text.topics import TOPICS
+
+
+def _llm_enabled() -> bool:
+    from macrobot.text.llm import llm_enabled
+
+    return llm_enabled()
+
 
 if TYPE_CHECKING:
     from macrobot.text.llm import LlmReader
@@ -179,7 +185,7 @@ class BeigeBookTopicsModel(MacroModel):
         cfg = config or BeigeBookTopicsConfig()
         rel = BeigeBookSource().releases(cfg.start_year, refresh_index=refresh)
         m = cls(cfg).fit_texts(rel, scorer or CachedScorer(FinbertScorer()))
-        if cfg.llm_live and os.getenv("ANTHROPIC_API_KEY"):
+        if cfg.llm_live and _llm_enabled():
             from macrobot.text.llm import LlmReader
 
             try:

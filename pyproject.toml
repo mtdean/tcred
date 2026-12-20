@@ -34,6 +34,7 @@ text = [                     # macrobot.text: FinBERT scoring and live Haiku rea
     "torch>=2.9",
     "transformers>=4.46",
     "anthropic>=0.40",
+    "pypdf>=4.0",               # Beige Book (2017+) and press-conference PDFs
 ]
 notebooks = [                # to (re)build docs/notebooks via scripts/_build_notebook_*.py
     "nbformat>=5.9",

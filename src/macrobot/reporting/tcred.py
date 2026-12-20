@@ -210,6 +210,22 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1111/0022-1082.00402"},
         "notebook": None,
     },
+    "earnings_tone": {
+        "label": "Earnings Releases",
+        "explanation": (
+            "Quarterly earnings press releases (8-K Item 2.02, Exhibit 99) since 2004 for about "
+            "90 companies in credit-relevant groups: BDCs, banks, card and consumer lenders, "
+            "retail and restaurants, homebuilders, transports and industrials, staffing. "
+            "Boilerplate is removed, sentences are tagged by topic and scored with FinBERT; each "
+            "firm counts equally in its group. Guidance = share of firms raising minus share "
+            "cutting; credit phrases (non-accrual, PIK, charge-offs, provisions) per 1,000 "
+            "words. Releases lean positive, so changes matter more than levels. Universe is "
+            "today's registrants (failed firms missing)."
+        ),
+        "paper": {"cite": "Loughran & McDonald (2011, JF); Araci (2019, FinBERT)",
+                  "link": "https://doi.org/10.1111/j.1540-6261.2010.01625.x"},
+        "notebook": None,
+    },
     "fed_speeches": {
         "label": "Fed Speeches",
         "explanation": (
@@ -682,6 +698,52 @@ def fed_speeches_block(directory: Path | None = None, n_recent: int = 25) -> dic
         out["llm"] = [{k: clean(v) for k, v in r.items()
                        if k in ("kind", "meeting", "stance", "guidance", "quotes")}
                       for r in llm.to_dict("records")]
+    return out
+
+
+def earnings_tone_block(directory: Path | None = None, n_quarters: int = 40) -> dict | None:
+    """Earnings-release tone by group × quarter × topic (the transcript-feed layout),
+    quotes behind the latest quarter, and per-firm guidance for the latest quarter,
+    from the `earnings_tone` artifacts. None if absent."""
+    from macrobot.config import SETTINGS
+    from macrobot.data.edgar_earnings import GROUPS
+
+    d = directory or SETTINGS.forecast_dir
+    p = d / "earnings_tone_scores.csv"
+    if not p.exists():
+        return None
+
+    def clean(v: object) -> object:
+        return None if isinstance(v, float) and not np.isfinite(v) else v
+
+    c = pd.read_csv(p, index_col=0)
+    quarters = sorted(c["quarter"].unique())[-n_quarters:]
+    c = c[c["quarter"].isin(quarters)]
+    groups: dict[str, dict] = {}
+    for g, gc in c.groupby("group"):
+        topics = {str(t): [{"quarter": r["quarter"], "tone": clean(float(r["net_tone"])),
+                            "z": clean(float(r["tone_z"])), "n_firms": int(r["n_firms"]),
+                            "complete": int(r["complete"])}
+                           for _, r in tc.sort_values("quarter").iterrows()]
+                  for t, tc in gc.groupby("topic")}
+        per_q = gc.drop_duplicates("quarter").sort_values("quarter")
+        groups[str(g)] = {"topics": topics,
+                          "quarterly": [{"quarter": r["quarter"],
+                                         "guidance_net": clean(float(r["guidance_net"])),
+                                         "credit_per_k": clean(float(r["credit_phrases_per_k"])),
+                                         "uncertainty_per_k": clean(float(r["uncertainty_per_k"]))}
+                                        for _, r in per_q.iterrows()],
+                          "tickers": list(GROUPS.get(str(g), ()))}
+    out: dict = {"groups": groups, "latest_quarter": quarters[-1], "quotes": None,
+                 "latest_firms": None}
+    q = d / "earnings_tone_quotes.csv"
+    if q.exists():
+        out["quotes"] = [{k: clean(v) for k, v in r.items()}
+                         for r in pd.read_csv(q, index_col=0).to_dict("records")]
+    q = d / "earnings_tone_latest.csv"
+    if q.exists():
+        out["latest_firms"] = [{k: clean(v) for k, v in r.items()}
+                               for r in pd.read_csv(q, index_col=0).to_dict("records")]
     return out
 
 
@@ -1279,6 +1341,11 @@ def tcred_views_payload(
     spb = fed_speeches_block()
     if spb is not None:
         payload["fed_speeches"] = spb
+
+    # Earnings-release tone by sector group.
+    etb = earnings_tone_block()
+    if etb is not None:
+        payload["earnings_tone"] = etb
 
     # Consumer early warning: leading indicators and expectations by group.
     cw = consumer_watch_block(store)

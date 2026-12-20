@@ -53,6 +53,7 @@ def register_defaults() -> None:
         DefaultCycleModel,
         DefaultCycleSoftModel,
     )
+    from macrobot.models.credit.earnings_tone import EarningsToneModel
     from macrobot.models.credit.ebp import ExcessBondPremiumModel
     from macrobot.models.credit.filings_distress import FilingsDistressModel
     from macrobot.models.credit.floating_rate import FloatingRateCreditModel
@@ -113,6 +114,7 @@ def register_defaults() -> None:
         BeigeBookTopicsModel,
         FomcStanceModel,
         FedSpeechesModel,
+        EarningsToneModel,
         FilingsDistressModel,
         VolatilityModel,
         FundingStressModel,
