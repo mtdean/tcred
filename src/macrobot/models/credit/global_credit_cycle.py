@@ -38,12 +38,15 @@ Phase rule (thresholds in `GlobalCreditCycleConfig`):
     S < s_hi and 0 ≤ B < b_late  expansion
     S < s_hi and B < 0           recovery      deleveraging / below-trend credit, low stress
 
-Why these indicators: credit-to-GDP gaps and debt service ratios are the BIS early-warning pair
-(Drehmann & Juselius 2014, *IJF* 30(3): the gap is the better signal 3-5 years ahead, the DSR
-1-2 years ahead); the financial cycle is best read from credit and property prices together
-(Drehmann, Borio & Tsatsaronis 2012, BIS WP 380); vulnerabilities (build-up) and conditions
-(stress) are separated as in the IMF's growth-at-risk framework (Adrian, Boyarchenko & Giannone
-2019, *AER* 109(4)). Paraphrases; exact quotes belong in knowledge/ when the papers are added.
+Why these indicators (notes with full quotes in knowledge/papers/):
+  * the BIS early-warning pair — "The credit-to-GDP gap is the best indicator at longer horizons,
+    whereas the DSR dominates at shorter horizons." (Drehmann & Juselius 2014, BIS WP 421 p. 1;
+    DSR best 1-10 quarters ahead, gap 11-20: Table A2 note, p. 32);
+  * credit together with property prices — "We identify the financial cycle with the medium-term
+    component in the joint fluctuations of credit and property prices; equity prices do not fit
+    this picture well." (Drehmann, Borio & Tsatsaronis 2012, BIS WP 380, abstract);
+  * build-up (vulnerabilities) separated from stress (conditions), as in the growth-at-risk
+    framework of Adrian, Boyarchenko & Giannone (2019, *AER* 109(4)).
 
 Caveats: the z-scores use each country's full history (`zscore="full"`), so past phases use
 information from after the date (fine for "where are we now", optimistic for a backtest; set

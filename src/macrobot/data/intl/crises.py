@@ -16,6 +16,15 @@ Sources (no keys):
         refuses scripted downloads, so the workbook is saved by hand at
         data/manual/laeven_valencia_2026.xlsx (git-ignored); absent → skipped.
 
+Definitions (quotes; notes in knowledge/papers/): Laeven & Valencia define "a banking crisis as an
+event that meets two conditions: 1) Significant signs of financial distress in the banking system
+(as indicated by significant bank runs, losses in the banking system, and/or bank liquidations).
+2) Significant banking policy intervention measures in response to significant losses in the
+banking system." (2018 p. 4). The ESRB database (Lo Duca et al. 2017 p. 12) "separates the acute
+phase of the event ... and the post crisis adjustment period, which occurs between the end of
+crisis management and the moment when the system is considered to be back to a “normal mode”" —
+the ESRB end date used here is that back-to-normal date.
+
 `crisis_events()` returns one row per (country, crisis): ISO2 country, start Timestamp, end
 (ESRB only), precision ("month" / "year"), sources, covid flag. Events from different sources for
 the same country starting within 24 months are merged (earliest start kept). COVID-2020 events are
@@ -115,8 +124,10 @@ class ESRBCrisesSource(IntlSource):
         systemic = d["Systemic crisis"].str.strip() == "1"
         d = d[(code.str.len() == 2) & systemic].assign(country=code)
         start = pd.to_datetime(d["Start date"].str.strip().str[:7], format="%Y-%m", errors="coerce")
-        end = pd.to_datetime(d["End of crisis management date"].str.strip().str[:7], format="%Y-%m",
-                             errors="coerce")
+        # end = "System back to 'normal'" date: the acute phase plus the post-crisis adjustment
+        # (Lo Duca et al. 2017 p. 12), so crisis_indicator masks the repair years too
+        normal_col = next(c for c in d.columns if "normal" in str(c).lower())
+        end = pd.to_datetime(d[normal_col].str.strip().str[:7], format="%Y-%m", errors="coerce")
         out = pd.DataFrame({"country": d["country"].values, "start": start.values,
                             "end": end.values, "precision": "month", "sources": "ESRB"})
         out["covid"] = (out["start"] >= "2020-01-01") & (out["start"] <= "2020-12-31")
@@ -129,13 +140,21 @@ LV_ALIASES = {"cape verde": "CV", "czech republic": "CZ", "democratic republic o
               "vietnam": "VN", "yemen": "YE"}
 
 
-def laeven_valencia(path: Path | None = None) -> pd.DataFrame:
+def laeven_valencia(path: Path | None = None, include_borderline: bool = True) -> pd.DataFrame:
     """Systemic banking crises from the hand-saved Laeven-Valencia workbook (or empty).
 
     Reads the 2026 edition ("Systemic Banking Crises: 1970-2025", sheet "Crisis Resolution and
-    Outcomes": one row per crisis with Country, Start, End years). Footnote markers ("Brazil 5/",
-    "1994 5/") are stripped; the file truncates the footnote text, and in the 2018 edition 5/
-    marked borderline systemic cases (France, Sweden, Switzerland 2008; US 1988) — they are kept.
+    Outcomes": one row per crisis with Country, Start, End years). The workbook's footnotes
+    (verified 2026-12-20 in the file's XML; openpyxl's read-only mode truncates that cell) are
+    "5/ We truncate the duration of crises at 5 years, starting with the first crisis year." and
+    "6/ Borderline cases.":
+      * a marker on the **end year** (56 rows) = duration capped at 5 years: the end is a lower
+        bound ("should be read as five years or more", LV 2018 p. 22). The end date is kept.
+      * a marker on the **country name** (13 rows, mostly written 5/ although the list says 6/):
+        borderline cases — the 2018 edition's France, Sweden, Switzerland, Hungary, Kazakhstan,
+        Russia 2008, Argentina 1995, Brazil 1990, Czech Republic 1996, US 1988, plus Nicaragua
+        2018, Sri Lanka 2023, Vietnam 2022. LV count them among their 164 crises; they are kept by
+        default with source label "LV-borderline" (include_borderline=False drops them).
     Ongoing crises ("…" as end) get no end date. Unmatched country names are skipped.
     """
     p = path or SETTINGS.repo_root / LV_PATH
@@ -148,14 +167,18 @@ def laeven_valencia(path: Path | None = None) -> pd.DataFrame:
     d = d[d[2].notna() & d[2].str.strip().str[:4].str.isdigit()]
     rows = []
     for _, r in d.iterrows():
-        name = re.sub(r"\s*\d/\s*$", "", str(r[0])).strip().lower()
-        cc = by_name.get(name)
+        raw_name = str(r[0])
+        # 5/ or 6/ on the name = borderline; other markers (4/) are data notes
+        borderline = bool(re.search(r"\b[56]/\s*$", raw_name))
+        if borderline and not include_borderline:
+            continue
+        cc = by_name.get(re.sub(r"\s*\d/\s*$", "", raw_name).strip().lower())
         if cc is None:
             continue
         start = pd.Timestamp(f"{str(r[2]).strip()[:4]}-01-01")
         end_s = str(r[3]).strip()[:4]
         end = pd.Timestamp(f"{end_s}-12-31") if end_s.isdigit() else pd.NaT
-        rows.append((cc, start, end, "year", "LV", False))
+        rows.append((cc, start, end, "year", "LV-borderline" if borderline else "LV", False))
     return pd.DataFrame(rows, columns=EVENT_COLUMNS)
 
 

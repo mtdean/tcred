@@ -179,7 +179,12 @@ Suggested first models (not built):
 1. TCRED panel (situation-monitor) for the world view.
 2. ~~Laeven-Valencia workbook~~ done 2026-12-20 (2026 edition, saved by the user).
 3. Japan bankruptcies (TSR / TDB press releases only) and Korea / China corporate stress.
-4. Add the papers to knowledge/ with exact quotes (Drehmann & Juselius 2014; Drehmann, Borio &
-   Tsatsaronis 2012; Adrian, Boyarchenko & Giannone 2019; Schularick & Taylor 2012; Lo Duca et
-   al. 2017; Jordà, Schularick & Taylor 2017) and replace the paraphrases.
+4. **Done 2026-12-20** — 12 paper notes in knowledge/papers/ from full texts with verified
+   quotes (Drehmann-Juselius, Drehmann-Borio-Tsatsaronis, Schularick-Taylor, JST 2013 and 2017,
+   Mian-Sufi-Verner, Jordà 2005, Driscoll-Kraay, Kose-Otrok-Whiteman, Laeven-Valencia, Lo Duca et
+   al., Bussière-Fratzscher); module docstrings quote them. Fixes they surfaced: LV footnotes
+   (5/ on an end year = capped at 5 years, 5/ or 6/ on a name = borderline), the KOW DOI, ESRB end
+   = back-to-normal date, DJ horizons (DSR best 1-10 quarters, gap 11-20). Open from the notes:
+   DJ-style AUCs (negatives outside the 20-quarter pre-crisis window), a recession-event
+   reproduction of JST 2013, a Drehmann-Borio-Tsatsaronis financial-cycle filter.
 5. Real-time vintages: credit / GDP and NPLs are revised; the modeling tables use final data.

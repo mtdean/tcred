@@ -259,6 +259,9 @@ series_id   country   sector   concept   unit   period   value   source
 - **Header row:** the first row after the header holds explanatory notes and is skipped.
 - **COVID:** a 2020-03 COVID episode is listed for every country. It is flagged (`covid=True`) and
   excluded from modeling targets.
+- **End date:** since 2026-12-20 this is the "System back to 'normal'" date, not the end of crisis
+  management. That way `crisis_indicator` masks the post-crisis adjustment too, as Lo Duca et al.
+  (2017 p. 12) intend.
 
 ## 10. Laeven-Valencia systemic banking crises (`crises.py`, `laeven_valencia()`)
 
@@ -271,11 +274,20 @@ series_id   country   sector   concept   unit   period   value   source
   download it again in a browser and put it there**; without it, EM countries have no crisis labels.
 - **Parsing:** the sheet "Crisis Resolution and Outcomes" has one row per crisis, with Country
   (column 0), Start (column 2) and End (column 3).
-  - Footnote markers such as `Brazil 5/` and `1994 5/` are stripped.
+  - **Footnotes**, verified 2026-12-20 in the file's XML (openpyxl's read-only mode truncates that
+    cell): "5/ We truncate the duration of crises at 5 years, starting with the first crisis year."
+    and "6/ Borderline cases."
+  - **5/ on an end year** (56 rows) means the duration was capped at 5 years, so the end is a
+    lower bound. The end date is kept.
+  - **5/ or 6/ on a country name** (13 rows) marks a borderline case. These are kept and labelled
+    `LV-borderline`; `laeven_valencia(include_borderline=False)` drops them. Other markers on names
+    (for example Armenia's 4/) are data notes, not status.
   - An end of "…" means the crisis is ongoing, so there is no end date.
   - Twelve country names need aliases (`LV_ALIASES`): Korea, Russia, Vietnam, Türkiye, and so on.
-- **Caveat:** the file truncates its footnote text. In the 2018 edition, 5/ marked borderline
-  systemic cases (France, Sweden, Switzerland 2008; US 1988). These are kept as crises.
+- **Definition** (2018 p. 4): "a banking crisis as an event that meets two conditions: 1)
+  Significant signs of financial distress in the banking system … 2) Significant banking policy
+  intervention measures in response to significant losses in the banking system." Full thresholds
+  are in `knowledge/papers/laeven-valencia-2018.md`.
 
 ## Merging the crisis databases
 

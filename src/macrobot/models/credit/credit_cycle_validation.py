@@ -5,11 +5,15 @@ Status: **experimental**. Reported by `scripts/validate_intl.py` → docs/intern
 
 1. Schularick & Taylor (2012), "Credit Booms Gone Bust", *AER* 102(2): on the JST annual panel,
    lagged real loan growth predicts systemic banking crises. Pooled logit of `y_crisis` on five
-   lags of Δlog real loans; stylised target: AUC clearly above 0.5 (their reported AUROCs for the
-   credit-growth models are around 0.7 — the exact table values go into knowledge/ when the paper
-   is added; here the test is AUC ≥ 0.62 in-sample and coefficients summing positive).
-2. Drehmann & Juselius (2014), *IJF* 30(3): the credit-to-GDP gap is the best early-warning
-   indicator 2-5 years ahead and the debt service ratio 1-2 years ahead. Univariate AUCs on the
+   lags of Δlog real loans; their Table 3 (NBER WP 15512 draft) reports AUROC 0.659 pooled and
+   0.697 with country effects — "for our baseline model AUROC=0.697 with a standard error of just
+   0.039" (p. 20); 0.674 for post-1983 rolling forecasts (p. 21). Test here: AUC ≥ 0.62 in-sample
+   and lag coefficients summing positive (knowledge/papers/schularick-taylor-2012.md).
+2. Drehmann & Juselius (2014), *IJF* 30(3): "The credit-to-GDP gap is the best indicator at longer
+   horizons, whereas the DSR dominates at shorter horizons." (BIS WP 421 p. 1; DSR best 1-10
+   quarters ahead, gap 11-20; their AUCs: gap 0.80-0.86, DSR 0.94 falling to 0.62 by 20 quarters;
+   knowledge/papers/drehmann-juselius-2014.md — their negatives exclude the whole 20-quarter
+   pre-crisis window, ours do not, which lowers our gap AUC). Univariate AUCs on the
    quarterly panel of real-time (expanding z, lagged) features for crises 5-12 and 1-4 quarters
    ahead. `f_` = raw (lagged) value, `z_` = expanding z-score. Stylised targets: DSR deviation
    from its own mean (z_dsr_*) AUC ≥ 0.7 at 1-4 quarters; raw credit gap AUC > 0.6 at both

@@ -4,7 +4,10 @@ Status: **experimental**. Design follows Kose, Otrok & Whiteman (2003), "Interna
 Cycles: World, Region, and Country-Specific Factors", *AER* 93(4) — each series is driven by a
 world factor, a country factor and an idiosyncratic term — estimated here by alternating least
 squares on an unbalanced panel instead of Bayesian MCMC (no regional level; fast, deterministic).
-Stylised-fact check: the world stress factors peak in the 2008-10 global financial crisis.
+Stylised-fact check: the world stress factors peak in the 2008-10 global financial crisis. For
+scale: "the world factor (the world business cycle) accounts for almost 15 percent of aggregate
+variation in output growth" (KOW manuscript p. 16; G7 37 %); our world shares are 12-23 %
+(knowledge/papers/kose-otrok-whiteman-2003.md).
 
 Data: the cycle model's signals (models/credit/global_credit_cycle.py): every indicator as a z-score
 against its country's own history, signed so positive = more build-up / more stress, averaged
@@ -210,7 +213,7 @@ class GlobalLocalFactorModel(MacroModel):
     model_id = "global_local_factors"
     paper = PaperRef("Kose, Otrok & Whiteman", 2003,
                      "International Business Cycles: World, Region, and Country-Specific Factors",
-                     "https://doi.org/10.1257/000282803769206296")
+                     "https://doi.org/10.1257/000282803769206278")
 
     def __init__(self, config: GlobalLocalConfig | None = None) -> None:
         self.config: GlobalLocalConfig = config or GlobalLocalConfig()

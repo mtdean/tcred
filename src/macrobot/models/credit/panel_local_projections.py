@@ -1,9 +1,12 @@
 """Panel local projections: how credit build-up translates into credit losses across countries.
 
 Status: **experimental**. Reproduction target (stylised fact): Mian, Sufi & Verner (2017),
-"Household Debt and Business Cycles Worldwide", *QJE* 132(4) — a rise in household debt to GDP
-over three years predicts a rise in unemployment over the following years across ~30 countries
-(paraphrase; exact numbers go into knowledge/ when the paper is added). Tested as: the household
+"Household Debt and Business Cycles Worldwide", *QJE* 132(4): "An increase in the household debt
+to GDP ratio in the medium run predicts lower subsequent GDP growth, higher unemployment, and
+negative growth forecasting errors in a panel of 30 countries from 1960 to 2012." (abstract); "A
+one standard deviation increase in [the 3-year change in household debt / GDP] (6.2%) predicts
+0.82 percentage point higher unemployment rate" (2016 draft p. 19). Ours: +0.98 pp at 12 quarters
+per pooled SD (knowledge/papers/mian-sufi-verner-2017.md). Tested as: the household
 credit / GDP coefficient on the 12-quarter-ahead unemployment change is positive and significant.
 
 Method (Jordà 2005, "Estimation and Inference of Impulse Responses by Local Projections", *AER*
@@ -24,8 +27,10 @@ Method (Jordà 2005, "Estimation and Inference of Impulse Responses by Local Pro
                 core_boom  core + max(household credit build-up − 1 SD, 0): a hinge that lets
                            the household-credit effect steepen in large booms — the state
                            dependence of Jordà, Schularick & Taylor (2013), "When Credit Bites
-                           Back", *JMCB* 45(s2) (paraphrase: recessions preceded by credit booms
-                           are deeper). A positive hinge coefficient = convex losses in booms.
+                           Back", *JMCB* 45(s2): "more credit-intensive expansions tend to be
+                           followed by deeper recessions and slower recoveries" (abstract). The
+                           hinge itself is ours (they condition on recession events). A positive
+                           hinge coefficient = convex losses in booms.
     controls  L lags of the target's quarterly change; country fixed effects α_i^h (within
               transformation)
     inference Driscoll-Kraay standard errors (Driscoll & Kraay 1998): robust to heteroskedasticity,

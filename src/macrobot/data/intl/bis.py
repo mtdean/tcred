@@ -20,10 +20,11 @@ countries and the full history). This source reads four of them:
 <CC> is the BIS code: ISO alpha-2 for countries, plus aggregates (XM euro area, 5R advanced
 economies, 4T emerging markets, G2 G20, 5A all reporting, XW world).
 
-Why these: the credit gap is the Basel III countercyclical-buffer guide and the best 3-5 year
-early-warning indicator of banking stress; the DSR is the best 1-2 year one (Drehmann & Juselius
-2014, "Evaluating early warning indicators of banking crises: Satisfying policy requirements",
-*IJF* 30(3); paraphrase, the exact quote goes into knowledge/ when the paper is added). The
+Why these: the credit gap is the Basel III countercyclical-buffer guide, and with the DSR it is
+the BIS early-warning pair. Drehmann & Juselius (2014, *IJF* 30(3); BIS WP 421 p. 1): "The
+credit-to-GDP gap is the best indicator at longer horizons, whereas the DSR dominates at shorter
+horizons." — in their Table A2 (p. 32): "Highest AUC for horizon -1 to -10 is DSR and from -11 to
+-20 the credit-to-GDP gap" (quarters). Note: knowledge/papers/drehmann-juselius-2014.md. The
 household vs corporate splits of credit and DSR separate the consumer from the corporate cycle.
 """
 from __future__ import annotations

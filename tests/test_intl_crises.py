@@ -63,3 +63,21 @@ def test_laeven_valencia_2026_layout(tmp_path):
     assert ev.loc["BR", "end"] == pd.Timestamp("1994-12-31")
     assert pd.isna(ev.loc["LK", "end"])
     assert laeven_valencia(tmp_path / "missing.xlsx").empty
+
+
+def test_laeven_valencia_borderline_marker_only_on_5_or_6(tmp_path):
+    import openpyxl
+
+    from macrobot.data.intl.crises import laeven_valencia
+
+    wb = openpyxl.Workbook()
+    ws = wb.create_sheet("Crisis Resolution and Outcomes")
+    ws.append(["Country", None, "Start", "End"])
+    ws.append(["Armenia 4/", None, "1994", "1994"])
+    ws.append(["France 5/", None, "2008", "2009"])
+    ws.append(["Vietnam 6/", None, "2022", "…"])
+    p = tmp_path / "lv.xlsx"
+    wb.save(p)
+    ev = laeven_valencia(p).set_index("country")["sources"].to_dict()
+    assert ev == {"AM": "LV", "FR": "LV-borderline", "VN": "LV-borderline"}
+    assert set(laeven_valencia(p, include_borderline=False)["country"]) == {"AM"}

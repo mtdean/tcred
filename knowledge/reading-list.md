@@ -141,6 +141,23 @@ Deep notes (when written) live in `knowledge/papers/<slug>.md`. Build order foll
 
 ---
 
+## E. International credit cycles and crises  *(added 2026-12-20; notes in papers/)*
+
+| Paper | Note | Used in |
+|---|---|---|
+| Drehmann & Juselius (2014) — early warning indicators: credit gap vs DSR | `papers/drehmann-juselius-2014.md` | `credit_cycle_validation.py`, `global_credit_cycle.py` |
+| Drehmann, Borio & Tsatsaronis (2012) — the financial cycle (credit + property prices, ~16 years) | `papers/drehmann-borio-tsatsaronis-2012.md` | `global_credit_cycle.py`; build target: a band-pass / turning-point financial-cycle module |
+| Schularick & Taylor (2012) — Credit Booms Gone Bust | `papers/schularick-taylor-2012.md` | `crisis_logit.py` (reproduced, AUC 0.68 vs 0.697) |
+| Jordà, Schularick & Taylor (2017) — Macrofinancial History and the New Business Cycle Facts (the JST database) | `papers/jorda-schularick-taylor-2017.md` | `data/intl/crises.py` |
+| Jordà, Schularick & Taylor (2013) — When Credit Bites Back | `papers/jorda-schularick-taylor-2013.md` | `panel_local_projections.py` (boom hinge, `jst_lp`) |
+| Mian, Sufi & Verner (2017) — Household Debt and Business Cycles Worldwide | `papers/mian-sufi-verner-2017.md` | `panel_local_projections.py` (reproduced: sign and size) |
+| Jordà (2005) — local projections | `papers/jorda-2005-local-projections.md` | `panel_local_projections.py` |
+| Driscoll & Kraay (1998) — panel HAC errors | `papers/driscoll-kraay-1998.md` | `panel_local_projections.driscoll_kraay` (matches statsmodels to 1e-15) |
+| Kose, Otrok & Whiteman (2003) — world / region / country factors | `papers/kose-otrok-whiteman-2003.md` | `global_local_factors.py` |
+| Laeven & Valencia (2018, 2026) — systemic banking crises database | `papers/laeven-valencia-2018.md` | `data/intl/crises.py` |
+| Lo Duca et al. (2017) — ESRB European financial crises database | `papers/lo-duca-et-al-2017.md` | `data/intl/crises.py` |
+| Bussière & Fratzscher (2006) — post-crisis bias in early-warning models | `papers/bussiere-fratzscher-2006.md` | `crisis_logit.py` (post-crisis years dropped) |
+
 ## Build candidates — status
 1. **A1 ACM (2013)** — deep note `papers/adrian-crump-moench-2013.md` ✅; **model
    implemented** (`models/term_structure/acm.py`), synthetic test passing.

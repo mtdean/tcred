@@ -1,9 +1,12 @@
 """Crisis logit on the long-run JST panel, scored on today's quarterly data.
 
 Status: **experimental**. Reproduction target: Schularick & Taylor (2012), "Credit Booms Gone
-Bust", *AER* 102(2) — lagged real loan growth predicts systemic banking crises (paraphrase; their
-credit-only models report AUROCs around 0.7, exact table values to be added in knowledge/).
-Tested: spec `st` in-sample AUC ≥ 0.62 with a positive sum of lag coefficients.
+Bust", *AER* 102(2): "credit growth is a powerful predictor of financial crises, suggesting that
+such crises are “credit booms gone wrong”" (abstract); "for our baseline model AUROC=0.697 with a
+standard error of just 0.039" (NBER WP draft p. 20; pooled 0.659, Table 3; post-1983 rolling
+out-of-sample 0.674, p. 21). Ours: 0.681 in-sample, 0.670 expanding-window — within one standard
+error (knowledge/papers/schularick-taylor-2012.md). Tested: spec `st` AUC ≥ 0.62 with a positive
+sum of lag coefficients.
 
 Data: JST Macrohistory R6 (data/intl/crises.py), 18 advanced economies, annual, World Wars
 dropped. Outcome y_t = 1 if a JST systemic banking crisis starts in t+1 .. t+`horizon`. Years in
