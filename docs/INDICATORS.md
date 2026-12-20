@@ -246,6 +246,17 @@ All surface through the existing `GET /api/fred/latest` and `GET /api/fred/histo
 
 **Frontend** (`MacroPage` → `DashboardPanels.tsx`): Recession Probability panel overlays all three 12-mo probits; new Consumer Stress (CFSI), Sahm Rule, Near-Term Forward Spread, Credit Impulse, and Flow-into-Delinquency panels.
 
+**corp-credit series** (`plugins/corpcredit.py`, from the sibling `../corp-credit` warehouse; definitions live in corp-credit's `src/corpcredit/models/tcred_export.py`):
+- `CC_BDC_NONACCRUAL_REPORTED` / `_FLAGGED` — BDC non-accruals as % of fair value (SEC BDC financial-statement data sets), quarterly.
+- `CC_BDC_DEFAULT_HARD` / `_BROAD` — annualised trailing-4Q default rate on ~BDC loan positions. Hard = first non-accrual; broad = hard or bad-PIK onset (PIK & mark < 90). Two definitions because good PIK (sponsor-agreed, priced near par) and bad PIK (distressed toggle) can't always be told apart. Hard is a lower bound.
+- `CC_FJC_CH11`, `CC_FJC_CH11_GE10M`, `CC_FJC_CH7` — business bankruptcy filings per month (Federal Judicial Center IDB).
+- `CC_WARN_NOTICES` — WARN layoff notices per month, ~40 states (Big Local News).
+- `CC_SNC_CRITICIZED` / `_CLASSIFIED` — Shared National Credit review, % of commitments (annual).
+- `CC_Z1_*` — Fed Z.1 holders of corporate loans (CLOs, finance companies, other financials), USD bn.
+- `CC_Z_DEFAULT_IMPLIED`, `CC_Z_BLEND`, `CC_Z_PRIVATE`, `CC_Z_MM` — the credit-cycle factor (Vasicek systematic Z, negative = stress). DEFAULT_IMPLIED inverts bank C&I charge-offs; BLEND adds SLOOS, spreads, NFCI, fund and SBA indicators; PRIVATE inverts the BDC hard/broad default rates (trailing 4Q because 10-K quarters disclose more); MM = mean(BLEND, PRIVATE), the factor corp-credit's `current_mm` scenario starts from. 2026Q3: BLEND ≈ 0.0, PRIVATE ≈ −1.1, MM ≈ −0.5.
+- `CC_COV_LITE_SHARE` — share of EDGAR-filed credit agreements that are covenant-lite (public borrowers, annual).
+Scorecards: Leveraged — `CC_BDC_NONACCRUAL_REPORTED`, `CC_FJC_CH11_GE10M`, `CC_Z_BLEND`, `CC_BDC_DEFAULT_HARD`, `CC_Z_MM`; SMB — `CC_FJC_CH7`, `CC_WARN_NOTICES`.
+
 ## Suggested next builds (in order)
 1. ~~**CFSI v2** — extend the component history pre-2015 (longer FRED fetch window) so the z-score baseline spans the GFC; consider a PCA weighting instead of equal-weight.~~ **Done** — `compute_cfsi()` now fetches its FRED components from 1999 (common window ~2004+, GFC included) and weights them by the first principal component (numpy `eigh`).
 2. **ABS spread momentum v2** — a spread-vs-prior-quarter delta per segment/seniority (a true momentum z-score), and widen coverage to credit-card/student/equipment shelves. The `get_abs_spread_momentum()` series is the starting point.

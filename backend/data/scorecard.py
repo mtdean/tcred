@@ -250,6 +250,12 @@ _SMB_SPECS: list[dict] = [
      "orient": -1, "trend_obs": 3, "source": "nfib"},
     {"id": "NFIB_LOAN_AVAILABILITY", "label": "NFIB Loan Availability (net)", "unit": "%",
      "orient": -1, "trend_obs": 3, "source": "nfib"},
+    # corp-credit plugin (plugins/corpcredit.py; series defined in corp-credit models/tcred_export.py):
+    # FJC business filings, WARN notices.
+    {"id": "CC_FJC_CH7", "label": "Business Ch 7 Filings / Month (FJC)", "unit": "",
+     "orient": +1, "trend_obs": 3, "source": "corp-credit"},
+    {"id": "CC_WARN_NOTICES", "label": "WARN Layoff Notices / Month", "unit": "",
+     "orient": +1, "trend_obs": 3, "source": "corp-credit"},
 ]
 
 
@@ -276,6 +282,19 @@ _LEVERAGED_SPECS: list[dict] = [
      "source": "market"},
     {"id": "mkt_BKLN", "label": "Lev-Loan ETF 3M Return (BKLN)", "unit": "%",
      "orient": -1, "trend_obs": 21, "yoy_obs": 63, "source": "market"},
+    # corp-credit plugin (plugins/corpcredit.py): defaults side of the book. CC_BDC_DEFAULT_HARD = trailing-4Q
+    # non-accrual onset rate on BDC positions (a lower bound); CC_Z_MM = middle-market cycle factor (bank blend +
+    # BDC private-credit reading), the input to corp-credit's `current_mm` scenario.
+    {"id": "CC_BDC_NONACCRUAL_REPORTED", "label": "BDC Non-Accruals (% FV)", "unit": "%",
+     "orient": +1, "trend_obs": 1, "source": "corp-credit"},
+    {"id": "CC_FJC_CH11_GE10M", "label": "Ch 11 Filings ≥ $10M / Month (FJC)", "unit": "",
+     "orient": +1, "trend_obs": 3, "source": "corp-credit"},
+    {"id": "CC_Z_BLEND", "label": "Credit Cycle Factor Z (corp-credit)", "unit": "",
+     "orient": -1, "trend_obs": 1, "source": "corp-credit"},
+    {"id": "CC_BDC_DEFAULT_HARD", "label": "BDC Default Rate, Hard (% / yr)", "unit": "%",
+     "orient": +1, "trend_obs": 1, "source": "corp-credit"},
+    {"id": "CC_Z_MM", "label": "Middle-Market Cycle Factor Z (corp-credit)", "unit": "",
+     "orient": -1, "trend_obs": 1, "source": "corp-credit"},
 ]
 
 

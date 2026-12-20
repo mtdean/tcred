@@ -119,6 +119,18 @@ restart it is scheduled, refreshable via `POST /api/jobs/run/{id}`, listed at
 **Custom Sources** — no scheduler, route, or frontend changes. Start from
 `plugins/_example_treasury_rates.py`; the guide is [`plugins/README.md`](plugins/README.md).
 
+### corp-credit series — `plugins/corpcredit.py`
+
+The sibling repo `../corp-credit` (corporate credit warehouse + loan-level loss engine) writes
+`data/dashboard_export/tcred_series.json` in its daily job (`corpcredit export-tcred`). This plugin turns it
+into eight Macro-tab panels (`CC_*` series): BDC non-accruals, private-credit default rates (hard = non-accrual
+onset; broad = + bad-PIK onset, PIK marked < 90), FJC business bankruptcies, WARN notices, Shared National
+Credit, Z.1 holders of corporate loans, the credit-cycle factor (bank blend `CC_Z_BLEND`, BDC private-credit
+reading `CC_Z_PRIVATE`, middle-market blend `CC_Z_MM`; negative = stress), and the cov-lite share. Seven of the
+series also feed the Leveraged and SMB scorecards (`"source": "corp-credit"` in `backend/data/scorecard.py`).
+Set `CORPCREDIT_EXPORT` in `.env` if the repos are not siblings; restart after corp-credit adds a panel. Series
+are defined in corp-credit (`src/corpcredit/models/tcred_export.py`); this repo never imports corp-credit.
+
 ---
 
 ## Usage
