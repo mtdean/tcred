@@ -74,3 +74,18 @@ def test_jst_annual_panel_growth_and_wars():
     assert np.isclose(r.loc[1906, "dl_real_loans"], 100 * np.log(raw.loc[1, "tloans"] /
                                                                   raw.loc[0, "tloans"]))
     assert np.isclose(r.loc[1912, "dl_real_loans_l1"], r.loc[1911, "dl_real_loans"])
+
+
+def test_quarters_to_crisis_and_dj_negatives():
+    from macrobot.models.credit.credit_cycle_validation import quarters_to_crisis
+
+    q = pd.DataFrame({"country": "ES", "quarter": pd.date_range("2000-03-31", "2012-12-31",
+                                                                freq="QE")})
+    ev = EVENTS.assign(start=pd.Timestamp("2008-02-01"))
+    ev = pd.concat([ev, ev.assign(country="FR", start=pd.Timestamp("2020-03-01"), covid=True)])
+    t = quarters_to_crisis(q, ev).set_index("quarter")
+    assert t.loc[pd.Timestamp("2007-12-31"), "ttc"] == 1
+    assert t.loc[pd.Timestamp("2003-03-31"), "ttc"] == 20
+    assert not t.loc[pd.Timestamp("2006-03-31"), "clean_neg"]   # inside the 20-quarter run-up
+    assert t.loc[pd.Timestamp("2002-12-31"), "clean_neg"]      # 21 quarters before
+    assert t.loc[pd.Timestamp("2008-09-30"), "in_crisis"]

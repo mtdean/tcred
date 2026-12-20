@@ -126,7 +126,67 @@ def loco_ols(q: pd.DataFrame, target: str, features: list[str]) -> dict:
             "corr": float(np.corrcoef(y[ok], pred.to_numpy()[ok])[0, 1])}
 
 
-def run(q: pd.DataFrame, a: pd.DataFrame) -> dict:
+DJ_FEATURES = ["f_credit_gap_any", "z_dsr_pnfs", "z_dsr_hh", "f_credit_gdp_hh", "z_credit_gdp_hh"]
+DJ_REPORTED = {"f_credit_gap_any": "gap 0.83-0.86 (h 1-10), 0.80-0.85 (h 11-20)",
+               "z_dsr_pnfs": "DSR 0.94 (h 1) falling to 0.62 (h 20)"}
+
+
+def quarters_to_crisis(q: pd.DataFrame, events: pd.DataFrame, post_q: int = 8,
+                       window_q: int = 20) -> pd.DataFrame:
+    """Per row: quarters until the next non-COVID crisis start (`ttc`, NaN if none ahead), whether
+    the row sits in a crisis or its `post_q` quarters after the start (`in_crisis`), and whether a
+    clean negative is observable (`clean_neg`: no crisis within `window_q` quarters AND that window
+    lies inside the databases' coverage)."""
+    ev = events[~events["covid"]]
+    last_known = events["start"].max()
+    out = q[["country", "quarter"]].copy()
+    out["ttc"] = np.nan
+    out["in_crisis"] = False
+    covered = set(events["country"])
+    for cc, idx in out.groupby("country").groups.items():
+        if cc not in covered:
+            continue
+        qs = out.loc[idx, "quarter"]
+        starts = sorted(ev.loc[ev["country"] == cc, "start"])
+        ttc = pd.Series(np.nan, index=idx)
+        inc = pd.Series(False, index=idx)
+        for st in starts:
+            sq = st + pd.offsets.QuarterEnd(0)
+            h = ((sq.year - qs.dt.year) * 4 + (sq.quarter - qs.dt.quarter)).astype(float)
+            ahead = h > 0
+            ttc[ahead] = np.fmin(ttc[ahead].fillna(np.inf), h[ahead]).replace(np.inf, np.nan)
+            inc |= (h <= 0) & (h > -post_q - 1)
+        out.loc[idx, "ttc"] = ttc
+        out.loc[idx, "in_crisis"] = inc
+    horizon_ok = out["quarter"] <= last_known - pd.offsets.QuarterEnd(window_q)
+    out["clean_neg"] = (out["country"].isin(covered) & ~out["in_crisis"]
+                        & ((out["ttc"] > window_q) | (out["ttc"].isna() & horizon_ok)))
+    return out
+
+
+def dj_style_auc(q: pd.DataFrame, events: pd.DataFrame, features: list[str] | None = None,
+                 horizons: range = range(1, 21)) -> pd.DataFrame:
+    """Drehmann & Juselius (2014) design: one AUC per horizon h — positives are rows exactly h
+    quarters before a crisis start, negatives are rows with no crisis within 20 quarters (and not in
+    a crisis or its 8 following quarters). Our earlier crisis_1_4 / 5_12 AUCs counted quarters 5-12
+    before a crisis as negatives for the 1-4 target, which pulls AUCs down."""
+    t = quarters_to_crisis(q, events)
+    rows = []
+    for f in features or DJ_FEATURES:
+        if f not in q:
+            continue
+        x = q[f].to_numpy(dtype=float)
+        neg = t["clean_neg"].to_numpy() & np.isfinite(x)
+        for h in horizons:
+            pos = (t["ttc"].to_numpy() == h) & ~t["in_crisis"].to_numpy() & np.isfinite(x)
+            sel = pos | neg
+            y = pos[sel].astype(float)
+            rows.append({"feature": f, "h": h, "auc": auc(x[sel], y), "n_pos": int(pos.sum()),
+                         "n_neg": int(neg.sum())})
+    return pd.DataFrame(rows)
+
+
+def run(q: pd.DataFrame, a: pd.DataFrame, events: pd.DataFrame | None = None) -> dict:
     st = schularick_taylor(a)
     ew = early_warning(q)
     crisis = [loco_logit(q, t, ["rt_B_household", "rt_B_corporate"])
@@ -136,5 +196,8 @@ def run(q: pd.DataFrame, a: pd.DataFrame) -> dict:
         for feats in (["rt_B_household", "rt_B_corporate"],
                       ["rt_B_household", "rt_B_corporate", "rt_S_household", "rt_S_corporate"]):
             cont.append(loco_ols(q, t, feats))
-    return {"schularick_taylor": st, "early_warning": ew, "crisis_baselines": crisis,
-            "continuous_baselines": cont}
+    out = {"schularick_taylor": st, "early_warning": ew, "crisis_baselines": crisis,
+           "continuous_baselines": cont}
+    if events is not None:
+        out["dj_style"] = dj_style_auc(q, events)
+    return out
