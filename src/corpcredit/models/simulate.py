@@ -4,7 +4,8 @@ One latent variable per borrower-month: A = √ρ·C + √(1−ρ)·ε, C = (w_m
 Default when A < Φ⁻¹(h_t) (h_t = monthly hazard from the loan's cohort curve), so a deterministic M path is the
 Vasicek PIT conditioning and a stochastic M reproduces the TTC curves. Survivors migrate on the same latent draw
 through CreditMetrics thresholds of the monthly generator (default column removed). Facilities of one borrower
-share ε, so they default together. EAD = funded (+PIK accretion, −amortisation) + CCF × undrawn. LGD from a
+share ε, so they default together. Each default is HARD with probability p_hard (middle market: PIK_SPLIT; else 1) or SOFT
+(bad PIK that never turns hard; LGD × soft_severity) — the default rate is the broad definition, hard defaults the strict one. EAD = funded (+PIK accretion, −amortisation) + CCF × undrawn. LGD from a
 mixture (near-full recovery with prob p_full, else Beta(mean, sd)) whose mean moves with the systematic factor
 (Frye-Jacobs-style, k·sd per unit of −M). Recovery is paid `lag` months after default. Prepayment hazard = CPR
 × incentive(loan spread − market spread of current rating), par plus call premium inside the call window.
@@ -45,6 +46,7 @@ class SimResult:
     initial_value: float
     inputs: dict
     weights: np.ndarray | None = None   # (S,) importance-sampling weights (mean 1); None = equal
+    default_kind: np.ndarray | None = None  # (S, n) int8: 0 none, 1 hard default, 2 soft default (bad PIK that never turns hard)
 
 
 def _industry_codes(L: pd.DataFrame) -> np.ndarray:
@@ -114,7 +116,8 @@ def simulate(tape: Tape, params: ParameterSet, scenario: Scenario, sims: int = 2
     alive = np.ones((sims, n), bool)
     state = np.tile(inp["state0"], (sims, 1))                        # letter index 0..K-2
     default_month = np.full((sims, n), -1, np.int16); prepay_month = np.full((sims, n), -1, np.int16)
-    loss = np.zeros((sims, n)); ead_def = np.zeros((sims, n))
+    loss = np.zeros((sims, n)); ead_def = np.zeros((sims, n)); kind = np.zeros((sims, n), np.int8)
+    p_hard, soft_sev = inp["p_hard"], inp["soft_severity"]
     cf_int = np.zeros((sims, Tlag)); cf_prin = np.zeros((sims, Tlag)); cf_rec = np.zeros((sims, Tlag))
     mtm = np.zeros((sims, T)); bal = np.zeros((sims, T)); rating_hist = np.zeros((sims, T, K), np.int32)
     t_mix = None
@@ -151,6 +154,9 @@ def simulate(tape: Tape, params: ParameterSet, scenario: Scenario, sims: int = 2
             lgd_draw = beta_dist.ppf(np.clip(u, 1e-6, 1 - 1e-6), a, b)
             full = rng.random((sims, n)) < lgd_pfull[None, :]
             lgd_draw = np.where(full, rng.uniform(0.0, 0.05, (sims, n)), lgd_draw)
+            hard = rng.random((sims, n)) < p_hard[None, :]
+            lgd_draw = np.where(hard, lgd_draw, lgd_draw * soft_sev[None, :])
+            kind = np.where(dflt, np.where(hard, 1, 2), kind).astype(np.int8)
             l = ead * lgd_draw
             loss = np.where(dflt, l, loss); ead_def = np.where(dflt, ead, ead_def)
             default_month = np.where(dflt, t, default_month)
@@ -199,4 +205,4 @@ def simulate(tape: Tape, params: ParameterSet, scenario: Scenario, sims: int = 2
     init_val = float((funded0 * price0).sum())
     return SimResult(tape=tape, scenario=scenario, months=T, sims=sims, cf=cf, cf_interest=cf_int, cf_principal=cf_prin, cf_recovery=cf_rec,
                      loss=loss, ead_at_default=ead_def, default_month=default_month, prepay_month=prepay_month, mtm=mtm, balance=bal,
-                     rating_hist=rating_hist, systematic=M, initial_value=init_val, inputs=inp, weights=weights)
+                     rating_hist=rating_hist, systematic=M, initial_value=init_val, inputs=inp, weights=weights, default_kind=kind)

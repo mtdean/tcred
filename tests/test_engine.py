@@ -51,8 +51,30 @@ def test_middle_market_multiplier_and_lgd_haircut(ps):
     m = simulate(_tape(segment="middle_market"), ps, scenarios.named("ttc", 12), sims=800, seed=4, horizon_months=12)
     assert (m.default_month >= 0).mean() > (b.default_month >= 0).mean() * 1.15
     lgd_b = np.nanmean(np.where(b.default_month >= 0, b.loss / np.maximum(b.ead_at_default, 1), np.nan))
-    lgd_m = np.nanmean(np.where(m.default_month >= 0, m.loss / np.maximum(m.ead_at_default, 1), np.nan))
+    lgd_m = np.nanmean(np.where(m.default_kind == 1, m.loss / np.maximum(m.ead_at_default, 1), np.nan))   # hard defaults only
     assert lgd_m > lgd_b + 0.05
+    assert (b.default_kind != 2).all()                                    # BSL: agency definition, every default hard
+
+
+def test_middle_market_two_default_definitions(ps):
+    from corpcredit.models.params import PIK_SPLIT
+    m = simulate(_tape(n=60, segment="middle_market"), ps, scenarios.named("ttc", 24), sims=600, seed=8, horizon_months=24)
+    d = m.default_kind[m.default_month >= 0]
+    share_hard = (d == 1).mean()
+    assert abs(share_hard - PIK_SPLIT[0]["p_hard_given_broad"]) < 0.05
+    soft = np.where(m.default_kind == 2, m.loss / np.maximum(m.ead_at_default, 1), np.nan)
+    hard = np.where(m.default_kind == 1, m.loss / np.maximum(m.ead_at_default, 1), np.nan)
+    assert np.nanmean(soft) < 0.6 * np.nanmean(hard)
+    out = metrics.summarize(m)
+    assert out["defaults"]["hard"]["annualized_default_rate_pct"] < out["defaults"]["annualized_default_rate_pct"]
+
+
+def test_good_pik_raises_pd(ps):
+    doc = {"as_of": "2026-01-01", "loans": [
+        {"loan_id": "C", "borrower": "C", "segment": "middle_market", "facility_type": "term_loan", "lien": "first", "par": 1e6, "spread_bps": 550, "maturity": "2031-01-01", "rating": "B"},
+        {"loan_id": "P", "borrower": "P", "segment": "middle_market", "facility_type": "term_loan", "lien": "first", "par": 1e6, "spread_bps": 550, "pik_bps": 200, "maturity": "2031-01-01", "rating": "B"}]}
+    h = ps.loan_inputs(tape_from_dict(doc).loans, 12)["hazard"]
+    assert h[1].sum() > 1.8 * h[0].sum()
 
 
 def test_no_default_cashflows_recover_coupon(ps):

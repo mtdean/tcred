@@ -49,6 +49,14 @@ CPR_DEFAULTS = {"bsl": (0.20, "LCD repayment rate 15.8% TTM Sep-2023 trough, 20.
                 "middle_market": (0.15, "judgement: MM loans run 3-4 yrs"), "small_business": (0.10, "SBA PIF timing")}
 RECOVERY_LAG = {"bsl": (15, "Moody's URD: 15 months avg in bankruptcy"), "middle_market": (12, "URD + out-of-court/LME faster"),
                 "large_corporate": (15, "URD"), "small_business": (24, "SBA liquidation timing")}
+# Two default definitions (models/pik.py, `corpcredit pik`): the middle-market PD anchors (MM_PD_MULT, SEGMENT_LEVEL_1Y) are BROAD — they
+# include PIK amendments, as the private-credit indices do. Each simulated middle-market default is HARD (non-accrual / bankruptcy /
+# payment default / distressed exchange: full LGD draw) with probability p_hard_given_broad, else SOFT (bad PIK that never turns hard:
+# LGD × soft_severity). Other segments' anchors are agency / SBA definitions: all defaults hard.
+PIK_SPLIT = ({"p_hard_given_broad": 0.55, "soft_severity": 0.38},
+             "BDC positions 2022-2026 (`corpcredit pik`): hard 2.1 %/yr vs broad (hard + bad-PIK onset, PIK marked < 90) 3.7 %/yr; 14 % of bad-PIK "
+             "onsets turn non-accrual within 8 quarters => 55 % of broad events are hard; soft events lose a median 17 pts of mark vs 44 pts at a hard flag")
+PIK_GOOD_PD_MULT = (2.0, "BDC positions: PIK marked >= 90 has 2-3x the 8-quarter bad-outcome rate of cash-pay positions at the same mark (`corpcredit pik`)")
 MM_PD_MULT = (1.3, "MM credit estimates default 1.2-1.5x agency B after DE/PIK amendments: Moody's 4.0/5.8%, Fitch PMR; see calibration sheet")
 # market spread by letter rating, bps over SOFR, for mark-to-market and prepay incentive. Judgement defaults; a run can pass a curve.
 MARKET_SPREAD_BPS = {"AAA": 100, "AA": 125, "A": 150, "BBB": 225, "BB": 325, "B": 475, "CCC/C": 1000, "D": 0}
@@ -170,6 +178,7 @@ class ParameterSet:
     market_spread_bps: dict = field(default_factory=lambda: dict(MARKET_SPREAD_BPS))
     mm_pd_mult: float = MM_PD_MULT[0]
     lgd_k: float = LGD_SYSTEMATIC_K[0]
+    pik_split: bool = True                     # False: every default hard (full LGD), the pre-2026-12-19 treatment
     notes: list[str] = field(default_factory=list)
 
     @classmethod
@@ -236,6 +245,8 @@ class ParameterSet:
                 h_mkt = 1 - (1 - pd_mkt) ** (1 / 12)
                 wdecay = np.clip(1 - np.arange(T) / PRICE_PD_DECAY_MONTHS, 0, 1)
                 h = np.maximum(h, wdecay * h_mkt + (1 - wdecay) * h)
+            if float(row.get("pik_bps") or 0) > 0 and (px is None or pd.isna(px) or px >= 90) and no_override:
+                h = np.clip(h * PIK_GOOD_PD_MULT[0], 0, 0.5)   # good PIK (marked >= 90): performing but riskier than cash pay
             haz[i] = h
         lgd_mean = np.zeros(n); lgd_sd = np.zeros(n); lgd_pfull = np.zeros(n)
         for i, (_, row) in enumerate(L.iterrows()):
@@ -258,8 +269,11 @@ class ParameterSet:
         rho = np.array([float(row["ov_rho"]) if row.get("ov_rho") is not None and not pd.isna(row["ov_rho"]) else self._rho(row) for _, row in L.iterrows()])
         cpr = np.array([float(row["ov_cpr"]) if row.get("ov_cpr") is not None and not pd.isna(row["ov_cpr"]) else CPR_DEFAULTS.get(row["segment"], CPR_DEFAULTS["bsl"])[0] for _, row in L.iterrows()])
         lag = np.array([int(row["ov_recovery_lag_months"]) if row.get("ov_recovery_lag_months") is not None and not pd.isna(row["ov_recovery_lag_months"]) else RECOVERY_LAG.get(row["segment"], RECOVERY_LAG["bsl"])[0] for _, row in L.iterrows()])
+        mm = (L["segment"] == "middle_market").to_numpy()
+        p_hard = np.where(mm & self.pik_split, PIK_SPLIT[0]["p_hard_given_broad"], 1.0)
+        soft_sev = np.full(n, PIK_SPLIT[0]["soft_severity"])
         return {"state0": state0, "letters": np.array(letters), "hazard": haz, "lgd_mean": lgd_mean, "lgd_sd": lgd_sd, "lgd_pfull": lgd_pfull,
-                "ccf": ccf, "rho": rho, "cpr_annual": cpr, "recovery_lag": lag}
+                "ccf": ccf, "rho": rho, "cpr_annual": cpr, "recovery_lag": lag, "p_hard": p_hard, "soft_severity": soft_sev}
 
     def _rho(self, row) -> float:
         base = RHO_DEFAULTS.get(row["segment"], RHO_DEFAULTS["bsl"])[0]
@@ -295,6 +309,8 @@ class ParameterSet:
                {"parameter": "mm_pd_multiplier", "value": self.mm_pd_mult, "source": MM_PD_MULT[1]},
                {"parameter": "lgd_systematic_k", "value": self.lgd_k, "source": LGD_SYSTEMATIC_K[1]},
                {"parameter": "cov_lite_lgd_add", "value": COV_LITE_LGD_ADD[0], "source": COV_LITE_LGD_ADD[1]},
+               {"parameter": "pik_split", "value": PIK_SPLIT[0] if self.pik_split else "off (--all-defaults-hard)", "source": PIK_SPLIT[1]},
+               {"parameter": "pik_good_pd_mult", "value": PIK_GOOD_PD_MULT[0], "source": PIK_GOOD_PD_MULT[1]},
                {"parameter": "market_spread_bps", "value": self.market_spread_bps, "source": MARKET_SPREAD_SRC}, {"parameter": "sofr", "value": self.sofr},
                {"parameter": "seasoning_small_business", "value": SEASONING_SMALL_BUSINESS[0], "source": SEASONING_SMALL_BUSINESS[1]},
                {"parameter": "pd_by_price_bsl", "value": PD_BY_PRICE_BSL[0], "source": PD_BY_PRICE_BSL[1]},

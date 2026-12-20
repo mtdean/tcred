@@ -135,7 +135,7 @@ def write_html(out: dict, res, path: str | Path) -> Path:
     months = out["months"]
     tiles = [("Expected loss", _fmt_pct(l["expected_pct"]), f"{_fmt_pct(l['annualized_loss_rate_pct'])} p.a. · {_fmt_money(l['expected'])}"),
              ("ES 99", _fmt_pct(l["es_pct"]["99"]), f"VaR 99 {_fmt_pct(l['var_pct']['99'])} · 99.9 {_fmt_pct(l['var_pct']['99.9'])}"),
-             ("Default rate", _fmt_pct(d["annualized_default_rate_pct"]), f"{d['expected_count']:.1f} loans over {months}m · p99 {_fmt_pct(d['cum_default_rate_pct']['p99'],1)}"),
+             ("Default rate", _fmt_pct(d["annualized_default_rate_pct"]), f"broad · hard {_fmt_pct(d['hard']['annualized_default_rate_pct'])} · {d['expected_count']:.1f} loans over {months}m · p99 {_fmt_pct(d['cum_default_rate_pct']['p99'],1)}"),
              ("IRR", _fmt_pct(r["irr"]["mean"]), f"p5 {_fmt_pct(r['irr']['p5'],1)} · p95 {_fmt_pct(r['irr']['p95'],1)} · P(<0) {r['irr']['p_negative']:.1%}"),
              ("Effective borrowers", f"{dv['effective_n_borrowers']:.0f}", f"of {dv['borrower_groups']} · top-5 {dv['top5_share']:.0%} · UL/independent {dv['ul_vs_independent']:.2f}x"),
              ("Exposure", _fmt_money(out["exposure"]), f"{dv['loans']} loans · {out['sims']} paths · {out['scenario']}")]

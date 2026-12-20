@@ -107,9 +107,11 @@ def main(argv=None):
     sm.add_argument("--t-df", type=float, default=None, help="Student-t copula degrees of freedom (default Gaussian)")
     sm.add_argument("--is-shift", type=float, default=0.0, help="importance sampling: shift the systematic factor by this many sd (e.g. 1.5) for sharper 99.9%% tails")
     sm.add_argument("--json"); sm.add_argument("--html")
+    sm.add_argument("--all-defaults-hard", action="store_true", help="conservative: every default takes the full LGD draw (no soft / bad-PIK split, params.PIK_SPLIT)")
     sm.set_defaults(fn=cmd_simulate)
     sp.add_parser("calibrate", help="grounding checks on the loaded panels: SBA implied rho, SBA PD model AUC, severity").set_defaults(fn=cmd_calibrate)
     sp.add_parser("export-tcred", help="write data/dashboard_export/tcred_series.json for the situation monitor (TCRED) plugin").set_defaults(fn=cmd_export_tcred)
+    sp.add_parser("pik", help="good vs bad PIK study on BDC positions: hard / broad default rates, PIK outcomes -> data/parquet/models/pik_study.json").set_defaults(fn=cmd_pik)
     sp.add_parser("priors", help="engine priors vs public evidence -> docs/priors_evidence.md, data/parquet/models/priors_evidence.json").set_defaults(fn=cmd_priors)
     sp.add_parser("data-dictionary", help="regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per table and source)").set_defaults(fn=cmd_data_dictionary)
     sp.add_parser("mslp-match", help="match Main Street Lending Program borrowers to bankruptcy filings (CourtListener + EDGAR) -> default labels").set_defaults(fn=cmd_mslp_match)
@@ -146,6 +148,7 @@ def cmd_simulate(args):
     except Exception:
         pass
     params = ParameterSet.default(con)
+    params.pik_split = not args.all_defaults_hard
     if con is not None:
         con.close()
     T = args.months or min(int(tape.loans.term_months.max()), 120)
@@ -196,6 +199,18 @@ def cmd_export_tcred(args):
     p = tcred_export.build(con)
     con.close()
     print(f"-> {p}")
+
+
+def cmd_pik(args):
+    from .models import pik
+    con = storage.connect(read_only=True)
+    d = pik.build(con)
+    con.close()
+    for r in d["rates"]:
+        print(f"{r['year']:>5}  hard {r['hard_annual']:.2%}  broad {r['broad_annual']:.2%}  (n {r['n_hard']:,})")
+    print("threshold sensitivity:", d["threshold_sensitivity"])
+    print("engine split:", d["engine"])
+    print(f"-> {pik.OUT}")
 
 
 def cmd_priors(args):

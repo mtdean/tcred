@@ -11,6 +11,7 @@ corpcredit update [src ...]     # fetch + transform (incremental); --force rebui
 corpcredit status               # rows per table / source
 corpcredit sql "select ..."     # query the warehouse (views over data/parquet)
 corpcredit data-dictionary      # regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per source)
+corpcredit pik                  # good vs bad PIK on BDC positions: hard / broad default rates, split used by the engine
 corpcredit priors               # engine priors (LGD by lien, cov-lite, MM PD, SB industry shape) vs public evidence -> docs/priors_evidence.md
 corpcredit simulate --tape examples/tape_example.json --scenario severe --sims 5000 --json out.json --html out.html
 corpcredit nowcast              # systematic credit factor Z_t (default-implied 1985+ and indicator composite); enables --scenario current
@@ -54,6 +55,8 @@ JSON tape in (`docs/tape.schema.json`; `examples/tape_example.json` is a synthet
 distributions, per-loan ES contributions, concentration, fan charts, HTML report. Per loan: cohort PD curve by rating (S&P 1981–2024,
 middle-market × 1.3), monthly migration, EAD = funded + CCF × undrawn + PIK (revolver CCF **38 %**, desk decision 2026-12-18), mixture
 LGD by lien / segment with a systematic link, prepayment with spread incentive, call protection, MTM off a rating-indexed spread curve.
+Two default definitions for middle market: the PD anchor is broad (hard + bad PIK); each default is hard (full LGD) with p 0.55 or soft
+(bad PIK that never turns hard, LGD × 0.38), and the output reports both rates (`corpcredit pik`; `--all-defaults-hard` turns the split off).
 Dependence: one latent variable per borrower-month with market, industry and sponsor factors; ρ calibrated so a single-B book
 reproduces S&P's default-rate dispersion.
 
@@ -89,7 +92,7 @@ src/corpcredit/
   sources/*.py                                               # one Source per data set: fetch() + transform() (docstring = what it is)
   reference/parameters.json                                  # hand-keyed published anchors
   models/{tape,params,migration,scenarios,simulate,metrics,report}.py      # the engine
-  models/{nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,priors,tcred_export,dashboard,dashboard_export}.py
+  models/{nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,pik,priors,tcred_export,dashboard,dashboard_export}.py
 scripts/update.sh install_launchd.sh com.corpcredit.update.plist         # daily job
 data/  raw/<source>/  parquet/<table>/source=<src>/  warehouse.duckdb  manifest.json  runs.jsonl   (git-ignored)
 ```

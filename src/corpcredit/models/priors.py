@@ -12,10 +12,10 @@ It does NOT change parameters by itself: priors live in models/params.py with so
                      General unsecured classes (mostly trade / other claims) are left out: they are not loans.
   lgd:cov_lite       first-lien plan recovery for borrowers whose EDGAR credit agreement is cov-lite vs not (`covenants` × `edgar_plans`,
                      joined on borrower_key). Tiny n; direction only.
-  pd:middle_market   engine 1-year PD for a middle-market B credit (S&P B curve × MM_PD_MULT) and for an unrated 5x / 2x profile, vs
-                     (a) BDC holdings newly flagged non-accrual (`loan_transitions`, quarterly, annualised; footnote flags → lower bound;
-                     non-accrual excludes distressed exchanges / PIK amendments) and (b) the 2020 MSLP cohort's bankruptcy rate
-                     (`mslp_match`, recall < 100 %) grossed up by DE_ADJUSTMENT. Both are lower bounds on an all-default PD.
+  pd:middle_market   engine 1-year PD for an unrated 5x / 2x middle-market profile under the two default definitions (models/pik.py):
+                     broad (the anchor) and hard (× PIK_SPLIT p_hard_given_broad), vs the BDC position panel's hard and broad rates
+                     (`corpcredit pik`; hard is a lower bound, footnote flags are incomplete), and vs the 2020 MSLP cohort's bankruptcy
+                     rate (`mslp_match`, recall < 100 %) grossed up by DE_ADJUSTMENT — a lower bound.
   pd:small_business:industry_shape   Spearman rank correlation between the engine's SBA 5-year PD by NAICS-2 and Census BDS employer-firm
                      death rates (firms with 1–19 employees, 1979–latest mean). Shape check only: firm exit ≠ loan default.
 """
@@ -94,28 +94,23 @@ def cov_lite_row(con) -> dict | None:
 
 
 def mm_pd_rows(con) -> list[dict]:
-    ps = P.ParameterSet.default()
-    b1 = float(ps.cum_curves["B"][1])
-    eng_b = 1 - (1 - b1) ** P.MM_PD_MULT[0]
     eng_unrated = P.fundamentals_pd_1y(5.0, 2.0, private=True, segment="middle_market")
     rows = []
-    ev = []
-    try:
-        bdc = con.execute("""select year(as_of) y, count(*) filter (where prev_status='performing') n,
-                                    count(*) filter (where prev_status='performing' and status='non_accrual') k
-                             from loan_transitions where source='bdc' group by 1 having n >= 1000 order by 1""").df()
-        if not bdc.empty:
-            q = bdc.k / bdc.n
-            ann = 1 - (1 - q) ** 4
-            avg = float(1 - (1 - bdc.k.sum() / bdc.n.sum()) ** 4)
-            by_year = {int(y): round(float(a), 4) for y, a in zip(bdc.y, ann)}
-            ev.append(avg)
-            rows.append({"prior": "pd:middle_market:bdc_nonaccrual_flow", "engine": round(eng_b, 4), "engine_param": "S&P B 1y × MM_PD_MULT",
-                         "evidence": round(avg, 4), "band": [round(float(ann.min()), 4), round(float(ann.max()), 4)], "n": int(bdc.n.sum()),
-                         "basis": f"BDC holdings newly flagged non-accrual per quarter, annualised; by year {by_year}; lower bound (footnote flags, no DEs)",
-                         "verdict": "engine above lower bound" if eng_b > avg else "engine BELOW a lower bound — review"})
-    except Exception:
-        pass
+    ps_ = DATA / "parquet" / "models" / "pik_study.json"
+    if ps_.exists():
+        st = json.loads(ps_.read_text())
+        allr = next((r for r in st["rates"] if r["year"] == "all"), None)
+        if allr:
+            yrs = {r["year"]: (r["hard_annual"], r["broad_annual"]) for r in st["rates"] if r["year"] != "all"}
+            ph = P.PIK_SPLIT[0]["p_hard_given_broad"]
+            for kind, eng, obs, idx in (("hard", eng_unrated * ph, allr["hard_annual"], 0), ("broad", eng_unrated, allr["broad_annual"], 1)):
+                band = [min(v[idx] for v in yrs.values()), max(v[idx] for v in yrs.values())]
+                rows.append({"prior": f"pd:middle_market:{kind}", "engine": round(eng, 4),
+                             "engine_param": "fundamentals_pd_1y(5x, 2x)" + (" × PIK_SPLIT p_hard" if kind == "hard" else ""),
+                             "evidence": obs, "band": band, "n": int(allr["n_hard"] if kind == "hard" else allr["n_broad"]),
+                             "basis": f"BDC positions 2022-2026 (`corpcredit pik`), {kind} definition, annualised; by year " + ", ".join(f"{y}: {v[idx]:.1%}" for y, v in yrs.items())
+                                      + ("; non-accrual flags incomplete → lower bound" if kind == "hard" else "; broad = hard + bad-PIK onset (PIK marked < 90)"),
+                             "verdict": "engine above lower bound" if kind == "hard" and eng >= obs else _verdict(eng, *band)})
     f = DATA / "parquet" / "models" / "mslp_match.json"
     if f.exists():
         m = json.loads(f.read_text())
@@ -127,7 +122,6 @@ def mm_pd_rows(con) -> list[dict]:
             ann = min(ann_bk * P.DE_ADJUSTMENT[0], 0.5)
             amt = m.get("cum_bankruptcy_rate", {}).get("amount")
             ann_amt = min((1 - (1 - amt) ** (1 / yrs)) * P.DE_ADJUSTMENT[0], 0.5) if amt else None
-            ev.append(ann)
             rows.append({"prior": "pd:middle_market:mslp_cohort", "engine": round(eng_unrated, 4), "engine_param": "fundamentals_pd_1y(5x, 2x, middle_market)",
                          "evidence": round(ann, 4), "band": [round(ann, 4), round(ann_amt, 4) if ann_amt else None], "n": int(m.get("n_loans", 0)),
                          "basis": f"2020 MSLP cohort: {c:.1%} bankrupt within {yrs}y (count; {amt:.1%} by amount) → {ann_bk:.2%}/yr × DE {P.DE_ADJUSTMENT[0]}; "

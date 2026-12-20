@@ -69,6 +69,8 @@ def summarize(res: SimResult, discount_rate: float = 0.10) -> dict:
     npv = (res.cf * disc).sum(axis=1) - res.initial_value
     tot_in = res.cf.sum(axis=1)
     cum_default_rate = defaulted.sum(axis=1) / n
+    hard_def = (res.default_kind == 1) if res.default_kind is not None else defaulted
+    cum_hard_rate = hard_def.sum(axis=1) / n
     # cumulative loss curve by month (fraction of exposure), percentiles
     dm = res.default_month
     loss_by_month = np.zeros((S, res.months))
@@ -81,7 +83,7 @@ def summarize(res: SimResult, discount_rate: float = 0.10) -> dict:
         "loan_id": L["loan_id"], "borrower": L["borrower"], "borrower_group": L["borrower_group"], "sponsor": L["sponsor"], "industry": L["industry"],
         "segment": L["segment"], "facility_type": L["facility_type"], "lien": L["lien"], "rating": res.inputs["letters"], "par": L["par"], "funded": L["funded"],
         "pd_1y": (1 - np.prod(1 - res.inputs["hazard"][:, :12], axis=1)).round(5), "lgd_mean": res.inputs["lgd_mean"].round(3), "rho": res.inputs["rho"].round(3),
-        "p_default_horizon": pd_life.round(4), "expected_loss": el_loan.round(2), "el_pct_exposure": (el_loan / np.maximum(L["funded"] + L["undrawn"] * res.inputs["ccf"], 1)).round(5),
+        "p_default_horizon": pd_life.round(4), "p_hard_default_horizon": (wn[:, None] * hard_def).sum(axis=0).round(4), "expected_loss": el_loan.round(2), "el_pct_exposure": (el_loan / np.maximum(L["funded"] + L["undrawn"] * res.inputs["ccf"], 1)).round(5),
         "es99_contribution": contrib.round(2), "es99_contribution_pct": (contrib / max(contrib.sum(), 1e-9)).round(5),
         "risk_vs_weight": (contrib / max(contrib.sum(), 1e-9) / np.maximum(w, 1e-9)).round(2),
         "p_prepay_horizon": (res.prepay_month >= 0).mean(axis=0).round(4),
@@ -94,7 +96,10 @@ def summarize(res: SimResult, discount_rate: float = 0.10) -> dict:
                  "es": {str(k): v for k, v in es.items()}, "es_pct": {str(k): v / exposure for k, v in es.items()},
                  "p_zero_loss": float(np.dot(wn, port_loss == 0)), "annualized_loss_rate_pct": el / exposure / (res.months / 12)},
         "defaults": {"expected_count": float(np.dot(wn, defaulted.sum(axis=1))), "cum_default_rate_pct": {"mean": float(np.dot(wn, cum_default_rate)), "p90": q(cum_default_rate, 90), "p99": q(cum_default_rate, 99)},
-                     "annualized_default_rate_pct": float(np.dot(wn, cum_default_rate)) / (res.months / 12)},
+                     "annualized_default_rate_pct": float(np.dot(wn, cum_default_rate)) / (res.months / 12),
+                     "definition": "broad (hard + soft: bad PIK that never turns hard); see hard",
+                     "hard": {"expected_count": float(np.dot(wn, hard_def.sum(axis=1))), "cum_default_rate_pct_mean": float(np.dot(wn, cum_hard_rate)),
+                              "annualized_default_rate_pct": float(np.dot(wn, cum_hard_rate)) / (res.months / 12)}},
         "returns": {"irr": {"mean": float(np.dot(wn, np.nan_to_num(irr))), "p5": q(irr, 5), "p50": q(irr, 50), "p95": q(irr, 95), "p_negative": float(np.dot(wn, irr < 0))},
                     "npv_at_10": {"mean": float(np.dot(wn, npv)), "p5": q(npv, 5), "p50": q(npv, 50), "p95": q(npv, 95)},
                     "total_cash_multiple": {"mean": float(np.dot(wn, tot_in) / res.initial_value), "p5": q(tot_in, 5) / res.initial_value, "p95": q(tot_in, 95) / res.initial_value},
