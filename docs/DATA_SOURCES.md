@@ -46,6 +46,21 @@ variable — never commit it. Raw pulls cache to `data/cache/` (git-ignored).
 - **Excess Bond Premium:** Fed FEDS-notes EBP / recession-risk series — benchmark for
   the Phase-2 credit model.
 
+## corp-credit (sibling repo, read-only)
+
+The corporate-credit warehouse in `~/corp-credit` (see `docs/STATUS.md` §9 for what it is). Not a dependency:
+read it only when a model needs corporate default or private-credit data that the public macro sources lack.
+
+| What | Where | Notes |
+|---|---|---|
+| Time series | `~/corp-credit/data/parquet/macro_series/source=*/` (Parquet; columns include `series_id`, `period`, `value`) | `fjc_bk:business_ch11`, `fjc_bk:business_ch11_liabilities_ge_10m`, `fjc_bk:business_ch7` (monthly); `bdc_nonaccrual:all:pct_fv_reported` (quarterly); `snc:*` (annual); `warn:notices`; `dfast<year>_supervisory_<scenario>:*`; `bds:*` (Census BDS) |
+| Cycle factor | `~/corp-credit/data/parquet/models/systematic_factor.parquet` | quarterly `z_chargeoff_fred`, `z_blend`, `z_private`, `z_mm`, `bdc_hard_ann_pct`, `bdc_broad_ann_pct` |
+| Everything else | `~/corp-credit/data/warehouse.duckdb` (views over the Parquet; open `read_only=True`) | `loans`, `loan_observations`, `credit_events`, `ratings`, `bank_quarter`, `borrower_financials`, `covenants`, `entities`; column docs in its `docs/data_dictionary.md` |
+| Dashboard export | `~/corp-credit/data/dashboard_export/tcred_series.json` | the `CC_*` series TCRED already shows |
+
+Refreshed by corp-credit's own daily job (02:30). The DuckDB file is locked while that job writes; read the
+Parquet directly if a connection fails.
+
 ## Conventions
 - Every loader returns the same `Series` / `Panel` containers (see `data/base.py`).
 - Frequency alignment and transforms are centralized in `data/transforms.py`.

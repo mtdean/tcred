@@ -5,7 +5,7 @@
 > (iterations 1-62 and the reasoning behind each finding) is in `docs/HISTORY.md`.
 > Keep this file short: replace stale lines rather than appending.
 
-_Last updated: 2026-12-18._
+_Last updated: 2026-12-20._
 
 ## 1. Snapshot
 
@@ -372,3 +372,35 @@ scripts/       daily_refresh.sh, launchd/, update_forecasts, run_synthesis, back
                run_scenario, validate_*, _build_notebook_* (generate docs/notebooks)
 tests/         offline; conftest isolates data/forecasts
 ```
+
+## 9. Sibling repo: corp-credit
+
+`~/corp-credit` is a separate project, built 2026-12 for the same user: a Parquet + DuckDB warehouse of
+public corporate-credit data and a loan-level Monte Carlo loss engine for the desk's loan books. It overlaps
+with the credit side here, so check it before building corporate-credit data or default models. Entry
+points: its `README.md`, `docs/HANDOFF.md` (status and open items), `docs/design.md` (engine), `docs/sources.md`.
+
+- **What it has.** BDC loan positions with marks, PIK and non-accrual flags (SEC BDC data sets), N-PORT and
+  ETF / CLO fund holdings, EDGAR credit agreements and covenants, credit events (EDGAR 8-Ks, CourtListener,
+  FJC bankruptcy filings), bank C&I quarterly data (FFIEC / FDIC), SBA 7(a) / 504 loan-level data, Census BDS,
+  SNC, WARN, Fed Z.1, and the Fed DFAST supervisory scenarios (2022-2026) in `macro_series`.
+- **Cycle factor** (`systematic_factor` view; `corpcredit nowcast`). A quarterly Vasicek systematic factor Z
+  (negative = stress): `z_chargeoff_fred` inverts bank C&I charge-offs; `z_blend` adds SLOOS, spreads, NFCI,
+  fund and SBA indicators; `z_private` inverts BDC default rates (hard = non-accrual onset, broad = + bad-PIK
+  onset, i.e. PIK marked < 90); `z_mm` = mean(z_blend, z_private). 2026Q3: z_blend ≈ 0.0, z_private ≈ −1.1,
+  z_mm ≈ −0.5; BDC hard 5.0 % / yr, broad 7.7 % (2.1 % / 3.8 % on average over 2023-26). The bank-based factor
+  missed the 2025-26 private-credit stress. Part of the 2026 jump may be BDCs disclosing more, not just more
+  defaults; that is an open check in corp-credit.
+- **Engine scenarios.** Its severe scenario is calibrated to the Fed DFAST severely adverse trough (Z = −2.79).
+  It takes scenarios as a Z path, not macro variables: macrobot's Fed CCAR / stress-kit paths are not wired
+  into it. Doing that would be a new link (macro path → Z via its nowcast regressions) and should be agreed
+  with the user first.
+- **Possible uses here (not built).** Corporate default targets that are closer to a speculative-grade
+  default rate than the bank C&I charge-off proxy (see §5 *Defaults*): FJC Chapter 11 filings ≥ $10M
+  liabilities (monthly, 2008-), the BDC hard / broad default rates (quarterly, 2023-, short), and EDGAR
+  default events. Its `borrower_financials` (public-filer XBRL leverage and coverage) is a firm-level
+  complement to `corporate_coverage`'s QFR aggregates.
+- **Boundary.** Read its Parquet files or a read-only DuckDB connection; never import `corpcredit` and never
+  write into its `data/`. Both repos export to TCRED independently: corp-credit through
+  `situation-monitor/plugins/corpcredit.py` (`CC_*` series), macrobot through `reporting/tcred.py`. The same
+  public series (for example FRED HY OAS, SLOOS) exist in both; neither is the master copy.

@@ -117,3 +117,5 @@ schema with the user before wiring it up.)
 - Data sources, series IDs, access → `docs/DATA_SOURCES.md`
 - Knowledge base conventions & paper template → `knowledge/README.md`
 - Reusable workflows → `.claude/commands/`
+- Sibling repo **corp-credit** (`~/corp-credit`: corporate-credit warehouse + loan-level loss engine) →
+  `docs/STATUS.md` §9 and `docs/DATA_SOURCES.md` "corp-credit". Read its files; never import it (same rule as TCRED).
