@@ -19,6 +19,9 @@ Debt', 'Acquisition Date …'; entity.JUNK_BORROWER_SQL) are dropped so they can
 Outputs (`corpcredit pik`, also part of `corpcredit priors`): data/parquet/models/pik_study.json
   rates          annualised hard and broad default rates by year (quarterly hazard on positions performing the quarter before),
                  with threshold sensitivity (85 / 90 / 95).
+  by_threshold   per bad-PIK cut-off in CUTOFFS (80 / 85 / 90 / 95): hard and broad annual rates and the engine split
+                 (p_hard_given_broad, soft_severity) recomputed at that cut-off — what the desk's slider in the one-pager
+                 and `simulate --bad-pik-cutoff` use (desk question: which cut-off).
   pik_outcomes   for performing position-quarters, 8-quarter outcome by PIK state (cash, PIK from first observation, PIK switched on
                  later) × mark bucket: hard default, distressed exit (position disappears last marked < 80 without a flag), clean.
                  p_bad = hard + distressed exit: the probability that PIK in that cell is bad.
@@ -40,6 +43,7 @@ from .entity import JUNK_BORROWER_SQL
 
 OUT = DATA / "parquet" / "models" / "pik_study.json"
 THRESH = 90.0
+CUTOFFS = (80.0, 85.0, 90.0, 95.0)   # bad-PIK mark cut-offs offered to the desk (onepager slider, --bad-pik-cutoff)
 HORIZON_Q = 8
 MARK_BUCKETS = [(97, ">=97"), (90, "90-97"), (80, "80-90"), (-1e9, "<80")]
 
@@ -104,7 +108,7 @@ def _bucket(m: float) -> str:
     return "<80"
 
 
-def outcomes(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+def outcomes(df: pd.DataFrame, thresh: float = THRESH) -> tuple[pd.DataFrame, dict]:
     """8-quarter outcome for performing position-quarters, and the engine split for bad-PIK onsets."""
     end_q = df["qn"].max()
     na_q = df[df["na"]].groupby("pk")["qn"].min()             # first non-accrual quarter per position
@@ -124,7 +128,7 @@ def outcomes(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 
     # engine split: bad-PIK onsets (first quarter PIK & mark < THRESH, performing, previous quarter not bad)
     d2 = df[df["consec"] & (df["na"] == False)].copy()  # noqa: E712
-    d2 = d2[_bad(d2["pik"], d2["mark"], THRESH) & ~_bad(d2["prev_pik"], d2["prev_mark"], THRESH) & (d2["qn"] <= end_q - HORIZON_Q)]
+    d2 = d2[_bad(d2["pik"], d2["mark"], thresh) & ~_bad(d2["prev_pik"], d2["prev_mark"], thresh) & (d2["qn"] <= end_q - HORIZON_Q)]
     d2["na_q"] = d2["pk"].map(na_q)
     hard_later = (d2["na_q"] > d2["qn"]) & (d2["na_q"] <= d2["qn"] + HORIZON_Q)
     # soft severity: mark loss 8 quarters on (or at exit) for onsets that never turn hard, relative to the hard-default mark loss
@@ -144,9 +148,9 @@ def outcomes(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     p_hard_given_bad = float(hard_later.mean()) if n_bad else np.nan
     # share of broad events that are hard (directly, or bad PIK that turns hard within 8 quarters)
     full = df[df["consec"] & (df["prev_na"] == False)]  # noqa: E712
-    n_bad_all = int((_bad(full["pik"], full["mark"], THRESH) & ~_bad(full["prev_pik"], full["prev_mark"], THRESH) & ~full["na"]).sum())
+    n_bad_all = int((_bad(full["pik"], full["mark"], thresh) & ~_bad(full["prev_pik"], full["prev_mark"], thresh) & ~full["na"]).sum())
     p_hard = (n_hard_onsets + p_hard_given_bad * n_bad_all) / max(n_hard_onsets + n_bad_all, 1)
-    eng = {"thresh": THRESH, "n_hard_onsets": n_hard_onsets, "n_bad_pik_onsets": n_bad_all, "n_bad_pik_onsets_with_8q_window": n_bad,
+    eng = {"thresh": thresh, "n_hard_onsets": n_hard_onsets, "n_bad_pik_onsets": n_bad_all, "n_bad_pik_onsets_with_8q_window": n_bad,
            "p_hard_given_bad_pik_8q": round(p_hard_given_bad, 4), "p_hard_given_broad": round(float(p_hard), 4),
            "soft_mark_loss_median": round(float(np.nanmedian(soft_loss)), 4) if len(soft_loss) else None,
            "hard_mark_loss_median_at_flag": round(hard_loss, 4),
@@ -156,14 +160,23 @@ def outcomes(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 
 def build(con) -> dict:
     df = panel(con)
-    r = {th: rates(df, th) for th in (85.0, 90.0, 95.0)}
+    r = {th: rates(df, th) for th in CUTOFFS}
     t, eng = outcomes(df)
+    by_th = {}
+    for th in CUTOFFS:
+        _, e = outcomes(df, th)
+        x = r[th]
+        by_th[str(int(th))] = {"hard_annual": round(float(x.loc["all", "hard_annual"]), 4) if "all" in x.index else None,
+                               "broad_annual": round(float(x.loc["all", "broad_annual"]), 4) if "all" in x.index else None,
+                               "p_hard_given_broad": e["p_hard_given_broad"], "soft_severity": e["soft_severity"],
+                               "n_bad_pik_onsets": e["n_bad_pik_onsets"]}
     base = r[THRESH]
     doc = {"generated": str(date.today()), "n_positions": int(df["pk"].nunique()), "n_position_quarters": len(df), "thresh": THRESH,
            "rates": [{"year": str(y), **{k: (round(float(v), 4) if "annual" in k else int(v)) for k, v in row.items()}} for y, row in base.iterrows()],
            "threshold_sensitivity": {str(int(th)): {"hard_annual": round(float(x.loc["all", "hard_annual"]), 4), "broad_annual": round(float(x.loc["all", "broad_annual"]), 4)}
                                      for th, x in r.items() if "all" in x.index},
-           "pik_outcomes": t.round(4).to_dict(orient="records"), "engine": eng}
+           "pik_outcomes": t.round(4).to_dict(orient="records"), "engine": eng,
+           "by_threshold": by_th}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(doc, indent=1, default=str))
     return doc

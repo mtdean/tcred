@@ -9,6 +9,16 @@ to-do list across sessions.
 
 ## TODO — needs the desk
 
+- [ ] **Desk settings — answer with the sliders** (2026-12-20). The two open calls are now live choices instead of fixed
+      constants: `corpcredit onepager` has a **Desk settings** card with two sliders over a precomputed grid (20 current-cycle
+      runs): (1) **bad-PIK mark cut-off** 80 / 85 / 90 / 95 — sets the hard / soft split and the middle-market broad level from
+      the BDC study at that cut-off (`ParameterSet.apply_bad_pik_cutoff`, `pik_study.json` `by_threshold`: broad 2.9 / 3.2 /
+      3.8 / 4.6 %/yr, hard share 67 / 62 / 54 / 47 %, soft severity 0.75 / 0.54 / 0.37 / 0.21; hard rate 2.1 % throughout);
+      (2) **private-credit weight** 0-100 % on the BDC reading in the starting cycle factor (scenario `current_w<pct>`: 0 =
+      `current`, 50 ≈ `current_mm`, 100 = private only; today z = −0.00 / −0.52 / −1.04). Example book: loss 0.44 → 0.62 →
+      0.87 %/yr across the weight; the cut-off moves broad defaults (1.4 → 2.0 %/yr) but hardly the loss (extra defaults are
+      milder). CLI: `simulate --bad-pik-cutoff 85 --scenario current_w50`. **Desk: pick the cut-off and the weight; then set the
+      defaults** (`THRESH` in models/pik.py, `PIK_SPLIT` in params.py, and which scenario the one-pager's table uses).
 - [x] **Severe scenario = Fed DFAST** (desk decision 2026-12-18). `scenarios.named("severe")` now uses trough `SEVERE_DFAST_TROUGH_Z = -2.79`, fitted by `calibrate.calibrate_severe_to_dfast` (least squares on log ratios over the Fed's 2025 low / typical / high hypothetical portfolios): engine 9-quarter EL / utilised 2.40 / 4.89 / 8.45 % vs Fed 2.1 / 5.8 / 8.5 %; ~22 % one-year SG default at the trough. The old agency-based definition (11 % SG) is `severe_agency`; `depression` = trough − 0.5. **Re-run `calibrate_severe_to_dfast` and update the constant whenever PD / LGD parameters, CCFs or the Fed portfolios change** (each new Fed methodology year).
 - [ ] **Internal grade → agency rating map.** The engine's PD term structure is keyed to agency
       symbols (`reference_tables.transition_1y`, `cum_default`). Add `config/grade_map.json`:

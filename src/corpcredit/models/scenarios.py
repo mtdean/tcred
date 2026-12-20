@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+import pandas as pd
 from scipy.stats import norm
 
 SG_PD_TTC = 0.0354
@@ -108,6 +109,26 @@ def named(name: str, T: int) -> Scenario:
         from .nowcast import to_monthly_path
         return Scenario("current_mm", z_path=to_monthly_path(pr["mm"]["z_now"], pr["phi_quarterly"], T), z_resid_sd=0.6,
                         notes=[f"middle-market nowcast z_mm={pr['mm']['z_now']:+.2f} ({pr['mm']['last_quarter']}: bank blend + BDC private-credit reading), mean-reverting phi={pr['phi_quarterly']:.2f}/quarter"])
+    if name.startswith("current_w"):
+        # desk setting: weight w on the BDC private-credit reading in the starting cycle factor (0 = `current`, bank blend
+        # only; 0.5 ~ `current_mm`; 1 = private-credit reading only). name = current_w<percent>, e.g. current_w50.
+        import json as _json
+        from ..paths import PARQUET
+        w = int(name[len("current_w"):]) / 100
+        pj = PARQUET / "models" / "systematic_factor_projection.json"
+        sf = PARQUET / "models" / "systematic_factor.parquet"
+        if not pj.exists() or not sf.exists():
+            raise ValueError("run `corpcredit nowcast` first")
+        pr = _json.loads(pj.read_text())
+        zf = pd.read_parquet(sf)
+        zp = zf["z_private"].dropna() if "z_private" in zf else pd.Series(dtype=float)
+        z_bank = float(pr["z_now"])
+        z_priv = float(zp.iloc[-1]) if len(zp) else z_bank
+        z0 = (1 - w) * z_bank + w * z_priv
+        from .nowcast import to_monthly_path
+        return Scenario(name, z_path=to_monthly_path(z0, pr["phi_quarterly"], T), z_resid_sd=0.6,
+                        notes=[f"cycle start z={z0:+.2f} = {1 - w:.2f} x bank blend {z_bank:+.2f} + {w:.2f} x BDC private-credit "
+                               f"reading {z_priv:+.2f}; mean-reverting phi={pr['phi_quarterly']:.2f}/quarter"])
     targets = {"mild": 0.05, "adverse": 0.07, "severe_agency": 0.11}
     if name in targets:
         return from_trough(name, T, z_for_target_pd(targets[name]))

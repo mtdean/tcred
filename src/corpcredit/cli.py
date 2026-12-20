@@ -111,13 +111,14 @@ def main(argv=None):
     q.set_defaults(fn=cmd_sql)
     sm = sp.add_parser("simulate", help="loan-level portfolio Monte Carlo on a JSON tape (docs/tape.schema.json)")
     sm.add_argument("--tape", required=True)
-    sm.add_argument("--scenario", default="base", help="base|ttc|mild|adverse|severe (Fed DFAST-calibrated)|severe_agency (11%% SG default)|depression or a scenario .json")
+    sm.add_argument("--scenario", default="base", help="base|ttc|current|current_mm|current_w<0-100> (%% weight on the BDC private-credit reading)|mild|adverse|severe (Fed DFAST-calibrated)|severe_agency (11%% SG default)|depression or a scenario .json")
     sm.add_argument("--sims", type=int, default=2000); sm.add_argument("--seed", type=int, default=7)
     sm.add_argument("--months", type=int, help="horizon (default: longest loan, max 120)")
     sm.add_argument("--t-df", type=float, default=None, help="Student-t copula degrees of freedom (default Gaussian)")
     sm.add_argument("--is-shift", type=float, default=0.0, help="importance sampling: shift the systematic factor by this many sd (e.g. 1.5) for sharper 99.9%% tails")
     sm.add_argument("--json"); sm.add_argument("--html")
     sm.add_argument("--all-defaults-hard", action="store_true", help="conservative: every default takes the full LGD draw (no soft / bad-PIK split, params.PIK_SPLIT)")
+    sm.add_argument("--bad-pik-cutoff", type=float, default=None, help="desk setting: bad PIK = PIK marked below this (80|85|90|95; default 90) — sets the hard / soft split and middle-market level from `corpcredit pik`")
     sm.set_defaults(fn=cmd_simulate)
     sp.add_parser("calibrate", help="grounding checks on the loaded panels: SBA implied rho, SBA PD model AUC, severity").set_defaults(fn=cmd_calibrate)
     sp.add_parser("export-tcred", help="write data/dashboard_export/tcred_series.json for the situation monitor (TCRED) plugin").set_defaults(fn=cmd_export_tcred)
@@ -157,6 +158,7 @@ def main(argv=None):
     op = sp.add_parser("onepager", help="one-page committee summary: scenario table (base / ttc / adverse / severe / severe all-hard), ES contributors, data quality, assumptions")
     op.add_argument("--tape", required=True); op.add_argument("--html", required=True); op.add_argument("--json"); op.add_argument("--title")
     op.add_argument("--sims", type=int, default=2000); op.add_argument("--seed", type=int, default=7)
+    op.add_argument("--no-settings", action="store_true", help="skip the desk-settings slider grid (20 extra current-cycle runs)")
     op.set_defaults(fn=cmd_onepager)
     dr = sp.add_parser("doctor", help="readiness check: python, packages, keys (not printed), proxy, network to every source host, data, archives, schedule, links")
     dr.add_argument("--offline", action="store_true", help="skip the network checks"); dr.set_defaults(fn=cmd_doctor)
@@ -185,6 +187,8 @@ def cmd_simulate(args):
         pass
     params = ParameterSet.default(con)
     params.pik_split = not args.all_defaults_hard
+    if args.bad_pik_cutoff is not None:
+        params.apply_bad_pik_cutoff(args.bad_pik_cutoff)
     if con is not None:
         con.close()
     T = args.months or min(int(tape.loans.term_months.max()), 120)
@@ -422,7 +426,7 @@ def cmd_onepager(args):
     tape = load_tape(args.tape)
     con = storage.connect(read_only=True)
     t0 = time.time()
-    doc = onepager.build(tape, con, sims=args.sims, seed=args.seed)
+    doc = onepager.build(tape, con, sims=args.sims, seed=args.seed, settings=not args.no_settings)
     con.close()
     p = onepager.write_html(doc, args.html, args.title)
     for r in doc["scenarios"]:

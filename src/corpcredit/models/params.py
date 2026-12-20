@@ -188,7 +188,32 @@ class ParameterSet:
     mm_pd_mult: float = MM_PD_MULT[0]
     lgd_k: float = LGD_SYSTEMATIC_K[0]
     pik_split: bool = True                     # False: every default hard (full LGD), the pre-2026-12-19 treatment
+    # Desk setting: the bad-PIK mark cut-off (default 90). apply_bad_pik_cutoff() sets these from `corpcredit pik`'s by_threshold:
+    bad_pik_cutoff: float = 90.0
+    p_hard_given_broad: float | None = None    # None -> PIK_SPLIT
+    soft_severity: float | None = None         # None -> PIK_SPLIT
+    mm_broad_scale: float = 1.0                # middle-market hazard x (BDC broad rate at cut-off / at 90)
     notes: list[str] = field(default_factory=list)
+
+    def apply_bad_pik_cutoff(self, cutoff: float) -> "ParameterSet":
+        """Re-define bad PIK as PIK marked below `cutoff` (desk question; offered 80 / 85 / 90 / 95). Uses the BDC study
+        (data/parquet/models/pik_study.json, `corpcredit pik`): the hard / soft split at that cut-off, and the middle-market
+        (broad) default level scaled by broad_rate(cutoff) / broad_rate(90) — the 4.5 % anchor counts bad PIK at the market's
+        usual ~90 line. The hard default rate does not depend on the cut-off."""
+        from ..paths import PARQUET
+        doc = json.loads((PARQUET / "models" / "pik_study.json").read_text())
+        bt = doc.get("by_threshold") or {}
+        key, ref = str(int(round(cutoff))), bt.get("90")
+        if key not in bt or not ref:
+            raise ValueError(f"bad-PIK cut-off {cutoff} not in pik_study.json by_threshold ({', '.join(bt)}): run `corpcredit pik`")
+        x = bt[key]
+        self.bad_pik_cutoff = float(cutoff)
+        self.p_hard_given_broad = float(x["p_hard_given_broad"])
+        self.soft_severity = float(x["soft_severity"])
+        self.mm_broad_scale = float(x["broad_annual"]) / float(ref["broad_annual"])
+        self.notes.append(f"bad-PIK cut-off {cutoff:g}: p_hard {self.p_hard_given_broad:.2f}, soft severity {self.soft_severity:.2f}, "
+                          f"middle-market broad level x{self.mm_broad_scale:.2f} (BDC broad {x['broad_annual']:.1%} vs {ref['broad_annual']:.1%} at 90)")
+        return self
 
     @classmethod
     def default(cls, con=None) -> "ParameterSet":
@@ -243,6 +268,8 @@ class ParameterSet:
             cm = np.interp(months, np.arange(31), cum)
             surv = 1 - cm
             h = np.clip((surv[:-1] - surv[1:]) / np.clip(surv[:-1], 1e-9, None), 0, 0.5)
+            if row["segment"] == "middle_market" and self.mm_broad_scale != 1.0:
+                h = np.clip(h * self.mm_broad_scale, 0, 0.5)   # bad-PIK cut-off moves the broad default level
             if row["segment"] == "small_business":
                 age0 = int(row["age_years"]) if "age_years" in row and not pd.isna(row["age_years"]) else 0  # age at the tape's as_of, not today
                 rel = np.array(SEASONING_SMALL_BUSINESS[0]); yrs = np.minimum(age0 + np.arange(T) // 12, len(rel) - 1)
@@ -285,8 +312,10 @@ class ParameterSet:
         cpr = np.array([float(row["ov_cpr"]) if row.get("ov_cpr") is not None and not pd.isna(row["ov_cpr"]) else CPR_DEFAULTS.get(row["segment"], CPR_DEFAULTS["bsl"])[0] for _, row in L.iterrows()])
         lag = np.array([int(row["ov_recovery_lag_months"]) if row.get("ov_recovery_lag_months") is not None and not pd.isna(row["ov_recovery_lag_months"]) else RECOVERY_LAG.get(row["segment"], RECOVERY_LAG["bsl"])[0] for _, row in L.iterrows()])
         mm = (L["segment"] == "middle_market").to_numpy()
-        p_hard = np.where(mm & self.pik_split, PIK_SPLIT[0]["p_hard_given_broad"], 1.0)
-        soft_sev = np.full(n, PIK_SPLIT[0]["soft_severity"])
+        ph = self.p_hard_given_broad if self.p_hard_given_broad is not None else PIK_SPLIT[0]["p_hard_given_broad"]
+        ss = self.soft_severity if self.soft_severity is not None else PIK_SPLIT[0]["soft_severity"]
+        p_hard = np.where(mm & self.pik_split, ph, 1.0)
+        soft_sev = np.full(n, ss)
         return {"state0": state0, "letters": np.array(letters), "hazard": haz, "lgd_mean": lgd_mean, "lgd_sd": lgd_sd, "lgd_pfull": lgd_pfull,
                 "ccf": ccf, "rho": rho, "cpr_annual": cpr, "recovery_lag": lag, "p_hard": p_hard, "soft_severity": soft_sev}
 
@@ -324,7 +353,11 @@ class ParameterSet:
                {"parameter": "mm_pd_multiplier", "value": self.mm_pd_mult, "source": MM_PD_MULT[1]},
                {"parameter": "lgd_systematic_k", "value": self.lgd_k, "source": LGD_SYSTEMATIC_K[1]},
                {"parameter": "cov_lite_lgd_add", "value": COV_LITE_LGD_ADD[0], "source": COV_LITE_LGD_ADD[1]},
-               {"parameter": "pik_split", "value": PIK_SPLIT[0] if self.pik_split else "off (--all-defaults-hard)", "source": PIK_SPLIT[1]},
+               {"parameter": "pik_split", "value": ((PIK_SPLIT[0] if self.p_hard_given_broad is None else
+                                                      {"p_hard_given_broad": self.p_hard_given_broad, "soft_severity": self.soft_severity})
+                                                     if self.pik_split else "off (--all-defaults-hard)"), "source": PIK_SPLIT[1]},
+               {"parameter": "bad_pik_cutoff", "value": {"cutoff": self.bad_pik_cutoff, "mm_broad_scale": round(self.mm_broad_scale, 3)},
+                "source": "desk setting (default 90); BDC study by_threshold (`corpcredit pik`)"},
                {"parameter": "pik_good_pd_mult", "value": PIK_GOOD_PD_MULT[0], "source": PIK_GOOD_PD_MULT[1]},
                {"parameter": "mm_mark_pd_mult", "value": {f"{b}|{'pik' if p else 'cash'}": v for (b, p), v in MM_MARK_PD_MULT[0].items()}, "source": MM_MARK_PD_MULT[1]},
                {"parameter": "market_spread_bps", "value": self.market_spread_bps, "source": MARKET_SPREAD_SRC}, {"parameter": "sofr", "value": self.sofr},
