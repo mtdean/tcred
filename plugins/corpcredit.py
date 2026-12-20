@@ -4,8 +4,8 @@ plugins/corpcredit.py — corporate-credit series from the sibling `corp-credit`
 corp-credit (../corp-credit) writes one JSON file with every series meant for this dashboard:
 `corpcredit export-tcred` → <corp-credit>/data/dashboard_export/tcred_series.json (its daily job runs it at 02:30).
 This plugin reads that file, upserts each series with `store_series` (ids prefixed `CC_`), and declares one
-Macro-tab panel per corp-credit panel: BDC non-accruals, private-credit default rates (hard = non-accrual onset,
-broad = + bad-PIK onset), business bankruptcies (FJC), WARN notices, Shared National Credit criticized / classified,
+Macro-tab panel per corp-credit panel: BDC non-accruals, private-credit default rates (hard rate implied by
+reported non-accruals; flag-based rate as a diagnostic), business bankruptcies (FJC), WARN notices, Shared National Credit criticized / classified,
 Z.1 holders of corporate loans, the corp-credit credit-cycle factor (bank-based blend, BDC private-credit reading,
 and the middle-market blend of the two), and the covenant-lite share of credit agreements.
 Seven CC_* series also feed the Leveraged / SMB scorecards (backend/data/scorecard.py).

@@ -123,8 +123,8 @@ restart it is scheduled, refreshable via `POST /api/jobs/run/{id}`, listed at
 
 The sibling repo `../corp-credit` (corporate credit warehouse + loan-level loss engine) writes
 `data/dashboard_export/tcred_series.json` in its daily job (`corpcredit export-tcred`). This plugin turns it
-into eight Macro-tab panels (`CC_*` series): BDC non-accruals, private-credit default rates (hard = non-accrual
-onset; broad = + bad-PIK onset, PIK marked < 90), FJC business bankruptcies, WARN notices, Shared National
+into eight Macro-tab panels (`CC_*` series): BDC non-accruals, private-credit default rates (hard rate implied by
+reported non-accruals, plus the coverage-biased flag-based rate), FJC business bankruptcies, WARN notices, Shared National
 Credit, Z.1 holders of corporate loans, the credit-cycle factor (bank blend `CC_Z_BLEND`, BDC private-credit
 reading `CC_Z_PRIVATE`, middle-market blend `CC_Z_MM`; negative = stress), and the cov-lite share. Seven of the
 series also feed the Leveraged and SMB scorecards (`"source": "corp-credit"` in `backend/data/scorecard.py`).

@@ -248,12 +248,12 @@ All surface through the existing `GET /api/fred/latest` and `GET /api/fred/histo
 
 **corp-credit series** (`plugins/corpcredit.py`, from the sibling `../corp-credit` warehouse; definitions live in corp-credit's `src/corpcredit/models/tcred_export.py`):
 - `CC_BDC_NONACCRUAL_REPORTED` / `_FLAGGED` — BDC non-accruals as % of fair value (SEC BDC financial-statement data sets), quarterly.
-- `CC_BDC_DEFAULT_HARD` / `_BROAD` — annualised trailing-4Q default rate on ~BDC loan positions. Hard = first non-accrual; broad = hard or bad-PIK onset (PIK & mark < 90). Two definitions because good PIK (sponsor-agreed, priced near par) and bad PIK (distressed toggle) can't always be told apart. Hard is a lower bound.
+- `CC_BDC_DEFAULT_HARD` / `_FLAGGED` — BDC hard-default rate, % / yr: HARD is implied by the non-accrual share the BDCs report (trailing 4Q); FLAGGED is the rate from position-level XBRL non-accrual flags, kept as a diagnostic — flag coverage rose from ~10 % to ~100 % of reported non-accruals in 2025H2-2026, so its 2026 jump is a disclosure change, not stress (corrected 2026-12-20).
 - `CC_FJC_CH11`, `CC_FJC_CH11_GE10M`, `CC_FJC_CH7` — business bankruptcy filings per month (Federal Judicial Center IDB).
 - `CC_WARN_NOTICES` — WARN layoff notices per month, ~40 states (Big Local News).
 - `CC_SNC_CRITICIZED` / `_CLASSIFIED` — Shared National Credit review, % of commitments (annual).
 - `CC_Z1_*` — Fed Z.1 holders of corporate loans (CLOs, finance companies, other financials), USD bn.
-- `CC_Z_DEFAULT_IMPLIED`, `CC_Z_BLEND`, `CC_Z_PRIVATE`, `CC_Z_MM` — the credit-cycle factor (Vasicek systematic Z, negative = stress). DEFAULT_IMPLIED inverts bank C&I charge-offs; BLEND adds SLOOS, spreads, NFCI, fund and SBA indicators; PRIVATE inverts the BDC hard/broad default rates (trailing 4Q because 10-K quarters disclose more); MM = mean(BLEND, PRIVATE), the factor corp-credit's `current_mm` scenario starts from. 2026Q3: BLEND ≈ 0.0, PRIVATE ≈ −1.1, MM ≈ −0.5.
+- `CC_Z_DEFAULT_IMPLIED`, `CC_Z_BLEND`, `CC_Z_PRIVATE`, `CC_Z_MM` — the credit-cycle factor (Vasicek systematic Z, negative = stress). DEFAULT_IMPLIED inverts bank C&I charge-offs; BLEND adds SLOOS, spreads, NFCI, fund and SBA indicators; PRIVATE inverts the BDCs' reported non-accrual share (since 2026-12-20; trailing 4Q because 10-K quarters disclose more); MM = mean(BLEND, PRIVATE), the factor corp-credit's `current_mm` scenario starts from. 2026Q3: BLEND ≈ 0.0, PRIVATE ≈ −1.1, MM ≈ −0.5.
 - `CC_COV_LITE_SHARE` — share of EDGAR-filed credit agreements that are covenant-lite (public borrowers, annual).
 Scorecards: Leveraged — `CC_BDC_NONACCRUAL_REPORTED`, `CC_FJC_CH11_GE10M`, `CC_Z_BLEND`, `CC_BDC_DEFAULT_HARD`, `CC_Z_MM`; SMB — `CC_FJC_CH7`, `CC_WARN_NOTICES`.
 
