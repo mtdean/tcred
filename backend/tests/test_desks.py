@@ -303,7 +303,12 @@ def test_weekly_briefing_pushes_only_new_warnings(fresh_db, stub_claude, monkeyp
     sent = []
     monkeypatch.setattr(alerts, "deliver_event_alert",
                         lambda rule_id, body, title=None: sent.append((rule_id, title, body)) or True)
+    from data import briefing_email
+    emailed = []
+    monkeypatch.setattr(briefing_email, "send_briefing_email",
+                        lambda bid, force=False: emailed.append(bid) or {"sent": True, "reason": "ok"})
     assert daily_brief.run_weekly_briefing() == 1
+    assert len(emailed) == 1
     assert len(sent) == 1
     rule_id, title, body = sent[0]
     assert rule_id == "desk_new_warning" and title == "TCRED Weekly · 1 new warning"

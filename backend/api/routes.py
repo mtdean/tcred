@@ -978,6 +978,13 @@ def trigger_briefing_generate(
     return _briefing_to_api(briefing)
 
 
+@router.post("/briefings/{briefing_id}/email")
+def email_briefing(briefing_id: str, force: bool = Query(default=False)):
+    """Email a briefing (Gmail SMTP). Sends once per briefing unless force=true."""
+    from data.briefing_email import send_briefing_email
+    return send_briefing_email(briefing_id, force=force)
+
+
 @router.post("/briefings/{briefing_id}/chat")
 def chat_with_briefing(briefing_id: str, body: BriefingChatRequest):
     """One chat turn against a briefing. History is client-held — pass the full

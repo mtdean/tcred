@@ -898,3 +898,4 @@ weekly_briefing:
   hour: 7
   minute: 30
   alert_new_warnings: true
+  email: true              # email the briefing (Gmail SMTP; recipient = BRIEFING_EMAIL_TO or GMAIL_ADDRESS in .env)

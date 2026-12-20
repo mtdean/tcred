@@ -69,7 +69,8 @@ def format_warnings(items: list[dict]) -> str:
 def run_weekly_briefing() -> int:
     """Monday desk briefing (config: data_sources.yaml weekly_briefing).
 
-    Writes the briefing (seven desks + evaluator, period lens) and pushes
+    Writes the briefing (seven desks + evaluator, period lens), emails it
+    (data/briefing_email.py — once per briefing, never fails the job), and pushes
     only if the evaluator raised a new or escalated warn-level item — via the
     `desk_new_warning` rule in config/alerts.yaml, so quiet hours, the daily
     cap and cooldown apply. Returns 1 when a briefing was written."""
@@ -82,6 +83,11 @@ def run_weekly_briefing() -> int:
     briefing = generate_briefing(period_label=f"{year}-W{week:02d}")
     warnings = new_warnings(load_run(briefing["desk_run_id"])) if briefing.get("desk_run_id") else []
     logger.info("Weekly briefing %s: %d new/escalated warnings", briefing["id"], len(warnings))
+    if cfg.get("email", True):
+        from data.briefing_email import send_briefing_email
+
+        result = send_briefing_email(briefing["id"])
+        logger.info("Weekly briefing email: %s", result)
     if warnings and cfg.get("alert_new_warnings", True):
         from data.alerts import deliver_event_alert
 

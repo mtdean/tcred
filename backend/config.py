@@ -70,6 +70,12 @@ class Settings:
     GMAIL_APP_PASSWORD: str = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "")
     GMAIL_MECO_LABEL: str = os.getenv("GMAIL_MECO_LABEL", "Meco")
 
+    # Weekly briefing email (data/briefing_email.py) — sent over Gmail SMTP with
+    # the same app password. Recipient defaults to GMAIL_ADDRESS; keep both in
+    # .env (the repo is public). DASHBOARD_URL adds an "open in dashboard" link.
+    BRIEFING_EMAIL_TO: str = os.getenv("BRIEFING_EMAIL_TO", "")
+    DASHBOARD_URL: str = os.getenv("DASHBOARD_URL", "")
+
     # ntfy push alerts (data/alerts.py). Optional: no topic = alerts disabled.
     # The topic name is effectively a password — keep it unguessable.
     NTFY_TOPIC: str = os.getenv("NTFY_TOPIC", "")
