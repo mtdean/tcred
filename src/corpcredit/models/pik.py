@@ -42,7 +42,7 @@ from ..paths import DATA
 from .entity import JUNK_BORROWER_SQL
 
 OUT = DATA / "parquet" / "models" / "pik_study.json"
-THRESH = 90.0
+THRESH = 90.0   # bad PIK = PIK marked below 90 — confirmed by the user 2026-12-20 (docs/HANDOFF.md)
 CUTOFFS = (80.0, 85.0, 90.0, 95.0)   # bad-PIK mark cut-offs offered to the desk (onepager slider, --bad-pik-cutoff)
 HORIZON_Q = 8
 MARK_BUCKETS = [(97, ">=97"), (90, "90-97"), (80, "80-90"), (-1e9, "<80")]

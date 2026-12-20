@@ -9,7 +9,7 @@ to-do list across sessions.
 
 ## TODO — needs the desk
 
-- [ ] **Desk settings — answer with the sliders** (2026-12-20). The two open calls are now live choices instead of fixed
+- [ ] **Desk settings — answer with the sliders** (cut-off decided; weight open) (2026-12-20). The two open calls are now live choices instead of fixed
       constants: `corpcredit onepager` has a **Desk settings** card with two sliders over a precomputed grid (20 current-cycle
       runs): (1) **bad-PIK mark cut-off** 80 / 85 / 90 / 95 — sets the hard / soft split and the middle-market broad level from
       the BDC study at that cut-off (`ParameterSet.apply_bad_pik_cutoff`, `pik_study.json` `by_threshold`: broad 2.9 / 3.2 /
@@ -17,8 +17,10 @@ to-do list across sessions.
       (2) **private-credit weight** 0-100 % on the BDC reading in the starting cycle factor (scenario `current_w<pct>`: 0 =
       `current`, 50 ≈ `current_mm`, 100 = private only; today z = −0.00 / −0.52 / −1.04). Example book: loss 0.44 → 0.62 →
       0.87 %/yr across the weight; the cut-off moves broad defaults (1.4 → 2.0 %/yr) but hardly the loss (extra defaults are
-      milder). CLI: `simulate --bad-pik-cutoff 85 --scenario current_w50`. **Desk: pick the cut-off and the weight; then set the
-      defaults** (`THRESH` in models/pik.py, `PIK_SPLIT` in params.py, and which scenario the one-pager's table uses).
+      milder). CLI: `simulate --bad-pik-cutoff 85 --scenario current_w50`.
+      **Decided 2026-12-20 (user): bad-PIK cut-off stays at 90** — the market's usual line for "stressed PIK", the level
+      the 4.5 % middle-market anchor already counts (scale 1.0), and mid-range in the BDC data (54 % hard, soft severity
+      0.37). `THRESH = 90`, `PIK_SPLIT` unchanged. **Still open: the private-credit weight** (default `current`, 0 %).
 - [x] **Macro scenarios from macrobot → engine** (agreed 2026-12-20). macrobot writes
       `scenario_paths_for_corpcredit.json` (Fed baseline / severely adverse: unemployment, BBB−10y spread, GDP, 10y;
       `macro-research/scripts/export_scenarios_for_corpcredit.py`, in its daily refresh); `corpcredit macro-scenarios`
