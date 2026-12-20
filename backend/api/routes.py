@@ -194,6 +194,9 @@ async def get_feed_health():
 class DigestRequest(BaseModel):
     hours_back: int = Field(default=24, ge=1, le=168)
     min_score: int = Field(default=4, ge=1, le=5)
+    # Written by the analyst desks + evaluator (falls back to the single-call
+    # headline digest if they fail). False = headline digest only.
+    desks: bool = True
 
 
 def _reshape_digest(r: dict) -> dict:
@@ -208,17 +211,19 @@ def _reshape_digest(r: dict) -> dict:
         "date_range": {"from": r["date_from"], "to": r["date_to"]},
         "model": r["model"],
         "generated_at": r["generated_at"],
+        "desk_run_id": r.get("desk_run_id"),
     }
 
 
 @router.post("/digest")
 def post_digest(body: DigestRequest = DigestRequest()):
     """Generate an on-demand AI prose digest and persist it (one per day)."""
-    from data.digest import generate_digest, DigestError
+    from data.digest import generate_best_digest, DigestError
     from cache.db import save_digest
 
     try:
-        result = generate_digest(hours_back=body.hours_back, min_score=body.min_score)
+        result = generate_best_digest(hours_back=body.hours_back, min_score=body.min_score,
+                                      use_desks=body.desks)
     except DigestError as e:
         # 422: request is well-formed but can't be fulfilled (no key / no articles).
         raise HTTPException(status_code=422, detail=str(e))
@@ -246,6 +251,7 @@ def post_digest(body: DigestRequest = DigestRequest()):
             "date_to": result["date_range"]["to"],
             "model": result["model"],
             "generated_at": result["generated_at"],
+            "desk_run_id": result.get("desk_run_id"),
         }
     )
     return result
@@ -917,6 +923,7 @@ def _briefing_to_api(b: dict, include_snapshot: bool = True) -> dict:
         "generated_at": b["generated_at"],
         "model": b["model"],
         "briefing_md": b["briefing_md"],
+        "desk_run_id": b.get("desk_run_id"),
         "watch_items": _json.loads(b["watch_items"]) if b.get("watch_items") else None,
         "usage": {
             "input_tokens": b.get("input_tokens"),
@@ -956,11 +963,14 @@ def get_briefing(briefing_id: str):
 
 
 @router.post("/briefings/generate")
-def trigger_briefing_generate(period_label: Optional[str] = Query(default=None)):
-    """Build a new briefing (synchronous; uses Claude Opus 4.7 tokens)."""
+def trigger_briefing_generate(
+    period_label: Optional[str] = Query(default=None),
+    desks: bool = Query(default=True, description="seven desks + evaluator; false = single call"),
+):
+    """Build a new briefing (synchronous, a few minutes; Claude Opus 5.5)."""
     from data.analyst import BriefingError, generate_briefing
     try:
-        briefing = generate_briefing(period_label=period_label)
+        briefing = generate_briefing(period_label=period_label, use_desks=desks)
     except BriefingError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:  # noqa: BLE001
@@ -1029,6 +1039,35 @@ def trigger_macro_forecasts_refresh():
     """Re-ingest the macrobot hand-off bundle (idempotent)."""
     from data.macroforecasts import ingest_macro_forecasts
     return ingest_macro_forecasts()
+
+
+# ── ANALYST DESKS (data/desks.py, data/desk_engine.py) ─────
+@router.get("/desks")
+def list_desks():
+    """The desk roster: id, name, mandate, tools."""
+    from data.desks import DESKS
+    return {"desks": [{"id": d.id, "name": d.name, "mandate": d.mandate, "tools": list(d.tools)}
+                      for d in DESKS]}
+
+
+@router.get("/desks/latest")
+def get_latest_desk_run(surface: str = Query(default="digest", pattern="^(digest|briefing)$")):
+    """Most recent desk run for a surface: every desk memo + evidence checks + evaluation."""
+    from cache.db import get_latest_desk_run as _latest
+    from data.desk_engine import load_run
+    row = _latest(surface)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"No {surface} desk run yet.")
+    return load_run(row["id"])
+
+
+@router.get("/desks/runs/{run_id}")
+def get_desk_run(run_id: str):
+    from data.desk_engine import load_run
+    run = load_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="desk run not found")
+    return run
 
 
 # ── GLOBAL CREDIT CYCLE (BIS + OECD, Global tab) ───────────

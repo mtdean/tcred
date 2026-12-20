@@ -392,6 +392,8 @@ export interface DigestResponse {
   date_range: { from: string; to: string };
   model: string;
   generated_at: string;
+  desk_run_id?: string | null; // written by the analyst desks
+  headline?: string | null;
 }
 
 // 424B5 new-issue parser (data/abs_parser.py). Richer schema than the FWP
@@ -959,4 +961,69 @@ export interface GlobalSecuritisation {
   date: string;
   chg_1y: number | null;
   history: [string, number][];
+}
+
+// ── Analyst desks (GET /api/desks/runs/{id}, briefing snapshot.kind === 'desk_run') ──
+export interface DeskEvidence {
+  series_id: string;
+  kind: 'level' | 'change_1m' | 'change_3m' | 'change_1y' | 'percentile_5y' | 'percentile_since_1990' | 'other';
+  value: number | null;
+  date: string;
+  note: string;
+}
+
+export interface DeskMemo {
+  headline: string;
+  stance: 'improving' | 'stable' | 'deteriorating' | 'mixed';
+  conviction: 'low' | 'medium' | 'high';
+  summary: string;
+  key_points: { point: string; importance: 'high' | 'medium' | 'low'; evidence: DeskEvidence[] }[];
+  watch_items: { title: string; severity: 'info' | 'watch' | 'warn'; why: string }[];
+  questions_for_other_desks: { desk: string; question: string }[];
+}
+
+export interface DeskChecks {
+  verified: number;
+  mismatch: number;
+  unverifiable: number;
+  unknown_series: number;
+  issues: { point: string; series_id: string; problem?: string; cited?: number; actual?: number; kind?: string }[];
+}
+
+export interface DeskMemoEntry {
+  desk: string;
+  name: string;
+  status: 'ok' | 'quiet' | 'error';
+  memo: DeskMemo | null;
+  checks: DeskChecks | null;
+  error: string | null;
+}
+
+export interface DeskEvaluation {
+  headline: string;
+  regime_read: string;
+  narrative_md: string;
+  watch_items: { title: string; severity: string; why: string; desks: string[] }[];
+  conflicts: { desks: string[]; issue: string; assessment: string }[];
+  desk_grades: { desk: string; grade: 'strong' | 'adequate' | 'weak'; note: string }[];
+}
+
+export interface DeskRun {
+  id: string;
+  surface: 'digest' | 'briefing';
+  lens: 'daily' | 'period';
+  generated_at: string;
+  model: string;
+  duration_ms: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  evaluation: DeskEvaluation | null;
+  memos: {
+    desk_id: string;
+    name: string;
+    status: 'ok' | 'quiet' | 'error';
+    memo: DeskMemo | null;
+    checks: DeskChecks | null;
+    error: string | null;
+  }[];
 }

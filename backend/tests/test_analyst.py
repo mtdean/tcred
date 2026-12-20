@@ -258,6 +258,7 @@ def stub_anthropic(monkeypatch):
     class _StubClient:
         def __init__(self, *a, **kw):
             self.messages = _Messages()
+            self.beta = MagicMock(messages=self.messages)  # chat uses client.beta.messages
 
     import anthropic
     monkeypatch.setattr(anthropic, "Anthropic", _StubClient)
@@ -280,7 +281,7 @@ class TestGenerateBriefing:
             '{"watch_items": [{"title": "Subprime auto", "severity": "warn", "why": "spreads widening"}]}\n'
             "```"
         )
-        briefing = analyst.generate_briefing(period_label="2026-05")
+        briefing = analyst.generate_briefing(period_label="2026-05", use_desks=False)
         assert briefing["period_label"] == "2026-05"
         assert "Regime is cautious" in briefing["briefing_md"]
         assert "```json" not in briefing["briefing_md"]  # stripped
@@ -434,7 +435,7 @@ class TestBriefingRoutes:
         self, api_client, fresh_db, stub_anthropic
     ):
         stub_anthropic.next_briefing_text("New briefing body.")
-        resp = api_client.post("/api/briefings/generate")
+        resp = api_client.post("/api/briefings/generate?desks=false")
         assert resp.status_code == 200
         data = resp.json()
         assert data["briefing_md"] == "New briefing body."

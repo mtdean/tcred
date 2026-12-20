@@ -1,21 +1,22 @@
 """
 backend/data/analyst.py — macro/credit/structured-finance analyst.
 
-Two surfaces:
-  * `generate_briefing()` — one-shot synthesis of a structured snapshot
-    (recent digests, current+trending indicators, ABS/BDC/regulatory state,
-    market moves) into a markdown narrative + JSON watch list. Persisted to
-    `briefings` so the dashboard can list past briefings.
-  * `chat_with_briefing()` — multi-turn tool-use chat against a saved briefing.
-    The model can pull deeper data (FRED history, ABS spread series, EDGAR
-    filings, articles, market history, BDC roll-ups) via read-only tools.
+Two surfaces, both built on the analyst desks (data/desks.py +
+data/desk_engine.py — the same desks write the morning digest):
+  * `generate_briefing()` — seven specialist desks each write a structured
+    memo over their period data; the evaluator checks them against each other
+    and the database and writes the narrative + watch list. Persisted to
+    `briefings` (linked to its desk run). `use_desks=False` keeps the old
+    single-call synthesis of `build_snapshot()` as a fallback.
+  * `chat_with_briefing()` — multi-turn chat with the evaluator against a saved
+    briefing. It holds the desk memos, answers directly when it can, and
+    consults a desk on demand (`ask_desk`) — the desk answers with its own
+    data and tools. The read-only data tools are available directly too.
     Chat history is ephemeral — the caller (frontend) holds it in-session.
 
-Model: claude-opus-4-7 with adaptive thinking. Briefing uses `effort=high`;
-chat uses `effort=xhigh` per the API skill's agentic-coding/agentic-task
-recommendation. System + tools + briefing context are cached via
-`cache_control` so each subsequent chat turn only pays for the new message
-and tool results.
+Model: Claude Opus 5.5 with adaptive thinking and server-side refusal
+fallback. System + tools + briefing context are cached via `cache_control`
+so each subsequent chat turn only pays for the new message and tool results.
 """
 
 from __future__ import annotations
@@ -37,7 +38,8 @@ from data.percentiles import compute_percentile
 logger = logging.getLogger(__name__)
 
 
-MODEL = "claude-opus-4-7"
+MODEL = "claude-opus-5-5"
+_BETAS = ["server-side-fallback-2026-07-01"]
 
 # Briefing system prompt — frozen content for prompt caching. Tone follows the
 # project's terminal-style aesthetic: terse, quantitative, no hedging filler.
@@ -59,13 +61,13 @@ Rules:
 - Reader knows the jargon. Don't define EBP, OAS, nonaccrual, etc."""
 
 
-# Chat system prompt — same persona; instructs the model to use tools when the
-# user wants depth the briefing doesn't carry.
-_CHAT_SYSTEM_BASE = """You are the same macro/credit/structured-finance analyst that wrote the briefing above. You're now in a conversation with the user about the briefing and the underlying data.
+# Chat system prompt — the evaluator persona; it answers from the briefing and
+# desk memos and consults a desk (ask_desk) when a question needs its depth.
+_CHAT_SYSTEM_BASE = """You are the chief strategist who wrote the briefing below by evaluating seven specialist desks' memos (US Macro, Credit, Consumer, Structured Finance/ABF, Global Macro, Models & Forecasts, News & Policy). You're now in a conversation with the user, an experienced ABF investor, about the briefing and the underlying data.
 
-You have read-only tools to pull deeper history when the briefing's summary isn't enough — historical indicator series, ABS spread series by asset class and rating, BDC roll-ups, EDGAR filings, scored articles, and market history. Use them when the user asks for specifics, comparisons, or extension of a trend; otherwise answer directly from the briefing and your own reasoning.
+Answer directly from the briefing and the desk memos when they cover the question. When a question needs a domain's depth — a specific trust, sector, country, model, series history — consult the relevant desk with `ask_desk`; it answers from its full current data and its own tools. Consult only the desks the question needs (usually one, two for cross-domain questions), and say which desk's view you're relaying. The read-only data tools are also available for quick lookups.
 
-Keep responses tight and quantitative. No preamble, no hedging. If a tool returns nothing useful, say so and move on rather than calling another."""
+Keep responses tight and quantitative. No preamble, no hedging. If a desk or tool returns nothing useful, say so and move on."""
 
 
 def _now_utc_iso() -> str:
@@ -362,11 +364,57 @@ class BriefingError(Exception):
     """Raised when a briefing cannot be produced (missing key, model error)."""
 
 
-def generate_briefing(period_label: Optional[str] = None) -> dict:
-    """Build a snapshot, ask Opus 4.7 to synthesize, persist + return the briefing.
+def generate_briefing(period_label: Optional[str] = None, use_desks: bool = True) -> dict:
+    """Write a briefing with the analyst desks + evaluator (default) or the
+    single-call snapshot synthesis. Returns the saved briefing dict."""
+    if not use_desks:
+        return _generate_single_call_briefing(period_label)
+    if not settings.ANTHROPIC_API_KEY:
+        raise BriefingError("ANTHROPIC_API_KEY not set — cannot generate briefing.")
+    from data.desk_engine import DeskError, run_desk_layer
 
-    Returns the saved briefing dict (same shape as `get_briefing`).
-    """
+    try:
+        run = run_desk_layer("briefing", "period")
+    except DeskError as e:
+        raise BriefingError(str(e)) from e
+    except anthropic.APIError as e:
+        raise BriefingError(f"Claude API error: {e}") from e
+    ev = run["evaluation"] or {}
+    narrative = (ev.get("narrative_md") or "").strip()
+    if not narrative:
+        raise BriefingError("The evaluator returned an empty narrative.")
+    if period_label is None:
+        period_label = datetime.now(timezone.utc).strftime("%Y-%m")
+    snapshot = {
+        "kind": "desk_run",
+        "desk_run_id": run["id"],
+        "headline": ev.get("headline"),
+        "regime_read": ev.get("regime_read"),
+        "conflicts": ev.get("conflicts", []),
+        "desk_grades": ev.get("desk_grades", []),
+        "memos": [{"desk": m["desk_id"], "name": m["name"], "status": m["status"],
+                   "memo": m["memo"], "checks": m["checks"], "error": m["error"]}
+                  for m in run["memos"]],
+    }
+    row = {
+        "id": _briefing_id(),
+        "period_label": period_label,
+        "generated_at": _now_utc_iso(),
+        "model": f"desks:{MODEL}",
+        "briefing_md": narrative,
+        "watch_items": json.dumps(ev.get("watch_items") or []),
+        "snapshot_json": json.dumps(snapshot, default=str),
+        "input_tokens": run.get("input_tokens"),
+        "output_tokens": run.get("output_tokens"),
+        "desk_run_id": run["id"],
+    }
+    db.insert_briefing(row)
+    logger.info("Desk briefing generated: %s (run %s)", row["id"], run["id"])
+    return db.get_briefing(row["id"])
+
+
+def _generate_single_call_briefing(period_label: Optional[str] = None) -> dict:
+    """Legacy path: one model call over `build_snapshot()`."""
     if not settings.ANTHROPIC_API_KEY:
         raise BriefingError("ANTHROPIC_API_KEY not set — cannot generate briefing.")
 
@@ -416,14 +464,23 @@ def generate_briefing(period_label: Optional[str] = None) -> dict:
 # ── Chat layer ──────────────────────────────────────────────────────────────
 
 def _chat_system_blocks(briefing: dict) -> list[dict]:
-    """System prompt = persona + the briefing's prose + the snapshot it was built
-    on. Marked cacheable so subsequent turns in the same chat reuse the prefix."""
+    """System prompt = persona + the briefing's prose + what it was built on
+    (the desk memos for desk briefings, the snapshot for legacy ones). Marked
+    cacheable so subsequent turns in the same chat reuse the prefix."""
+    try:
+        snap = json.loads(briefing.get("snapshot_json") or "{}")
+    except json.JSONDecodeError:
+        snap = {}
+    if snap.get("kind") == "desk_run":
+        basis = ("# DESK MEMOS the briefing was built from (with evidence checks)\n\n"
+                 f"```json\n{json.dumps(snap, default=str)}\n```\n")
+    else:
+        basis = ("# SNAPSHOT used to write the briefing\n\n"
+                 f"```json\n{briefing['snapshot_json']}\n```\n")
     briefing_block = (
         f"# BRIEFING — {briefing['period_label']} "
         f"(generated {briefing['generated_at']})\n\n"
-        f"{briefing['briefing_md']}\n\n"
-        f"# SNAPSHOT used to write the briefing\n\n"
-        f"```json\n{briefing['snapshot_json']}\n```\n"
+        f"{briefing['briefing_md']}\n\n{basis}"
     )
     return [
         {"type": "text", "text": _CHAT_SYSTEM_BASE},
@@ -436,6 +493,15 @@ def _chat_system_blocks(briefing: dict) -> list[dict]:
 
 
 def _dispatch_tool(name: str, tool_input: dict) -> str:
+    if name == "ask_desk":
+        from data.desk_engine import ask_desk
+        try:
+            out = ask_desk(tool_input.get("desk", ""), tool_input.get("question", ""))
+        except Exception as e:  # noqa: BLE001 — return the error to the model
+            logger.warning("ask_desk failed: %s", e)
+            return json.dumps({"error": str(e)})
+        return json.dumps({"desk": out["desk"], "answer": out["answer"],
+                           "tools_used": [c["name"] for c in out.get("tool_calls", [])]})
     handler = TOOL_DISPATCH.get(name)
     if handler is None:
         return json.dumps({"error": f"unknown tool '{name}'"})
@@ -484,8 +550,11 @@ def chat_with_briefing(
             messages.append({"role": role, "content": content})
     messages.append({"role": "user", "content": user_message})
 
+    from data.desk_engine import ASK_DESK_TOOL
+
     client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
     system_blocks = _chat_system_blocks(briefing)
+    tools = [*TOOL_SCHEMAS, ASK_DESK_TOOL]
 
     tool_calls_seen: list[dict] = []
     total_input = total_output = 0
@@ -493,13 +562,15 @@ def chat_with_briefing(
 
     for _ in range(max_tool_iterations):
         try:
-            response = client.messages.create(
+            response = client.beta.messages.create(
                 model=MODEL,
-                max_tokens=8000,
+                max_tokens=16000,
+                betas=_BETAS,
+                fallbacks="default",
                 thinking={"type": "adaptive"},
-                output_config={"effort": "xhigh"},
+                output_config={"effort": "high"},
                 system=system_blocks,
-                tools=TOOL_SCHEMAS,
+                tools=tools,
                 messages=messages,
             )
         except anthropic.APIError as e:

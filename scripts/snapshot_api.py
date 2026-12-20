@@ -81,7 +81,12 @@ def run(base: str, out_dir: Path) -> int:
     # ── Fixed endpoints ────────────────────────────────────
     s.snap("/status")
     s.snap("/articles/feed-health")
-    s.snap("/digests", {"limit": 60})
+    digests = s.snap("/digests", {"limit": 60}) or []
+    # Desk memos behind each digest (Home "DESK VIEWS"), plus the roster.
+    s.snap("/desks")
+    for d in digests:
+        if d.get("desk_run_id"):
+            s.snap(f"/desks/runs/{d['desk_run_id']}")
     s.snap("/market/snapshot")
     s.snap("/fred/latest")
     s.snap("/fred/forward-curve")

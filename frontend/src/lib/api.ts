@@ -40,6 +40,7 @@ import type {
   MacroForecasts,
   MacroViews,
   GlobalOverview,
+  DeskRun,
   KbraPresale,
   MarketRow,
   MetricPoint,
@@ -195,6 +196,7 @@ export interface BriefingWatchItem {
   title: string;
   severity: 'info' | 'watch' | 'warn';
   why: string;
+  desks?: string[]; // desk briefings: which desks the item draws on
 }
 
 export interface Briefing {
@@ -203,6 +205,7 @@ export interface Briefing {
   generated_at: string;
   model: string;
   briefing_md: string;
+  desk_run_id?: string | null;
   watch_items: BriefingWatchItem[] | null;
   snapshot?: Record<string, unknown>;
   usage: {
@@ -216,6 +219,7 @@ export interface Briefing {
 export interface BriefingChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  consulted?: string[]; // desks the analyst consulted for this reply (UI only)
 }
 
 export interface BriefingChatResponse {
@@ -487,6 +491,7 @@ export const getForwardCurve = () => api.get<ForwardCurveData>('/fred/forward-cu
 export const getMacroForecasts = () => api.get<MacroForecasts>('/macro/forecasts');
 export const getMacroViews = () => api.get<MacroViews>('/macro/forecasts/views');
 export const getGlobalOverview = () => api.get<GlobalOverview>('/global/overview');
+export const getDeskRun = (id: string) => api.get<DeskRun>(`/desks/runs/${id}`);
 export const getSofrRates = (limit = 300) =>
   api.get<SofrPoint[]>('/fred/sofr', { params: { limit } });
 

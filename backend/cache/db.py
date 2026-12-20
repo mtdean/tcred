@@ -356,6 +356,34 @@ CREATE TABLE IF NOT EXISTS briefings (
 );
 CREATE INDEX IF NOT EXISTS idx_briefings_generated ON briefings(generated_at DESC);
 
+-- ── Analyst desks (data/desks.py, data/desk_engine.py) ──
+-- One desk run = every specialist desk's memo for a surface (daily digest,
+-- briefing) plus the evaluator's synthesis. Memos are kept so the UI can show
+-- each desk's view under the narrative and chat can consult them.
+CREATE TABLE IF NOT EXISTS desk_runs (
+    id              TEXT PRIMARY KEY,        -- 'drn_' + hex(8)
+    surface         TEXT NOT NULL,           -- 'digest' | 'briefing'
+    lens            TEXT NOT NULL,           -- 'daily' | 'period'
+    generated_at    TEXT NOT NULL,
+    model           TEXT NOT NULL,
+    evaluation_json TEXT,                    -- evaluator output (narrative, conflicts, grades)
+    input_tokens    INTEGER,
+    output_tokens   INTEGER,
+    duration_ms     INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_desk_runs_surface ON desk_runs(surface, generated_at DESC);
+CREATE TABLE IF NOT EXISTS desk_memos (
+    run_id        TEXT NOT NULL,
+    desk_id       TEXT NOT NULL,
+    status        TEXT NOT NULL,             -- 'ok' | 'quiet' | 'error'
+    memo_json     TEXT,                      -- the desk's structured memo
+    checks_json   TEXT,                      -- evidence verification results
+    error         TEXT,
+    input_tokens  INTEGER,
+    output_tokens INTEGER,
+    PRIMARY KEY (run_id, desk_id)
+);
+
 -- ── Scheduler job observability ──────────────────────────────────────────────
 -- One row per scheduled-job invocation. Lets the dashboard answer "did the
 -- BDC pull actually run today, and did it succeed?" without tailing logs.
@@ -428,6 +456,9 @@ def _migrate(conn) -> None:
     # suffix / <source> element). NULL for direct feeds — the feed IS the
     # publisher there. Drives quality tiering (see feeds.publisher_tier).
     _add_column_if_missing(conn, "articles", "publisher", "TEXT")
+    # Desk layer: digests/briefings link to the desk run that wrote them.
+    _add_column_if_missing(conn, "digests", "desk_run_id", "TEXT")
+    _add_column_if_missing(conn, "briefings", "desk_run_id", "TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_articles_cluster ON articles(cluster_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_articles_dupof ON articles(duplicate_of)")
 
@@ -563,12 +594,12 @@ def save_digest(row: dict) -> None:
             """
             INSERT OR REPLACE INTO digests
               (date, session, summary, article_count, hours_back, min_score,
-               date_from, date_to, model, generated_at)
+               date_from, date_to, model, generated_at, desk_run_id)
             VALUES
               (:date, :session, :summary, :article_count, :hours_back, :min_score,
-               :date_from, :date_to, :model, :generated_at)
+               :date_from, :date_to, :model, :generated_at, :desk_run_id)
             """,
-            row,
+            {"desk_run_id": None, **row},
         )
 
 
@@ -1005,14 +1036,15 @@ def insert_briefing(row: dict) -> None:
             INSERT INTO briefings
               (id, period_label, generated_at, model, briefing_md, watch_items,
                snapshot_json, input_tokens, output_tokens,
-               cache_read_tokens, cache_write_tokens)
+               cache_read_tokens, cache_write_tokens, desk_run_id)
             VALUES
               (:id, :period_label, :generated_at, :model, :briefing_md, :watch_items,
                :snapshot_json, :input_tokens, :output_tokens,
-               :cache_read_tokens, :cache_write_tokens)
+               :cache_read_tokens, :cache_write_tokens, :desk_run_id)
             """,
             {"watch_items": None, "input_tokens": None, "output_tokens": None,
-             "cache_read_tokens": None, "cache_write_tokens": None, **row},
+             "cache_read_tokens": None, "cache_write_tokens": None,
+             "desk_run_id": None, **row},
         )
 
 
@@ -1042,6 +1074,44 @@ def get_latest_briefing() -> Optional[dict]:
             "SELECT * FROM briefings ORDER BY generated_at DESC LIMIT 1"
         ).fetchone()
     return dict(row) if row else None
+
+
+# ── Analyst desk runs ───────────────────────────────────────────────────────
+
+def insert_desk_run(run: dict, memos: list[dict]) -> None:
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO desk_runs (id, surface, lens, generated_at, model, evaluation_json, "
+            "input_tokens, output_tokens, duration_ms) VALUES (:id, :surface, :lens, "
+            ":generated_at, :model, :evaluation_json, :input_tokens, :output_tokens, :duration_ms)",
+            run,
+        )
+        conn.executemany(
+            "INSERT INTO desk_memos (run_id, desk_id, status, memo_json, checks_json, error, "
+            "input_tokens, output_tokens) VALUES (:run_id, :desk_id, :status, :memo_json, "
+            ":checks_json, :error, :input_tokens, :output_tokens)",
+            memos,
+        )
+
+
+def get_desk_run(run_id: str) -> Optional[dict]:
+    with get_conn() as conn:
+        run = conn.execute("SELECT * FROM desk_runs WHERE id = ?", (run_id,)).fetchone()
+        if not run:
+            return None
+        memos = conn.execute(
+            "SELECT * FROM desk_memos WHERE run_id = ? ORDER BY rowid", (run_id,)
+        ).fetchall()
+    return {**dict(run), "memos": [dict(m) for m in memos]}
+
+
+def get_latest_desk_run(surface: str) -> Optional[dict]:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id FROM desk_runs WHERE surface = ? ORDER BY generated_at DESC LIMIT 1",
+            (surface,),
+        ).fetchone()
+    return get_desk_run(row["id"]) if row else None
 
 
 # ── Scheduler job observability ──────────────────────────────────────────────

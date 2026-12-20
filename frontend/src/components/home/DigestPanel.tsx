@@ -4,13 +4,14 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Moon, Sparkles, Sun } from 'lucide-react';
-import { generateDigest, getDigests } from '../../lib/api';
+import { generateDigest, getDeskRun, getDigests } from '../../lib/api';
 import { qk } from '../../lib/queryKeys';
 import { staticDisabledProps } from '../../lib/staticMode';
 import { apiErrorMessage, fmtDate, fmtDateTime } from '../../lib/utils';
 import type { DigestResponse } from '../../lib/types';
 import Panel from '../shared/Panel';
 import LoadingCursor from '../shared/LoadingCursor';
+import DeskMemos from '../shared/DeskMemos';
 
 const digestKey = (d: DigestResponse) => `${d.date}|${d.session ?? ''}`;
 
@@ -27,6 +28,36 @@ function SessionBadge({ session }: { session: 'AM' | 'PM' }) {
       <Icon size={10} />
       {isAM ? 'AM · MORNING' : 'PM · EVENING'}
     </span>
+  );
+}
+
+// The desk memos behind a digest, fetched only when opened.
+function DigestDesks({ runId }: { runId: string }) {
+  const [open, setOpen] = useState(false);
+  const q = useQuery({
+    queryKey: ['desk-run', runId],
+    queryFn: () => getDeskRun(runId).then((r) => r.data),
+    enabled: open,
+    staleTime: Infinity,
+  });
+  return (
+    <div style={{ marginTop: 10, borderTop: '1px solid var(--border)', paddingTop: 8 }}>
+      <button className="btn" onClick={() => setOpen((o) => !o)} style={{ fontSize: 10, padding: '2px 6px' }}>
+        {open ? '▾ HIDE DESK VIEWS' : '▸ DESK VIEWS'}
+      </button>
+      {open && (
+        <div style={{ marginTop: 8 }}>
+          {q.isLoading && <LoadingCursor />}
+          {q.isError && <span className="muted" style={{ fontSize: 11 }}>Desk memos unavailable.</span>}
+          {q.data && (
+            <DeskMemos
+              memos={q.data.memos.map((m) => ({ ...m, desk: m.desk_id }))}
+              evaluation={q.data.evaluation}
+            />
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -99,7 +130,9 @@ export default function DigestPanel() {
 
   return (
     <Panel title="Digest" subtitle={subtitle} actions={actions}>
-      {generate.isPending && <span className="loading-cursor muted">SYNTHESIZING DIGEST</span>}
+      {generate.isPending && (
+        <span className="loading-cursor muted">DESKS READING OVERNIGHT DATA, THEN THE EVALUATOR — 1-3 MIN</span>
+      )}
 
       {!generate.isPending && generate.isError && (
         <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
@@ -115,6 +148,9 @@ export default function DigestPanel() {
               <SessionBadge session={current.session} />
             </div>
           )}
+          {current.headline && (
+            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{current.headline}</div>
+          )}
           <p className="prose" style={{ margin: 0, whiteSpace: 'pre-wrap', color: 'var(--text-primary)' }}>
             {current.summary}
           </p>
@@ -123,6 +159,7 @@ export default function DigestPanel() {
             {fmtDateTime(current.generated_at)}
             {digests.length > 0 && ` · ${digests.length} digest${digests.length > 1 ? 's' : ''} archived`}
           </div>
+          {current.desk_run_id && <DigestDesks key={current.desk_run_id} runId={current.desk_run_id} />}
         </div>
       )}
 

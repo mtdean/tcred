@@ -42,6 +42,7 @@ def _persist(result: dict) -> None:
         "date_to": result["date_range"]["to"],
         "model": result["model"],
         "generated_at": result["generated_at"],
+        "desk_run_id": result.get("desk_run_id"),
     })
 
 
@@ -51,12 +52,15 @@ def run_morning_brief() -> int:
     Returns the number of articles covered (job_runs rows_ingested).
     A morning with no scored articles is a quiet success (0), not an error.
     """
-    from data.digest import DigestError, generate_digest
+    from data.digest import DigestError, generate_best_digest
 
     cfg = load_data_sources().get("daily_brief") or {}
 
     try:
-        result = generate_digest(hours_back=24, min_score=4)
+        # The analyst desks write it (daily_brief.desks, default on); the
+        # single-call headline digest is the fallback if they fail.
+        result = generate_best_digest(hours_back=24, min_score=4,
+                                      use_desks=bool(cfg.get("desks", True)))
     except DigestError as e:
         logger.info("Morning brief skipped: %s", e)
         return 0
@@ -69,6 +73,8 @@ def run_morning_brief() -> int:
         et = datetime.fromisoformat(result["generated_at"]).astimezone(_ET)
         title = f"TCRED Morning Brief · {et.strftime('%b %-d')}"
         body = result["summary"]
+        if result.get("headline"):
+            body = f"{result['headline']}\n\n{body}"
         if cfg.get("watchlist_hits", True):
             # Appended to the push only — the app shows the same hits live in
             # the Home "Watchlist Hits" panel, so the stored digest stays a

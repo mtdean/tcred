@@ -104,3 +104,44 @@ def generate_digest(hours_back: int = 24, min_score: int = 4) -> dict:
         "model": DIGEST_MODEL,
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
+
+
+def generate_desk_digest(hours_back: int = 24, min_score: int = 4) -> dict:
+    """The morning digest written by the analyst desks (data/desk_engine.py):
+    seven desks read what printed, moved and was reported overnight, the
+    evaluator merges them. Same return shape as generate_digest, plus
+    desk_run_id. Raises DigestError so callers can fall back to the
+    single-call headline digest."""
+    from data.desk_engine import DeskError, run_desk_layer
+
+    try:
+        run = run_desk_layer("digest", "daily")
+    except DeskError as e:
+        raise DigestError(str(e)) from e
+    ev = run["evaluation"] or {}
+    articles, oldest, newest = _fetch_window(hours_back, min_score)
+    summary = (ev.get("narrative_md") or "").strip()
+    if not summary:
+        raise DigestError("desk run returned an empty narrative")
+    return {
+        "summary": summary,
+        "headline": ev.get("headline"),
+        "article_count": len(articles),
+        "hours_back": hours_back,
+        "min_score": min_score,
+        "date_range": {"from": oldest, "to": newest},
+        "model": f"desks:{run['model']}",
+        "generated_at": run["generated_at"],
+        "desk_run_id": run["id"],
+    }
+
+
+def generate_best_digest(hours_back: int = 24, min_score: int = 4, use_desks: bool = True) -> dict:
+    """Desk digest when enabled, falling back to the single-call digest if the
+    desk layer fails — the morning push should always go out."""
+    if use_desks:
+        try:
+            return generate_desk_digest(hours_back, min_score)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Desk digest failed, falling back to headline digest: %s", e)
+    return generate_digest(hours_back, min_score)

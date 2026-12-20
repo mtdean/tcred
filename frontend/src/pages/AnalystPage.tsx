@@ -21,6 +21,8 @@ import { STATIC_MODE_ENABLED, staticDisabledProps } from '../lib/staticMode';
 import { fmtDateTime } from '../lib/utils';
 import Panel from '../components/shared/Panel';
 import LoadingCursor from '../components/shared/LoadingCursor';
+import DeskMemos from '../components/shared/DeskMemos';
+import type { DeskEvaluation, DeskMemoEntry } from '../lib/types';
 
 function errMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {
@@ -90,7 +92,9 @@ export default function AnalystPage() {
           }
         >
           {generate.isPending && (
-            <span className="loading-cursor muted">SYNTHESIZING BRIEFING</span>
+            <span className="loading-cursor muted">
+              SEVEN DESKS WRITING MEMOS, THEN THE EVALUATOR — A FEW MINUTES
+            </span>
           )}
 
           {!generate.isPending && generate.isError && (
@@ -208,6 +212,14 @@ function BriefingArchive({
 
 // ─── Briefing body + watch list ─────────────────────────────────────────────
 function BriefingBody({ briefing }: { briefing: Briefing }) {
+  // Desk briefings carry every desk memo + the evaluator's conflicts/grades
+  // in their snapshot; legacy single-call briefings don't.
+  const snap = briefing.snapshot as
+    | ({ kind?: string; memos?: DeskMemoEntry[] } & Partial<DeskEvaluation>)
+    | undefined;
+  const deskRun = snap?.kind === 'desk_run' && snap.memos
+    ? { memos: snap.memos, conflicts: snap.conflicts ?? [], desk_grades: snap.desk_grades ?? [] }
+    : null;
   return (
     <div>
       <div
@@ -262,8 +274,17 @@ function BriefingBody({ briefing }: { briefing: Briefing }) {
               </span>
               <span style={{ fontWeight: 'bold' }}>{w.title}</span>
               <span className="muted">— {w.why}</span>
+              {w.desks && w.desks.length > 0 && (
+                <span className="mono dim" style={{ fontSize: 9 }}>[{w.desks.join(', ')}]</span>
+              )}
             </div>
           ))}
+        </div>
+      )}
+
+      {deskRun && (
+        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginTop: 12 }}>
+          <DeskMemos memos={deskRun.memos} evaluation={deskRun} />
         </div>
       )}
     </div>
@@ -300,10 +321,13 @@ function ChatPanel({ briefingId }: { briefingId: string }) {
   const chat = useMutation({
     mutationFn: (message: string) => chatWithBriefing(briefingId, message, history).then((r) => r.data),
     onSuccess: (data, message) => {
+      const consulted = (data.tool_calls ?? [])
+        .filter((c) => c.name === 'ask_desk')
+        .map((c) => String((c.input as { desk?: string }).desk ?? ''));
       setHistory((prev) => [
         ...prev,
         { role: 'user', content: message },
-        { role: 'assistant', content: data.reply },
+        { role: 'assistant', content: data.reply, consulted },
       ]);
       setDraft('');
       setError(null);
@@ -345,9 +369,9 @@ function ChatPanel({ briefingId }: { briefingId: string }) {
       <div ref={scrollerRef} className="chat-scroller">
         {history.length === 0 && !chat.isPending && (
           <div className="muted" style={{ fontSize: 12 }}>
-            Ask about anything in the briefing or the underlying data — recession
-            signals, ABS spread trends by segment, BDC nonaccrual moves, specific
-            indicator histories, recent filings, news themes.
+            Ask about anything in the briefing or the underlying data. The analyst
+            answers from the desk memos and consults a specialist desk (Credit,
+            Consumer, ABF, Global, Models…) when a question needs its depth.
           </div>
         )}
 
@@ -358,6 +382,7 @@ function ChatPanel({ briefingId }: { briefingId: string }) {
               style={{ fontSize: 10, letterSpacing: 1, marginBottom: 2 }}
             >
               {m.role === 'user' ? 'YOU' : 'ANALYST'}
+              {m.consulted && m.consulted.length > 0 && ` · CONSULTED ${m.consulted.join(', ').toUpperCase()}`}
             </div>
             {m.role === 'user' ? (
               // User input stays plain — show their literal text.
