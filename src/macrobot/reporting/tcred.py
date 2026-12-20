@@ -210,6 +210,20 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1111/0022-1082.00402"},
         "notebook": None,
     },
+    "fomc_stance": {
+        "label": "FOMC Stance",
+        "explanation": (
+            "Every FOMC statement, set of minutes and press conference (the Chair's words only) "
+            "since 2000, cut into sentences and scored hawkish or dovish by a fixed word list: "
+            "policy language (firming, removing accommodation vs cuts, easing, patience) plus "
+            "inflation and activity described as rising or easing. Index = (hawkish − dovish) / "
+            "(hawkish + dovish). Minutes count from their release date, about three weeks after "
+            "the meeting. Since November 2026 Claude Haiku also reads each new document for a "
+            "−2…+2 stance and quotes; those reads are display-only."
+        ),
+        "paper": {"cite": "Apel & Blix Grimaldi (2012, Riksbank WP 261)", "link": ""},
+        "notebook": None,
+    },
     "beige_book_topics": {
         "label": "Beige Book Topics",
         "explanation": (
@@ -573,6 +587,44 @@ def beige_book_topics_block(directory: Path | None = None, n_releases: int = 80
                                 if k in ("section", "topic", "direction", "confidence",
                                          "quote", "summary")}
                                for r in llm.to_dict("records")]}
+    return out
+
+
+def fomc_stance_block(directory: Path | None = None) -> dict | None:
+    """FOMC stance per document (statements, minutes, press conferences), the
+    latest hawkish/dovish sentences and live Haiku reads, from the `fomc_stance`
+    artifacts. None if absent."""
+    from macrobot.config import SETTINGS
+
+    d = directory or SETTINGS.forecast_dir
+    p = d / "fomc_stance_documents.csv"
+    if not p.exists():
+        return None
+
+    def clean(v: object) -> object:
+        return None if isinstance(v, float) and not np.isfinite(v) else v
+
+    df = pd.read_csv(p, index_col=0, parse_dates=["meeting", "released"])
+    docs: dict[str, list[dict]] = {}
+    for k, g in df.groupby("kind"):
+        docs[str(k)] = [{"meeting": r["meeting"].date().isoformat(),
+                         "released": r["released"].date().isoformat(),
+                         **{c: clean(float(r[c])) for c in ("index", "z", "chg")},
+                         "hawk": int(r["hawk"]), "dove": int(r["dove"])}
+                        for _, r in g.sort_values("released").iterrows()]
+    out: dict = {"documents": docs, "quotes": None, "llm": None,
+                 "latest_release": df["released"].max().date().isoformat()}
+    q = d / "fomc_stance_quotes.csv"
+    if q.exists():
+        out["quotes"] = [{k: clean(v) for k, v in r.items()}
+                         for r in pd.read_csv(q, index_col=0).to_dict("records")]
+    q = d / "fomc_stance_llm.csv"
+    if q.exists():
+        llm = pd.read_csv(q, index_col=0)
+        out["llm"] = [{k: clean(v) for k, v in r.items()
+                       if k in ("kind", "meeting", "released", "stance", "inflation_concern",
+                                "labor_concern", "guidance", "quotes")}
+                      for r in llm.to_dict("records")]
     return out
 
 
@@ -1160,6 +1212,11 @@ def tcred_views_payload(
     bbt = beige_book_topics_block()
     if bbt is not None:
         payload["beige_book_topics"] = bbt
+
+    # FOMC stance (statements, minutes, press conferences).
+    fs = fomc_stance_block()
+    if fs is not None:
+        payload["fomc_stance"] = fs
 
     # Consumer early warning: leading indicators and expectations by group.
     cw = consumer_watch_block(store)

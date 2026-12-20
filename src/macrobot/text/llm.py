@@ -151,3 +151,79 @@ def topic_summary(rows: pd.DataFrame) -> pd.DataFrame:
     g = d.groupby("topic")["direction"]
     return pd.DataFrame({"direction": g.mean(), "neg_share": g.apply(lambda s: (s < 0).mean()),
                          "n_districts": g.size()})
+
+
+# --- FOMC documents -----------------------------------------------------------------
+FOMC_PROMPT_VERSION = "fomc-v1"
+FOMC_SYSTEM = """You read one Federal Open Market Committee document (a policy statement, the
+minutes of a meeting, or the Chair's remarks at a press conference) and judge its policy stance.
+
+Return:
+- stance: an integer from -2 to +2 for what the text signals about the path of the federal funds
+  rate over the next year: -2 clearly toward cuts or more easing, -1 leaning dovish, 0 balanced,
+  +1 leaning hawkish, +2 clearly toward hikes or holding tight for longer.
+- inflation_concern and labor_concern: low, medium or high, as the text expresses them.
+- guidance: one plain sentence, under 30 words, on what the text implies for the next moves.
+- quotes: up to three short verbatim phrases (under 25 words each) that carry the stance.
+
+Judge only the text. Dates and years are masked; do not guess them or use outside knowledge."""
+
+
+class StanceRead(BaseModel):
+    stance: int = Field(ge=-2, le=2)
+    inflation_concern: Literal["low", "medium", "high"]
+    labor_concern: Literal["low", "medium", "high"]
+    guidance: str
+    quotes: list[str]
+
+
+class FomcLlmReader:
+    """Haiku stance reads of FOMC documents released on or after `LIVE_START`, cached."""
+
+    def __init__(self, model: str = MODEL, cache_dir: Path | None = None,
+                 client: object | None = None, max_words: int = 12000) -> None:
+        self.model = model
+        self.max_words = max_words
+        d = (cache_dir or SETTINGS.cache_dir) / "text_scores"
+        d.mkdir(parents=True, exist_ok=True)
+        self.path = d / "llm_fomc.parquet"
+        self._client = client
+        self.cache = pd.read_parquet(self.path) if self.path.exists() else pd.DataFrame(
+            columns=["kind", "meeting", "released", "model", "prompt", "stance",
+                     "inflation_concern", "labor_concern", "guidance", "quotes"])
+
+    def read(self, kind: str, meeting: date, released: date, text: str) -> pd.DataFrame:
+        if released < LIVE_START:
+            raise ValueError(f"{kind} {meeting} was released before LIVE_START {LIVE_START}.")
+        hit = self.cache[(self.cache["kind"] == kind)
+                         & (self.cache["meeting"] == pd.Timestamp(meeting))
+                         & (self.cache["model"] == self.model)
+                         & (self.cache["prompt"] == FOMC_PROMPT_VERSION)]
+        if not hit.empty:
+            return hit
+        if self._client is None:
+            import anthropic
+
+            self._client = anthropic.Anthropic()
+        words = text.split()
+        if len(words) > self.max_words:        # minutes run long; say so rather than hide it
+            text = " ".join(words[: self.max_words]) + " [text truncated]"
+        resp = self._client.messages.parse(     # type: ignore[attr-defined]
+            model=self.model, max_tokens=4000, system=FOMC_SYSTEM,
+            output_config={"effort": "low"},
+            messages=[{"role": "user", "content": f"Document type: {kind}.\n\n"
+                                                  + mask_dates(text)}],
+            output_format=StanceRead,
+        )
+        r = resp.parsed_output
+        if resp.stop_reason == "refusal" or r is None:
+            return hit
+        row = pd.DataFrame([{"kind": kind, "meeting": pd.Timestamp(meeting),
+                             "released": pd.Timestamp(released), "model": self.model,
+                             "prompt": FOMC_PROMPT_VERSION, "stance": r.stance,
+                             "inflation_concern": r.inflation_concern,
+                             "labor_concern": r.labor_concern, "guidance": r.guidance,
+                             "quotes": " | ".join(r.quotes[:3])}])
+        self.cache = pd.concat([self.cache, row], ignore_index=True)
+        self.cache.to_parquet(self.path)
+        return row

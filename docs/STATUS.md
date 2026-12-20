@@ -9,9 +9,9 @@ _Last updated: 2026-12-20._
 
 ## 1. Snapshot
 
-- **45 registered models** run live from public data (table in §3; `global_credit_cycle`, `panel_local_projections`, `global_local_factors` and `crisis_logit` are in §9a), plus
+- **46 registered models** run live from public data (table in §3; `global_credit_cycle`, `panel_local_projections`, `global_local_factors` and `crisis_logit` are in §9a), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
-- **Tests:** 499 offline tests pass (`pytest`, about 58 s). `ruff check .` and `mypy src` are clean.
+- **Tests:** 506 offline tests pass (`pytest`, about 67 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
   (it runs on wake if the Mac was asleep). The script runs `update_forecasts.py` and then
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
@@ -71,6 +71,7 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 | ABF | `consumer_delinquency` | Andersson et al. 2013 | reproduced: 2006-09 pecking order (mortgage/HELOC 90+ flows first above 1.25× 2005 in 2006Q3-Q4 and peak 6-12×; cards 2008Q3, 1.75×). Unemployment betas by product; real-wage term not significant |
 | ABF | `consumer_early_warning` | Armantier et al. 2017 | 7 of 11 indicators lead card charge-offs by 4-5 quarters. Small sample: about 40 quarters with one upswing |
 | Credit | `beige_book_credit` | Balke-Petersen 2002 | the 4-quarter change leads charge-offs; the level is coincident |
+| Macro | `fomc_stance` | Apel & Blix Grimaldi 2012 | experimental, display only. Dictionary hawk/dove score of 203 statements, 214 minutes (by release date), 96 press conferences (Chair only), 2002+. Statement-day 2-year yield move vs stance change corr +0.13 (−0.18 in 2011-19, +0.33 since 2020); adds nothing to a funds-rate forecast that uses bill and note yields. Live Haiku stance reads since 2026-11-25 |
 | Macro | `beige_book_topics` | Balke-Petersen 2002; Filippou et al. 2024 (Cleveland Fed) | experimental, display only. FinBERT tone by District × topic, 2001+: overall tone vs GDP growth +0.56, housing tone leads starts +0.36, credit-quality tone leads card charge-offs −0.21. Labor tone helps `unemployment_direct` 2006-21 but hurts since 2022, so it is not used. Live Haiku reads since 2026-11-25 |
 | Credit | `filings_distress` | Mayew et al. 2015 | reproduced (aggregate analogue): going-concern Δ4q leads C&I charge-offs, corr +0.50 on the cached 2001-2026 EDGAR fixture; forbearance recession AUC 0.74 |
 | Credit | `cre_cycle` | Duca-Ling 2020 | reproduced: CRE lending standards lead prices (corr −0.63 at 2q) and delinquency (+0.70). Bank CRE delinquency forecast 0.83/0.87/0.91/0.93× persistence at 1-4q (`scripts/validate_cre.py`; 4q edge not significant) |
@@ -87,6 +88,13 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-20)
 
+- **FOMC stance** (2026-12-20). `data/fomc.py` reads statements, minutes (with their release
+  dates) and press-conference transcripts (Chair's words only) from the Fed's calendars;
+  `text/stance.py` scores sentences hawkish/dovish with a fixed word list (the published FOMC
+  RoBERTa classifier is gated and non-commercial, so it was not used); `fomc_stance` builds
+  point-in-time series and Haiku reads new documents (`FomcLlmReader`). Validation
+  (`scripts/validate_fomc_stance.py`): weak event-study link, no out-of-sample gain over bill and
+  note yields, so nothing feeds `policy_path`. TCRED: top of the Fed Commentary tab.
 - **Text → numbers: Beige Book topics** (2026-12-20). New `macrobot.text` package shared by every
   unstructured source (and to be copied by the work-side transcript job): PDF word repair, sentence
   splitting, topic rules, FinBERT (`ProsusAI/finbert`, revision pinned) with a chunked on-disk score
@@ -351,9 +359,9 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 4. Smets-Wouters follow-ups: rerun `scripts/estimate_sw.py` now that `b` is scaled correctly;
    check why the live forecast expects 1.5 %/q GDP growth next quarter (trend 0.43, last 0.91),
    likely the demeaned-hours observable; a TCRED panel for `shock_decomposition`.
-5. **Text sources, next:** FOMC statements, minutes and press-conference transcripts (hawk/dove
-   score tested against market forwards in `policy_path`); Fed speeches; EDGAR 8-K earnings press
-   releases (Item 2.02, Exhibit 99). Then test FinBERT credit-quality tone in place of the lexicon
+5. **Text sources, next:** Fed speeches; EDGAR 8-K earnings press releases (Item 2.02,
+   Exhibit 99). FOMC stance is built (dictionary fails the test); revisit with Haiku stance once
+   about 8 quarters of live reads exist. Then test FinBERT credit-quality tone in place of the lexicon
    index in `default_cycle_soft`. Work transcript feed waits on compliance (plan doc in §4).
 6. `floating_rate_credit`: take leverage median and dispersion from the desk's book (a desk-input
    file like `abf_deals.csv`) instead of the stylized defaults. `corporate_coverage` gives the
@@ -377,9 +385,10 @@ docs/{ROADMAP,ARCHITECTURE,DATA_SOURCES}.md
 knowledge/              reading list, consolidated learnings, papers/*.md
 src/macrobot/
   text/        clean (PDF repair, sentences), topics, scoring (FinBERT + cache), beige_book
-               (District split), llm (live Haiku reads)
+               (District split), stance (hawk/dove words), llm (live Haiku reads)
   data/        fred, treasury (GSW), nyfed_hhdc, nyfed_sce, phil_cce, beigebook, edgar_fts,
-               pensford, fredmd (FRED-MD/QD vintages), bea (bulk NIPA files); stub: bls
+               pensford, fredmd (FRED-MD/QD vintages), bea (bulk NIPA files), fomc (statements,
+               minutes, press conferences); stub: bls
   models/      term_structure/ credit/ macro/ nowcasting/ dsge/   (see §3)
   solvers/     linre (numpy), gensys (scipy QZ)
   forecasts/   store (append-only parquet), registry, update, vintages, scoring (live)

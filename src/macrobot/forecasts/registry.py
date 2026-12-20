@@ -72,6 +72,7 @@ def register_defaults() -> None:
     from macrobot.models.macro.bvar import BVARMinnesotaModel
     from macrobot.models.macro.component_inflation import ComponentInflationModel
     from macrobot.models.macro.consumer_spending import ConsumerSpendingModel
+    from macrobot.models.macro.fomc_stance import FomcStanceModel
     from macrobot.models.macro.unemployment import UnemploymentDirectModel
     from macrobot.models.nowcasting.dfm import DynamicFactorModel
     from macrobot.models.nowcasting.mf_dfm import MixedFrequencyDFM
@@ -109,6 +110,7 @@ def register_defaults() -> None:
         UnemploymentDirectModel,
         BeigeBookCreditModel,
         BeigeBookTopicsModel,
+        FomcStanceModel,
         FilingsDistressModel,
         VolatilityModel,
         FundingStressModel,
