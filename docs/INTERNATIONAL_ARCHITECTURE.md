@@ -176,6 +176,13 @@ than editing defaults, unless the default itself should change. If it should, re
   warehouse plus a loss engine. Its private-credit cycle reading (BDC defaults, `z_private`,
   `z_mm`) is the US analogue of the stress side here. macrobot never imports it. Anything needed
   from it after the move must be copied over or rebuilt from public data.
+  - **One file flows the other way (2026-12-20):** `scripts/export_scenarios_for_corpcredit.py`
+    (`reporting/scenario_export.py`, run in the daily refresh) writes
+    `data/forecasts/scenario_paths_for_corpcredit.json`. That file holds the Fed baseline and
+    severely adverse unemployment, BBB−10y spread, GDP and 10-year paths, schema
+    `macro_scenario_paths/1`.
+  - **corp-credit's side:** `corpcredit macro-scenarios` maps the paths onto its credit factor Z.
+  - **After the move,** copy the file to the work computer.
 - **situation-monitor / TCRED** (`~/situation-monitor`): downstream only. It reads
   `data/forecasts/tcred_views.json` (key `global_credit_cycle`). A TCRED world-view panel has not
   been built; it was deferred while another session had uncommitted frontend edits there.

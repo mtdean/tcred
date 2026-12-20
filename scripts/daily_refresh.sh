@@ -45,6 +45,11 @@ echo "--- score_live exit=$?"
 "$PY" scripts/sw_decomposition.py
 echo "--- sw_decomposition exit=$?"
 
+# Macro scenario paths for corp-credit's loss engine (file hand-off; corp-credit imports it with
+# `corpcredit macro-scenarios`).
+"$PY" scripts/export_scenarios_for_corpcredit.py >/dev/null
+echo "--- scenario_export exit=$?"
+
 # World credit view: joins the four international models' fresh artifacts (synthesis only).
 "$PY" scripts/run_world_view.py >/dev/null
 echo "--- world_view exit=$?"

@@ -459,9 +459,9 @@ points: its `README.md`, `docs/HANDOFF.md` (status and open items), `docs/design
   missed the 2025-26 private-credit stress. Part of the 2026 jump may be BDCs disclosing more, not just more
   defaults; that is an open check in corp-credit.
 - **Engine scenarios.** Its severe scenario is calibrated to the Fed DFAST severely adverse trough (Z = −2.79).
-  It takes scenarios as a Z path, not macro variables: macrobot's Fed CCAR / stress-kit paths are not wired
-  into it. Doing that would be a new link (macro path → Z via its nowcast regressions) and should be agreed
-  with the user first.
+  Since 2026-12-20 (agreed with the user) macrobot exports Fed scenario macro paths
+  (`scripts/export_scenarios_for_corpcredit.py` → `data/forecasts/scenario_paths_for_corpcredit.json`, daily);
+  corp-credit maps them to Z paths (`corpcredit macro-scenarios`). File hand-off only.
 - **Possible uses here (not built).** Corporate default targets that are closer to a speculative-grade
   default rate than the bank C&I charge-off proxy (see §5 *Defaults*): FJC Chapter 11 filings ≥ $10M
   liabilities (monthly, 2008-), the BDC hard / broad default rates (quarterly, 2023-, short), and EDGAR
