@@ -459,11 +459,10 @@ points: its `README.md`, `docs/HANDOFF.md` (status and open items), `docs/design
   SNC, WARN, Fed Z.1, and the Fed DFAST supervisory scenarios (2022-2026) in `macro_series`.
 - **Cycle factor** (`systematic_factor` view; `corpcredit nowcast`). A quarterly Vasicek systematic factor Z
   (negative = stress): `z_chargeoff_fred` inverts bank C&I charge-offs; `z_blend` adds SLOOS, spreads, NFCI,
-  fund and SBA indicators; `z_private` inverts BDC default rates (hard = non-accrual onset, broad = + bad-PIK
-  onset, i.e. PIK marked < 90); `z_mm` = mean(z_blend, z_private). 2026Q3: z_blend ≈ 0.0, z_private ≈ −1.1,
-  z_mm ≈ −0.5; BDC hard 5.0 % / yr, broad 7.7 % (2.1 % / 3.8 % on average over 2023-26). The bank-based factor
-  missed the 2025-26 private-credit stress. Part of the 2026 jump may be BDCs disclosing more, not just more
-  defaults; that is an open check in corp-credit.
+  fund and SBA indicators; `z_private` inverts the BDCs' reported non-accrual share (since 2026-12-20; the earlier
+  flag-based version read −1.1 in 2026Q3, but flag coverage rose from ~10 % to ~100 % of reported non-accruals in
+  2025H2-2026 — a disclosure change, not stress); `z_mm` = mean(z_blend, z_private). 2026Q2: z_blend ≈ −0.2,
+  z_private ≈ +0.1, z_mm ≈ −0.1 — no private-credit stress in the reported data.
 - **Engine scenarios.** Its severe scenario is calibrated to the Fed DFAST severely adverse trough (Z = −2.79).
   Since 2026-12-20 (agreed with the user) macrobot exports Fed scenario macro paths
   (`scripts/export_scenarios_for_corpcredit.py` → `data/forecasts/scenario_paths_for_corpcredit.json`, daily);

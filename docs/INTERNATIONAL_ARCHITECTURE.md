@@ -174,7 +174,7 @@ than editing defaults, unless the default itself should change. If it should, re
 ## 8. Relationship to other repositories
 
 - **corp-credit** (`~/corp-credit`, moving to the work computer): US corporate loan-level
-  warehouse plus a loss engine. Its private-credit cycle reading (BDC defaults, `z_private`,
+  warehouse plus a loss engine. Its private-credit cycle reading (BDC reported non-accruals since 2026-12-20, `z_private`,
   `z_mm`) is the US analogue of the stress side here. macrobot never imports it. Anything needed
   from it after the move must be copied over or rebuilt from public data.
   - **One file flows the other way (2026-12-20):** `scripts/export_scenarios_for_corpcredit.py`

@@ -70,8 +70,8 @@ Country codes: ISO 3166 alpha-2 everywhere (BIS / ECB / Eurostat native; IMF and
 Most advanced economies read **recovery** on both cycles: credit-to-GDP below trend, debt service
 below average, realised stress near normal. Exceptions worth watching:
 * **US corporate — repair** (S +0.6): bankruptcies (OECD) and the bank NPL ratio (IMF) are up
-  while leverage is low. Consistent with corp-credit's private-credit reading (BDC defaults,
-  z_private −1.1 in 2026Q3).
+  while leverage is low. (corp-credit's private-credit reading looked consistent at first, z_private −1.1,
+  but was corrected on 2026-12-20 to +0.1: the jump was BDCs starting to flag non-accruals in XBRL.)
 * **France corporate — downturn** (S +0.7, rising): tighter ECB lending standards and a rising NPL
   ratio; NFC debt service above its average. France household reads repair (standards +3σ).
 * **Australia household — downturn** (S +0.8): rising unemployment with an above-average DSR.
