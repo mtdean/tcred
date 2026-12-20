@@ -20,6 +20,8 @@ STATUS=$?
 .venv/bin/corpcredit export-dashboard >> "$LOG" 2>&1 || echo "export-dashboard failed" >> "$LOG"
 .venv/bin/corpcredit export-tcred >> "$LOG" 2>&1 || echo "export-tcred failed" >> "$LOG"            # situation monitor (TCRED) plugin input
 .venv/bin/corpcredit data-dictionary >> "$LOG" 2>&1 || echo "data-dictionary failed" >> "$LOG"      # docs/data_dictionary.md
+.venv/bin/corpcredit entities >> "$LOG" 2>&1 || echo "entities failed" >> "$LOG"                    # entity_xref (lookup / watchlist)
+[ -f data/watchlist.csv ] && { .venv/bin/corpcredit watchlist >> "$LOG" 2>&1 || echo "watchlist failed" >> "$LOG"; }   # desk names -> data/dashboard_export/watchlist.json
 .venv/bin/corpcredit pik >> "$LOG" 2>&1 || echo "pik failed" >> "$LOG"                              # data/parquet/models/pik_study.json
 .venv/bin/corpcredit priors >> "$LOG" 2>&1 || echo "priors failed" >> "$LOG"                        # docs/priors_evidence.md
 .venv/bin/corpcredit status >> "$LOG" 2>&1

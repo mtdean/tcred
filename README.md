@@ -11,6 +11,9 @@ corpcredit update [src ...]     # fetch + transform (incremental); --force rebui
 corpcredit status               # rows per table / source
 corpcredit sql "select ..."     # query the warehouse (views over data/parquet)
 corpcredit data-dictionary      # regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per source)
+corpcredit lookup "Acme Widgets"  # one borrower across every source: holder marks (BDC / N-PORT), events, covenants, ratings
+corpcredit watchlist            # desk names in data/watchlist.csv -> alerts (bankruptcy, non-accrual, mark drops, new PIK, WARN, liens)
+corpcredit entities             # rebuild entity_xref (one entity_id per borrower across sources; lookup / watchlist use it)
 corpcredit pik                  # good vs bad PIK on BDC positions: hard / broad default rates, split used by the engine
 corpcredit priors               # engine priors (LGD by lien, cov-lite, MM PD, SB industry shape) vs public evidence -> docs/priors_evidence.md
 corpcredit simulate --tape examples/tape_example.json --scenario severe --sims 5000 --json out.json --html out.html
@@ -48,6 +51,15 @@ zsh scripts/install_launchd.sh  # daily 02:30 job (ETF / CLO archive, FRED, 8-K 
 
 Derived views: `fund_holdings_quarterly`, `loan_mark_dispersion`, `loan_transitions`, `bank_ci_quarterly`, `ci_aggregate`, `sba_vintage`,
 `sba_chargeoffs_monthly`, `macro_latest`, `systematic_factor`. Model outputs in `data/parquet/models/` (distributions, calibration, mslp_match).
+
+## Borrower lookup and watchlist
+
+`entity_xref` maps every borrower name in every source (BDC, N-PORT, ETF, EDGAR debt / covenants / events / plans / petitions, all
+bankruptcy courts, WARN, CT UCC, MSLP, EXIM, Egan-Jones) to one `entity_id` — the CIK when any source has it, else the normalised name
+(legal and foreign suffixes, tranche tags, facility text and PE holding-company words removed; exact matching only, so false merges
+stay rare; ~17k entities appear in 2+ sources). `corpcredit lookup` shows who holds a name and where each holder marks it, PIK and
+non-accrual by holder, the mark path, and every event; `corpcredit watchlist` runs the same checks daily on the desk's names
+(`data/watchlist.csv`, kept out of git; format in `examples/watchlist_example.csv`; pin `entity_id`s copied from `lookup`).
 
 ## The engine (`corpcredit simulate`)
 
@@ -92,7 +104,7 @@ src/corpcredit/
   sources/*.py                                               # one Source per data set: fetch() + transform() (docstring = what it is)
   reference/parameters.json                                  # hand-keyed published anchors
   models/{tape,params,migration,scenarios,simulate,metrics,report}.py      # the engine
-  models/{nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,pik,priors,tcred_export,dashboard,dashboard_export}.py
+  models/{nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,entity,lookup,pik,priors,tcred_export,dashboard,dashboard_export}.py
 scripts/update.sh install_launchd.sh com.corpcredit.update.plist         # daily job
 data/  raw/<source>/  parquet/<table>/source=<src>/  warehouse.duckdb  manifest.json  runs.jsonl   (git-ignored)
 ```

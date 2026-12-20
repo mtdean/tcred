@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
 import time
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 
@@ -111,6 +113,14 @@ def main(argv=None):
     sm.set_defaults(fn=cmd_simulate)
     sp.add_parser("calibrate", help="grounding checks on the loaded panels: SBA implied rho, SBA PD model AUC, severity").set_defaults(fn=cmd_calibrate)
     sp.add_parser("export-tcred", help="write data/dashboard_export/tcred_series.json for the situation monitor (TCRED) plugin").set_defaults(fn=cmd_export_tcred)
+    sp.add_parser("entities", help="rebuild entity_xref: one entity_id per borrower across sources (models/entity.py)").set_defaults(fn=cmd_entities)
+    lk = sp.add_parser("lookup", help="everything on one borrower: matches, holder marks, events, covenants, fundamentals, ratings")
+    lk.add_argument("name", nargs="?"); lk.add_argument("--cik"); lk.add_argument("--entity", help="pin an entity_id from the match list")
+    lk.add_argument("--json", help="write the full result to this path")
+    lk.set_defaults(fn=cmd_lookup)
+    wl = sp.add_parser("watchlist", help="check the desk's names (data/watchlist.csv) for new events, marks, non-accruals -> data/dashboard_export/watchlist.json")
+    wl.add_argument("--file", default=None); wl.add_argument("--since-days", type=int, default=35)
+    wl.set_defaults(fn=cmd_watchlist)
     sp.add_parser("pik", help="good vs bad PIK study on BDC positions: hard / broad default rates, PIK outcomes -> data/parquet/models/pik_study.json").set_defaults(fn=cmd_pik)
     sp.add_parser("priors", help="engine priors vs public evidence -> docs/priors_evidence.md, data/parquet/models/priors_evidence.json").set_defaults(fn=cmd_priors)
     sp.add_parser("data-dictionary", help="regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per table and source)").set_defaults(fn=cmd_data_dictionary)
@@ -199,6 +209,47 @@ def cmd_export_tcred(args):
     p = tcred_export.build(con)
     con.close()
     print(f"-> {p}")
+
+
+def cmd_entities(args):
+    from .models import entity
+    con = storage.connect(read_only=True)
+    x = entity.build(con)
+    con.close()
+    storage.build_views()
+    s = entity.summary(x)
+    print(f"{s['rows']:,} names -> {s['entities']:,} entities; {s['entities_in_2plus_sources']:,} in 2+ sources; {s['with_cik']:,} with a CIK")
+    for k, v in s["overlap"].items():
+        print(f"  {k:<11} shared with: " + ", ".join(f"{a} {b:,}" for a, b in sorted(v.items(), key=lambda kv: -kv[1]) if b)[:300])
+    print(f"-> {entity.OUT}")
+
+
+def cmd_lookup(args):
+    from .models import lookup
+    if not (args.name or args.cik or args.entity):
+        raise SystemExit("give a name, --cik or --entity")
+    con = storage.connect(read_only=True)
+    d = lookup.lookup(con, args.name, cik=args.cik, entity=args.entity)
+    con.close()
+    print(lookup.format_text(d))
+    if args.json:
+        Path(args.json).write_text(json.dumps(d, indent=1, default=str))
+        print(f"-> {args.json}")
+
+
+def cmd_watchlist(args):
+    from .models import lookup
+    path = Path(args.file) if args.file else lookup.WATCHLIST
+    if not path.exists():
+        raise SystemExit(f"no watchlist at {path} (format: examples/watchlist_example.csv)")
+    con = storage.connect(read_only=True)
+    doc = lookup.run_watchlist(con, path, args.since_days)
+    con.close()
+    print(f"{doc['n_names']} names since {doc['since']}: {doc['n_alerts']}")
+    for n in doc["names"]:
+        for a in n["alerts"]:
+            print(f"  [{a['severity']:<8}] {n['name']}: {a['text']}")
+    print(f"-> {lookup.WATCH_OUT}")
 
 
 def cmd_pik(args):
