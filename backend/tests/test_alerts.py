@@ -249,3 +249,45 @@ class TestStatus:
         assert out["enabled"] is True
         assert isinstance(out["rules"], list)
         assert "sent_last_24h" in out
+
+
+class TestEventAlerts:
+    RULE = {"id": "desk_new_warning", "enabled": True, "type": "desk_warning",
+            "title": "desks", "cooldown_hours": 24, "priority": "high"}
+
+    @pytest.fixture(autouse=True)
+    def _topic(self, monkeypatch):
+        monkeypatch.setattr(alerts.settings, "NTFY_TOPIC", "test-topic")
+        monkeypatch.setattr(alerts.settings, "NTFY_SERVER", "https://ntfy.example")
+
+    def test_delivers_and_records(self, fresh_db, monkeypatch, mocked_responses):
+        monkeypatch.setattr(alerts, "load_alerts_config", lambda: _config([self.RULE]))
+        mocked_responses.post("https://ntfy.example/test-topic", status=200)
+        assert alerts.deliver_event_alert("desk_new_warning", "body", title="T") is True
+        with db.get_conn() as conn:
+            assert conn.execute("SELECT COUNT(*) FROM alert_events").fetchone()[0] == 1
+
+    def test_gates_apply(self, db_conn, monkeypatch, mocked_responses):
+        mocked_responses.post("https://ntfy.example/test-topic", status=200)
+        # disabled / missing rule
+        monkeypatch.setattr(alerts, "load_alerts_config",
+                            lambda: _config([{**self.RULE, "enabled": False}]))
+        assert alerts.deliver_event_alert("desk_new_warning", "b") is False
+        monkeypatch.setattr(alerts, "load_alerts_config", lambda: _config([]))
+        assert alerts.deliver_event_alert("desk_new_warning", "b") is False
+        # quiet hours covering every hour
+        monkeypatch.setattr(alerts, "load_alerts_config", lambda: _config([self.RULE], quiet=[0, 24]))
+        monkeypatch.setattr(alerts, "_in_quiet_hours", lambda cfg, now_local=None: True)
+        assert alerts.deliver_event_alert("desk_new_warning", "b") is False
+        monkeypatch.undo()
+        monkeypatch.setattr(alerts.settings, "NTFY_TOPIC", "test-topic")
+        monkeypatch.setattr(alerts.settings, "NTFY_SERVER", "https://ntfy.example")
+        # cooldown
+        _seed_event(db_conn, "desk_new_warning", hours_ago=2)
+        monkeypatch.setattr(alerts, "load_alerts_config", lambda: _config([self.RULE]))
+        assert alerts.deliver_event_alert("desk_new_warning", "b") is False
+
+    def test_hourly_loop_skips_event_rules(self, fresh_db, monkeypatch, caplog):
+        monkeypatch.setattr(alerts, "load_alerts_config", lambda: _config([self.RULE]))
+        assert alerts.evaluate_alerts() == 0
+        assert "unknown type" not in caplog.text

@@ -17,6 +17,9 @@
 #   feed_health       — number of dead feeds reaches `min_dead`
 #   bdc_sector_mark_drop — any charted private-credit sector marks down
 #                          more than `drop_bps` QoQ
+#   desk_warning      — event-driven: the weekly desk briefing raised a NEW or
+#                       ESCALATED "warn" watch item (the evaluator compares
+#                       against the previous runs). Not polled hourly.
 #
 # Per-rule fields: enabled, cooldown_hours (default 24), priority
 # (min|low|default|high|urgent — ntfy priority), title.
@@ -90,3 +93,13 @@ rules:
     title: "News feeds down"
     cooldown_hours: 24
     priority: low
+
+  # Analyst desks: pushed by the Monday weekly briefing only when the
+  # evaluator flags a warn-level watch item as new or escalated. (The daily
+  # morning brief puts its new warnings at the top of its own push instead.)
+  - id: desk_new_warning
+    enabled: true
+    type: desk_warning
+    title: "TCRED desks: new warning"
+    cooldown_hours: 24
+    priority: high

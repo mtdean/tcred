@@ -219,6 +219,12 @@ def _alerts_inner() -> int:
     return n
 
 
+def _weekly_briefing_inner() -> int:
+    """Monday desk briefing + new-warning push (config: weekly_briefing)."""
+    from data.daily_brief import run_weekly_briefing
+    return run_weekly_briefing()
+
+
 def _daily_brief_inner() -> int:
     """Morning digest + ntfy push (config: data_sources.yaml daily_brief)."""
     from data.daily_brief import run_morning_brief
@@ -282,6 +288,7 @@ _job_trust_perf = _instrument("trust_perf", _trust_perf_inner)
 _job_macro_forecasts = _instrument("macro_forecasts", _macro_forecasts_inner)
 _job_alerts = _instrument("alerts", _alerts_inner)
 _job_daily_brief = _instrument("daily_brief", _daily_brief_inner)
+_job_weekly_briefing = _instrument("weekly_briefing", _weekly_briefing_inner)
 _job_movers = _instrument("movers", _movers_inner)
 
 
@@ -420,6 +427,22 @@ async def start_scheduler():
                 minute=int(brief_cfg.get("minute", 5)),
             ),
             id="daily_brief",
+            max_instances=1,
+            replace_existing=True,
+        )
+
+    # Weekly desk briefing (Monday, after the morning brief and outside quiet
+    # hours). ~$1.40/run; disable via data_sources.yaml weekly_briefing.enabled.
+    weekly_cfg = cfg.get("weekly_briefing") or {}
+    if weekly_cfg.get("enabled", False):
+        _scheduler.add_job(
+            _job_weekly_briefing,
+            CronTrigger(
+                day_of_week=str(weekly_cfg.get("day_of_week", "mon")),
+                hour=int(weekly_cfg.get("hour", 7)),
+                minute=int(weekly_cfg.get("minute", 30)),
+            ),
+            id="weekly_briefing",
             max_instances=1,
             replace_existing=True,
         )

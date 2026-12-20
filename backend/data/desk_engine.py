@@ -122,8 +122,13 @@ EVALUATION_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "object",
-                "properties": {**_WATCH["properties"], "desks": {"type": "array", "items": {"type": "string"}}},
-                "required": ["title", "severity", "why", "desks"],
+                "properties": {
+                    **_WATCH["properties"],
+                    "desks": {"type": "array", "items": {"type": "string"}},
+                    "status": {"type": "string", "enum": ["new", "continuing", "escalated"],
+                               "description": "vs the previous watch lists"},
+                },
+                "required": ["title", "severity", "why", "desks", "status"],
                 "additionalProperties": False,
             },
         },
@@ -187,7 +192,7 @@ _EVALUATOR_SYSTEM = """You are the chief strategist and evaluator of a macro, cr
 Your job, in order:
 1. Evaluate. Find where desks contradict each other or where a call rests on weak, stale or unverified evidence. Treat a mismatched number as a red flag on that point. Answer the desks' questions to each other where the memos allow. Grade each desk (strong / adequate / weak) with a one-line reason.
 2. Synthesise. Write one narrative for an experienced ABF investor: lead with the regime read, then connect the desks — how US macro, credit, the consumer, ABF collateral and funding, global spillovers and the models fit together, and where they don't. Use specific numbers from the memos where they advance the argument (percentiles over bare levels). Do not restate each desk in turn and do not invent facts beyond the memos.
-3. Watch list: 3-7 concrete items, each naming the desks it draws on.
+3. Watch list: 3-7 concrete items, each naming the desks it draws on. Compare against the previous watch lists provided: status "continuing" for the same underlying risk (however it was worded before), "escalated" when a continuing risk got materially worse or moved up to warn, "new" otherwise. Reserve severity "warn" for risks that need the reader's attention now — a new or escalated warn triggers a phone alert.
 
 Style: plain prose paragraphs in markdown, no headers, no bullet lists, no preamble. Terse, quantitative, no hedging filler. Reader knows the jargon. Write about the market, not the process: resolve the desks' questions inside the analysis without saying a desk asked one, and never mention memos, verification reports or answering questions. Naming a desk's view ("the models see…") is fine where the disagreement matters."""
 
@@ -338,7 +343,35 @@ def verify_memo(memo: dict) -> dict:
 
 # ── Evaluator ───────────────────────────────────────────────────────────────
 
-def evaluate(client, lens: str, results: list[dict]) -> tuple[dict, dict]:
+def prior_watch_items(days: int = 10) -> list[dict]:
+    """The latest run's watch list per surface within `days` — what the
+    evaluator compares against to mark items new / continuing / escalated."""
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    out = []
+    with db.get_conn() as conn:
+        for surface in ("digest", "briefing"):
+            row = conn.execute(
+                "SELECT generated_at, evaluation_json FROM desk_runs WHERE surface = ? "
+                "AND generated_at >= ? ORDER BY generated_at DESC LIMIT 1",
+                (surface, since),
+            ).fetchone()
+            if not row or not row["evaluation_json"]:
+                continue
+            for w in (json.loads(row["evaluation_json"]) or {}).get("watch_items", []):
+                out.append({"from": f"{surface} {row['generated_at'][:10]}", "title": w.get("title"),
+                            "severity": w.get("severity"), "why": w.get("why")})
+    return out
+
+
+def new_warnings(run: Optional[dict]) -> list[dict]:
+    """Warn-level watch items the evaluator marked new or escalated."""
+    ev = (run or {}).get("evaluation") or {}
+    return [w for w in ev.get("watch_items", [])
+            if w.get("severity") == "warn" and w.get("status") in ("new", "escalated")]
+
+
+def evaluate(client, lens: str, results: list[dict],
+             prior: Optional[list[dict]] = None) -> tuple[dict, dict]:
     payload = []
     for r in results:
         desk = DESK_BY_ID[r["desk_id"]]
@@ -349,8 +382,10 @@ def evaluate(client, lens: str, results: list[dict]) -> tuple[dict, dict]:
         elif r["status"] == "error":
             entry["error"] = r["error"]
         payload.append(entry)
+    prior_block = (f"# Previous watch lists\n\n```json\n{json.dumps(prior, default=str)}\n```"
+                   if prior else "# Previous watch lists\n\nNone — every item is new.")
     user = (f"{_EVAL_LENGTH[lens]}\n\nToday is {date.today().isoformat()}.\n\n# Desk memos\n\n"
-            f"```json\n{json.dumps(payload, default=str)}\n```")
+            f"```json\n{json.dumps(payload, default=str)}\n```\n\n{prior_block}")
     return _structured_call(client, _EVALUATOR_SYSTEM, user, EVALUATION_SCHEMA, EVALUATOR_EFFORT)
 
 
@@ -393,7 +428,7 @@ def run_desk_layer(surface: str, lens: str, desk_ids: Optional[list[str]] = None
         errors = "; ".join(f"{r['desk_id']}: {r['error']}" for r in results if r["status"] == "error")
         raise DeskError(f"no desk produced a memo ({errors or 'all quiet'})")
 
-    evaluation, eval_usage = evaluate(client, lens, results)
+    evaluation, eval_usage = evaluate(client, lens, results, prior_watch_items())
 
     run_id = "drn_" + secrets.token_hex(8)
     in_tok = sum(r["input_tokens"] for r in results) + eval_usage["input_tokens"]

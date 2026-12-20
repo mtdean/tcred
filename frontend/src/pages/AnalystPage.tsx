@@ -272,6 +272,15 @@ function BriefingBody({ briefing }: { briefing: Briefing }) {
               >
                 {w.severity}
               </span>
+              {w.status && w.status !== 'continuing' && (
+                <span
+                  className="mono"
+                  title="Compared with the previous digest and briefing watch lists"
+                  style={{ fontSize: 9, color: w.status === 'escalated' ? 'var(--negative)' : 'var(--text-accent)' }}
+                >
+                  {w.status.toUpperCase()}
+                </span>
+              )}
               <span style={{ fontWeight: 'bold' }}>{w.title}</span>
               <span className="muted">— {w.why}</span>
               {w.desks && w.desks.length > 0 && (

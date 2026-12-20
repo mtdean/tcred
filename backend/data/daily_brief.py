@@ -15,6 +15,7 @@ budget nor records into alert_events.
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -46,6 +47,55 @@ def _persist(result: dict) -> None:
     })
 
 
+def _new_desk_warnings(run_id: str | None) -> list[dict]:
+    if not run_id:
+        return []
+    try:
+        from data.desk_engine import load_run, new_warnings
+        return new_warnings(load_run(run_id))
+    except Exception as e:  # noqa: BLE001 — the brief must still go out
+        logger.warning("Morning brief: desk warnings unavailable: %s", e)
+        return []
+
+
+def format_warnings(items: list[dict]) -> str:
+    lines = []
+    for w in items:
+        tag = "ESCALATED" if w.get("status") == "escalated" else "NEW"
+        lines.append(f"⚠ {tag}: {w['title']} — {w['why']}")
+    return "\n".join(lines)
+
+
+def run_weekly_briefing() -> int:
+    """Monday desk briefing (config: data_sources.yaml weekly_briefing).
+
+    Writes the briefing (seven desks + evaluator, period lens) and pushes
+    only if the evaluator raised a new or escalated warn-level item — via the
+    `desk_new_warning` rule in config/alerts.yaml, so quiet hours, the daily
+    cap and cooldown apply. Returns 1 when a briefing was written."""
+    from data.analyst import generate_briefing
+    from data.desk_engine import load_run, new_warnings
+
+    cfg = load_data_sources().get("weekly_briefing") or {}
+    now = datetime.now(_ET)
+    year, week, _ = now.isocalendar()
+    briefing = generate_briefing(period_label=f"{year}-W{week:02d}")
+    warnings = new_warnings(load_run(briefing["desk_run_id"])) if briefing.get("desk_run_id") else []
+    logger.info("Weekly briefing %s: %d new/escalated warnings", briefing["id"], len(warnings))
+    if warnings and cfg.get("alert_new_warnings", True):
+        from data.alerts import deliver_event_alert
+
+        snap = json.loads(briefing.get("snapshot_json") or "{}")
+        headline = snap.get("headline") or ""
+        n = len(warnings)
+        deliver_event_alert(
+            "desk_new_warning",
+            f"{headline}\n\n{format_warnings(warnings)}".strip(),
+            title=f"TCRED Weekly · {n} new warning{'s' if n > 1 else ''}",
+        )
+    return 1
+
+
 def run_morning_brief() -> int:
     """Generate + persist the digest; push it if configured.
 
@@ -75,6 +125,12 @@ def run_morning_brief() -> int:
         body = result["summary"]
         if result.get("headline"):
             body = f"{result['headline']}\n\n{body}"
+        # New / escalated warn-level desk items lead the push (and raise its
+        # priority) instead of costing a separate alert at the same moment.
+        warnings = _new_desk_warnings(result.get("desk_run_id"))
+        priority = "high" if warnings else "default"
+        if warnings:
+            body = format_warnings(warnings) + "\n\n" + body
         if cfg.get("watchlist_hits", True):
             # Appended to the push only — the app shows the same hits live in
             # the Home "Watchlist Hits" panel, so the stored digest stays a
@@ -90,7 +146,7 @@ def run_morning_brief() -> int:
                 section = ""
             if section:
                 body = f"{body}\n\n{section}"
-        sent = send_push(title, body, priority="default")
+        sent = send_push(title, body, priority=priority)
         logger.info(
             "Morning brief: %d articles, push %s",
             result["article_count"], "sent" if sent else "skipped/failed",

@@ -70,7 +70,7 @@ BUILTIN_MODULES = [
 RESERVED_IDS = frozenset({
     "feeds", "market", "fred", "edgar", "hhdc", "health", "bdc", "regulatory",
     "backup", "article_dedup", "sifma", "trust_perf", "macro_forecasts",
-    "alerts", "daily_brief",
+    "alerts", "daily_brief", "weekly_briefing",
 })
 
 _ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,39}$")

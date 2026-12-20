@@ -1003,7 +1003,7 @@ export interface DeskEvaluation {
   headline: string;
   regime_read: string;
   narrative_md: string;
-  watch_items: { title: string; severity: string; why: string; desks: string[] }[];
+  watch_items: { title: string; severity: string; why: string; desks: string[]; status?: 'new' | 'continuing' | 'escalated' }[];
   conflicts: { desks: string[]; issue: string; assessment: string }[];
   desk_grades: { desk: string; grade: 'strong' | 'adequate' | 'weak'; note: string }[];
 }

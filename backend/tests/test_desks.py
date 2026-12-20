@@ -128,7 +128,10 @@ def _memo(desk_id: str) -> dict:
 
 EVALUATION = {"headline": "Late-cycle drift", "regime_read": "r",
               "narrative_md": "Credit is drifting wider while the consumer holds.",
-              "watch_items": [{"title": "HY", "severity": "warn", "why": "w", "desks": ["credit"]}],
+              "watch_items": [{"title": "HY", "severity": "warn", "why": "w", "desks": ["credit"],
+                               "status": "new"},
+                              {"title": "Card", "severity": "warn", "why": "c", "desks": ["consumer"],
+                               "status": "continuing"}],
               "conflicts": [], "desk_grades": [{"desk": "credit", "grade": "strong", "note": "n"}]}
 
 
@@ -280,3 +283,51 @@ def test_verify_accepts_lookback_variants_and_long_percentiles(fresh_db):
         {"series_id": "GL_FR_NPL_NFC", "kind": "percentile_since_1990", "value": 98.3, "date": "", "note": ""},
     ]}]}
     assert de.verify_memo(memo)["verified"] == 1
+
+
+def test_prior_watch_items_feed_the_evaluator(fresh_db, stub_claude):
+    _seed("BAMLH0A0HYM2", "spreads", [3.0, 3.2])
+    first = de.run_desk_layer("briefing", "period")
+    assert de.prior_watch_items()[0]["title"] == "HY"
+    de.run_desk_layer("briefing", "period")
+    eval_call = [kw for kw in stub_claude["stream"] if "chief strategist" in kw["system"]][-1]
+    assert "Previous watch lists" in eval_call["messages"][0]["content"]
+    assert '"HY"' in eval_call["messages"][0]["content"]
+    assert [w["title"] for w in de.new_warnings(first)] == ["HY"]   # continuing items excluded
+
+
+def test_weekly_briefing_pushes_only_new_warnings(fresh_db, stub_claude, monkeypatch):
+    from data import alerts, daily_brief
+
+    _seed("BAMLH0A0HYM2", "spreads", [3.0, 3.2])
+    sent = []
+    monkeypatch.setattr(alerts, "deliver_event_alert",
+                        lambda rule_id, body, title=None: sent.append((rule_id, title, body)) or True)
+    assert daily_brief.run_weekly_briefing() == 1
+    assert len(sent) == 1
+    rule_id, title, body = sent[0]
+    assert rule_id == "desk_new_warning" and title == "TCRED Weekly · 1 new warning"
+    assert "⚠ NEW: HY" in body and "Card" not in body
+    b = db.get_latest_briefing()
+    assert "-W" in b["period_label"] and b["desk_run_id"]
+
+    # no new warnings → no push
+    sent.clear()
+    monkeypatch.setattr(de, "new_warnings", lambda run: [])
+    daily_brief.run_weekly_briefing()
+    assert sent == []
+
+
+def test_morning_brief_leads_with_new_warnings(fresh_db, stub_claude, monkeypatch):
+    from data import alerts, daily_brief
+
+    _article("a1", "Fed signals rate cut as CPI cools")
+    _article("a2", "Fed officials see more cuts ahead")
+    pushes = []
+    monkeypatch.setattr(alerts, "send_push",
+                        lambda title, body, priority="default": pushes.append((title, body, priority)) or True)
+    monkeypatch.setattr(daily_brief, "load_data_sources",
+                        lambda: {"daily_brief": {"push": True, "watchlist_hits": False}})
+    daily_brief.run_morning_brief()
+    title, body, priority = pushes[0]
+    assert body.startswith("⚠ NEW: HY") and priority == "high"

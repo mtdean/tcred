@@ -242,6 +242,40 @@ def _record_event(rule_id: str, title: str, body: str) -> None:
 
 # ── Engine ───────────────────────────────────────────────────────────────────
 
+# Rule types delivered by an event (a desk run), not evaluated hourly.
+_EVENT_TYPES = {"desk_warning"}
+
+
+def deliver_event_alert(rule_id: str, body: str, title: Optional[str] = None) -> bool:
+    """Push an event-driven alert (e.g. new desk warnings) through the same
+    gates as the hourly rules: the rule must exist and be enabled in
+    alerts.yaml, and cooldown, quiet hours and the daily cap all apply.
+    Returns True if delivered (and recorded)."""
+    if not settings.NTFY_TOPIC:
+        return False
+    cfg = load_alerts_config()
+    rule = next((r for r in cfg.get("rules") or [] if r.get("id") == rule_id), None)
+    if not rule or not rule.get("enabled", False):
+        logger.info("Event alert %s skipped (rule missing or disabled)", rule_id)
+        return False
+    if _in_cooldown(rule):
+        logger.info("Event alert %s suppressed (cooldown)", rule_id)
+        return False
+    if _in_quiet_hours(cfg):
+        logger.info("Event alert %s suppressed (quiet hours)", rule_id)
+        return False
+    max_per_day = int((cfg.get("delivery") or {}).get("max_per_day", 5))
+    if _sent_last_24h() >= max_per_day:
+        logger.warning("Event alert %s suppressed (daily cap %d)", rule_id, max_per_day)
+        return False
+    title = title or rule.get("title") or rule_id
+    if send_push(title, body, rule.get("priority", "default")):
+        _record_event(rule_id, title, body)
+        logger.info("Event alert fired: %s", title)
+        return True
+    return False
+
+
 def evaluate_alerts() -> int:
     """Evaluate every enabled rule; deliver what passes the gates.
 
@@ -261,6 +295,8 @@ def evaluate_alerts() -> int:
     for rule in rules:
         if not rule.get("enabled", False):
             continue
+        if rule.get("type") in _EVENT_TYPES:
+            continue  # delivered by deliver_event_alert, not polled
         evaluator = _EVALUATORS.get(rule.get("type", ""))
         if evaluator is None:
             logger.warning("Alert rule %s: unknown type %r", rule.get("id"), rule.get("type"))

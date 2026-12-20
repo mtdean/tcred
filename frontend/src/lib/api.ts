@@ -197,6 +197,7 @@ export interface BriefingWatchItem {
   severity: 'info' | 'watch' | 'warn';
   why: string;
   desks?: string[]; // desk briefings: which desks the item draws on
+  status?: 'new' | 'continuing' | 'escalated'; // vs the previous runs' watch lists
 }
 
 export interface Briefing {

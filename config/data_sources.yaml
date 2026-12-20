@@ -887,3 +887,14 @@ daily_brief:
   push: true
   watchlist_hits: true     # append new watchlist matches (last 24h) to the push
   watchlist_verify: true   # Claude entity check on new matches first (few tokens)
+
+# Weekly analyst briefing: seven desks + evaluator over the full period lens
+# (~2 min, ~$1.40). Pushes only when the evaluator raises a NEW or ESCALATED
+# warn-level watch item — via the desk_new_warning rule in config/alerts.yaml
+# (quiet hours / daily cap / cooldown apply). Local time.
+weekly_briefing:
+  enabled: true
+  day_of_week: mon
+  hour: 7
+  minute: 30
+  alert_new_warnings: true
