@@ -93,8 +93,9 @@ cache expires; each step non-blocking, exit codes in logs/refresh_<date>.log). T
 `global_credit_cycle` then reads the fresh LP pressure, and `run_synthesis.py` rewrites the TCRED
 bundle. The generated docs (international_*.md, panel_local_projections.md,
 global_local_factors.md, crisis_logit.md) are rewritten each run, so they show as modified in git
-until committed. The three newer models are refreshed by their scripts, not the forecast store —
-registering them (forecasts/registry.py) waits on another session's uncommitted edits there.
+until committed. `panel_local_projections`, `global_local_factors` and `crisis_logit` are also registered
+(2026-12-20), so `update_forecasts.py` appends their nowcasts to the forecast store (lp_*, glf_*,
+crisis_p_* variables).
 Outputs: `data/forecasts/global_credit_cycle_latest.csv` (every country × cycle with drivers),
 `global_credit_cycle_history.csv` (all quarters), the `global_credit_cycle` key in
 `tcred_views.json`, and `gcc_*` rows in the forecast store (non-thin rows only).
@@ -138,8 +139,7 @@ Suggested first models (not built):
    and the long-run JST version (`jst_lp`, 18 AEs, 1950-2020): +1 SD household loans / GDP
    build-up → real GDP per capita −2.5 % (t −3.5) and unemployment +0.36 pp (t 2.8) after 5
    years; business credit build-ups matter there too (unemployment +1.4 pp, t 6).
-   Not in the daily registry yet: `forecasts/registry.py` has another session's uncommitted
-   edits — register `PanelLocalProjectionsModel` once that lands.
+   Registered 2026-12-20.
 2. **Built 2026-12-20** — crisis logit (`models/credit/crisis_logit.py`,
    `scripts/run_crisis_logit.py` → `docs/crisis_logit.md`, outputs
    `data/forecasts/crisis_logit_*.csv`). JST 18 AEs, crisis start in the next 2 years,
@@ -149,7 +149,7 @@ Suggested first models (not built):
    loans / GDP change): 0.87, OOS 0.84 — global booms dominate, business credit beats
    household credit within country. Today global credit is −2.1 SD, so the global spec puts
    every country far below the 5.7 % base rate; the country spec ranks Norway, India, China
-   highest. Not registered yet (same registry.py hold).
+   highest. Registered 2026-12-20.
 3. **Built 2026-12-20** — global vs local factors (`models/credit/global_local_factors.py`,
    `scripts/run_global_local.py` → `docs/global_local_factors.md`, outputs
    `data/forecasts/global_local_*.csv`). Kose-Otrok-Whiteman-style world + country factors,
@@ -159,7 +159,7 @@ Suggested first models (not built):
    indicator variance on average (country factors 12-54 %); synchronisation peaked around 2010
    and is low now: current stress (France corporate, Italy / Australia household, US corporate)
    is almost entirely local. World build-up factors sit near their 2023-24 lows (−0.9 / −1.1 SD),
-   turning up. Not registered yet (same registry.py hold).
+   turning up. Registered 2026-12-20.
 4. **Done 2026-12-20** — the cycle model's build-up score B is now the LP loss pressure
    (`PanelLocalProjectionsModel.pressure()`, written to `data/forecasts/panel_lp_pressure.csv`
    by `scripts/run_panel_lp.py`; equal weights remain the fallback, `B_equal` / `B_lp` /

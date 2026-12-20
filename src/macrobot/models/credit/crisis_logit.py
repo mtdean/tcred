@@ -143,15 +143,23 @@ class CrisisLogitModel(MacroModel):
         self.scale: dict[str, pd.DataFrame] = {}
         self.results: dict[str, object] = {}
         self.samples: dict[str, pd.DataFrame] = {}
+        self.scores: pd.DataFrame | None = None
 
     def required_series(self) -> list[str]:
         return ["intl:jst"]
 
     @classmethod
     def from_fred(cls, config: CrisisLogitConfig | None = None, **_: object) -> CrisisLogitModel:
+        """Live builder: fit on JST, then score the latest quarterly modeling table (global
+        spec) so `forecast()` has values; skips scoring if the table is missing."""
         from macrobot.data.intl.crises import JSTSource
+        from macrobot.data.intl.modeling import modeling_paths
 
-        return cls(config).fit_jst(JSTSource().raw())
+        m = cls(config).fit_jst(JSTSource().raw())
+        path = modeling_paths()["quarterly"]
+        if path.exists():
+            m.scores = m.score_quarterly(pd.read_parquet(path), "global")
+        return m
 
     def fit(self, data: Panel) -> CrisisLogitModel:
         return self.fit_frame(data.meta["frame"])
@@ -263,8 +271,8 @@ class CrisisLogitModel(MacroModel):
         """Variables crisis_p_<CC> (probability of a crisis start in the next 1-2 years, `global`
         spec) — needs `self.scores` set by `score_quarterly`; empty otherwise."""
         rows = []
-        if getattr(self, "scores", None) is not None:
-            for _, r in self.scores.iterrows():  # type: ignore[attr-defined]
+        if self.scores is not None:
+            for _, r in self.scores.iterrows():
                 rows.append((f"crisis_p_{r['country']}", 0, float(r["p_crisis"]), np.nan,
                              np.nan))
         return Forecast(model_id=self.model_id, frame=pd.DataFrame(

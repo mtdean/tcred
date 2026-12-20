@@ -46,6 +46,7 @@ def register_defaults() -> None:
     from macrobot.models.credit.corporate_coverage import CorporateCoverageModel
     from macrobot.models.credit.cre_cycle import CreCycleModel
     from macrobot.models.credit.credit_spread import CreditSpreadModel
+    from macrobot.models.credit.crisis_logit import CrisisLogitModel
     from macrobot.models.credit.default_cycle import (
         DefaultCycleDirectModel,
         DefaultCycleFilingsModel,
@@ -58,7 +59,9 @@ def register_defaults() -> None:
     from macrobot.models.credit.funding_stress import FundingStressModel
     from macrobot.models.credit.gdp_at_risk import GDPatRiskModel
     from macrobot.models.credit.global_credit_cycle import GlobalCreditCycleModel
+    from macrobot.models.credit.global_local_factors import GlobalLocalFactorModel
     from macrobot.models.credit.nfci import NationalFinancialConditionsIndexModel
+    from macrobot.models.credit.panel_local_projections import PanelLocalProjectionsModel
     from macrobot.models.credit.recession_ensemble import RecessionEnsembleModel
     from macrobot.models.credit.sahm import SahmRuleModel
     from macrobot.models.credit.stress_satellites import StressSatelliteModel
@@ -113,6 +116,9 @@ def register_defaults() -> None:
         CorporateCoverageModel,
         CreCycleModel,
         GlobalCreditCycleModel,
+        PanelLocalProjectionsModel,
+        GlobalLocalFactorModel,
+        CrisisLogitModel,
         SahmRuleModel,
         YieldCurveProbitModel,
         NationalFinancialConditionsIndexModel,

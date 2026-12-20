@@ -9,7 +9,7 @@ _Last updated: 2026-12-20._
 
 ## 1. Snapshot
 
-- **42 registered models** run live from public data (table in §3; `global_credit_cycle` is in §9a), plus
+- **45 registered models** run live from public data (table in §3; `global_credit_cycle`, `panel_local_projections`, `global_local_factors` and `crisis_logit` are in §9a), plus
   library-only models (`nk_small`, `distance_to_default`, which needs a user firm panel).
 - **Tests:** 499 offline tests pass (`pytest`, about 58 s). `ruff check .` and `mypy src` are clean.
 - **Daily refresh:** a LaunchAgent runs `scripts/daily_refresh.sh` at 07:00 on weekdays
@@ -410,8 +410,7 @@ projections (`models/credit/panel_local_projections.py`, `scripts/run_panel_lp.p
 (`models/credit/global_local_factors.py`, `scripts/run_global_local.py` →
 `docs/global_local_factors.md`); third: the JST crisis logit (`models/credit/crisis_logit.py`,
 `scripts/run_crisis_logit.py` → `docs/crisis_logit.md`). All three run daily from
-`scripts/daily_refresh.sh` (international block, before update_forecasts). None is registered yet (registry.py has another session's
-uncommitted edits).
+`scripts/daily_refresh.sh` (international block, before update_forecasts). All three are registered (forecast store: lp_*, glf_*, crisis_p_*).
 
 ## 9. Sibling repo: corp-credit
 
