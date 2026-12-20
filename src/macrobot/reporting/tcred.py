@@ -210,6 +210,25 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1111/0022-1082.00402"},
         "notebook": None,
     },
+    "beige_book_topics": {
+        "label": "Beige Book Topics",
+        "explanation": (
+            "Every Beige Book since 2001 split into the National Summary and the 12 District "
+            "reports, cut into sentences, tagged by topic (labor, wages, prices, consumer, "
+            "manufacturing, housing, CRE, credit quality, lending, outlook) and scored with "
+            "FinBERT, a finance-tuned language model trained before 2014, so its scores of old "
+            "reports carry no hindsight. Tone = the average over Districts of P(positive) − "
+            "P(negative); breadth = the share of Districts below zero; prices and wages are "
+            "scored for direction (rising or easing). Since November 2026 each District section "
+            "is also read live by Claude Haiku for a direction and a supporting quote; those "
+            "reads are display-only until they build a live record."
+        ),
+        "paper": {"cite": "Balke & Petersen (2002, JMCB); Filippou, Garciga, Mitchell & Nguyen "
+                          "(2024, Cleveland Fed EC 2024-08)",
+                  "link": "https://www.clevelandfed.org/publications/economic-commentary/2024/"
+                          "ec-202408-regional-economic-sentiment"},
+        "notebook": None,
+    },
     "soft_data": {
         "label": "Beige Book Credit Stress",
         "explanation": (
@@ -502,6 +521,59 @@ def soft_data_block(n_releases: int = 64) -> dict | None:
         "quotes": stress_sentences(rel[last_date]),
         "filings": _filings_history(),
     }
+
+
+def beige_book_topics_block(directory: Path | None = None, n_releases: int = 80
+                            ) -> dict | None:
+    """Beige Book topic tone (FinBERT) by topic and District, quotes, and the
+    live Haiku reads, from the `beige_book_topics` artifacts. None if absent."""
+    from macrobot.config import SETTINGS
+
+    d = directory or SETTINGS.forecast_dir
+    hist_p = d / "beige_book_topics_history.csv"
+    if not hist_p.exists():
+        return None
+
+    def clean(v: object) -> object:
+        return None if isinstance(v, float) and not np.isfinite(v) else v
+
+    hist = pd.read_csv(hist_p, index_col=0, parse_dates=["date"])
+    dates = sorted(hist["date"].unique())[-n_releases:]
+    hist = hist[hist["date"].isin(dates)]
+    series: dict[str, list[dict]] = {}
+    for t, g in hist.groupby("topic"):
+        series[str(t)] = [{"date": r["date"].date().isoformat(),
+                           **{k: clean(float(r[k])) for k in
+                              ("tone", "tone_z", "neg_share", "direction", "national",
+                               "n_districts")}}
+                          for _, r in g.sort_values("date").iterrows()]
+    out: dict = {"latest_release": pd.Timestamp(dates[-1]).date().isoformat(),
+                 "topics": series, "district_latest": None, "district_history": None,
+                 "quotes": None, "llm": None}
+    p = d / "beige_book_topics_district_latest.csv"
+    if p.exists():
+        g = pd.read_csv(p, index_col=0)
+        out["district_latest"] = [{"district": k, **{c: clean(float(v)) for c, v in r.items()}}
+                                  for k, r in g.iterrows()]
+    p = d / "beige_book_topics_district_history.csv"
+    if p.exists():
+        g = pd.read_csv(p, index_col=0, parse_dates=True)
+        out["district_history"] = [{"date": k.date().isoformat(),
+                                    **{c: clean(float(v)) for c, v in r.items()}}
+                                   for k, r in g.iterrows()]
+    p = d / "beige_book_topics_quotes.csv"
+    if p.exists():
+        out["quotes"] = [{k: clean(v) for k, v in r.items()}
+                         for r in pd.read_csv(p, index_col=0).to_dict("records")]
+    p = d / "beige_book_topics_llm_latest.csv"
+    if p.exists():
+        llm = pd.read_csv(p, index_col=0)
+        out["llm"] = {"model": str(llm["model"].iloc[0]) if len(llm) else None,
+                      "rows": [{k: clean(v) for k, v in r.items()
+                                if k in ("section", "topic", "direction", "confidence",
+                                         "quote", "summary")}
+                               for r in llm.to_dict("records")]}
+    return out
 
 
 def _filings_history() -> list[dict] | None:
@@ -1083,6 +1155,11 @@ def tcred_views_payload(
     sd = soft_data_block()
     if sd is not None:
         payload["soft_data"] = sd
+
+    # Beige Book topic tone (FinBERT history + live Haiku reads).
+    bbt = beige_book_topics_block()
+    if bbt is not None:
+        payload["beige_book_topics"] = bbt
 
     # Consumer early warning: leading indicators and expectations by group.
     cw = consumer_watch_block(store)

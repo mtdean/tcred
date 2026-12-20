@@ -186,6 +186,9 @@ class UnemploymentDirectModel(MacroModel):
         X["claims_chg3"] = 100 * np.log(df["icsa"]).diff(3)
         X["term_spread"] = df["term_spread"]
         X["momentum3"] = df["unrate"] - df["unrate"].shift(3)
+        for f in self.config.features:          # extra regressors passed in the frame
+            if f not in X and f in df:
+                X[f] = df[f]
         return X[list(self.config.features)]
 
     def fit(self, data: Panel) -> UnemploymentDirectModel:

@@ -65,6 +65,7 @@ def register_defaults() -> None:
     from macrobot.models.credit.volatility import VolatilityModel
     from macrobot.models.credit.yield_curve_probit import YieldCurveProbitModel
     from macrobot.models.dsge.smets_wouters import SmetsWoutersModel
+    from macrobot.models.macro.beige_book_topics import BeigeBookTopicsModel
     from macrobot.models.macro.bvar import BVARMinnesotaModel
     from macrobot.models.macro.component_inflation import ComponentInflationModel
     from macrobot.models.macro.consumer_spending import ConsumerSpendingModel
@@ -104,6 +105,7 @@ def register_defaults() -> None:
         ConsumerSpendingModel,
         UnemploymentDirectModel,
         BeigeBookCreditModel,
+        BeigeBookTopicsModel,
         FilingsDistressModel,
         VolatilityModel,
         FundingStressModel,

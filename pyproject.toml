@@ -30,6 +30,11 @@ dev = [
     "ruff>=0.4",
     "mypy>=1.8",
 ]
+text = [                     # macrobot.text: FinBERT scoring and live Haiku reads
+    "torch>=2.9",
+    "transformers>=4.46",
+    "anthropic>=0.40",
+]
 notebooks = [                # to (re)build docs/notebooks via scripts/_build_notebook_*.py
     "nbformat>=5.9",
     "nbclient>=0.9",
