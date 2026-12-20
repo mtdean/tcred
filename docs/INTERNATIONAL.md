@@ -135,6 +135,11 @@ Suggested first models (not built):
    adds at 1-2 years; recent house price growth lowers near-term losses. Out of sample
    (2006-) the build-up indicators do not beat the outcomes' own recent dynamics as point
    forecasts, and country fixed effects hurt forecasts (country paths use a pooled variant).
+   Forecasting fix 2026-12-20: country paths now drop the intercept (it carried the sample's
+   post-crisis drift into every path) and split each change into build-up and momentum parts;
+   tested and rejected: fixed-effects build-up on top of dynamics, JST-borrowed effects. For
+   unemployment nothing beats a no-change forecast; for NPLs the no-intercept pooled LP and
+   pure dynamics both beat it (relative RMSE 0.88-0.95).
    2026-12-20 additions: a boom hinge (`core_boom`: extra slope above +1 SD of household
    build-up) — steeper unemployment response in the largest booms (t 1.9 at 12q), not for NPLs;
    and the long-run JST version (`jst_lp`, 18 AEs, 1950-2020): +1 SD household loans / GDP

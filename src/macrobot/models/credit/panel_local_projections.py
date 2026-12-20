@@ -39,9 +39,15 @@ Outputs
     oos        pseudo-out-of-sample check: fit on data through year Y−1 (only quarters whose
                h-ahead outcome was known by then), predict the year-Y quarters, Y = 2006..last.
                RMSE relative to a zero-change forecast for: the fixed-effects LP ("fe"), the
-               pooled LP with a common intercept ("pooled", used for the country forecasts), and
-               a pooled regression on the lagged changes only ("dynamics", the benchmark the
-               build-up indicators must beat).
+               pooled LP without intercept ("pooled", used for the country forecasts), the
+               pooled LP with a common intercept ("pooled_const", the variant used before
+               2026-12-20 — its intercept carried the sample's post-crisis drift and biased
+               every path down), and the lagged changes only, no intercept ("dynamics", the
+               benchmark the build-up indicators must beat). Tested and rejected 2026-12-20:
+               adding the fixed-effects build-up effect on top of dynamics (worse), and borrowing
+               the JST annual household-credit effect on unemployment (worse: bank loans vs BIS
+               total credit do not scale alike). Country forecasts carry `from_buildup` and
+               `from_momentum`, the two parts of each projected change.
 
 Caveats: final (revised) data; country fixed effects absorb level differences but not changes in
 definitions (NPL rules, bankruptcy law); β is a predictive association, not a causal effect.
@@ -167,19 +173,23 @@ def fit_lp(df: pd.DataFrame, regressors: tuple[str, ...], lags: int, h: int
             "r2_within": 1 - float(e @ e) / float(y @ y) if float(y @ y) > 0 else np.nan}
 
 
-def fit_pooled(df: pd.DataFrame, cols: list[str]) -> pd.Series | None:
-    """OLS with a common intercept and no country effects (the forecasting variant)."""
+def fit_pooled(df: pd.DataFrame, cols: list[str], intercept: bool = True) -> pd.Series | None:
+    """Pooled OLS, no country effects. With `intercept=False` (the forecasting variant since
+    2026-12-20) the forecast has no drift: a common intercept carried the sample's average
+    post-crisis decline into every country's path."""
     d = df.dropna(subset=["dep", *cols])
     if d.empty:
         return None
-    X = np.column_stack([np.ones(len(d)), d[cols].to_numpy()])
+    X = d[cols].to_numpy()
+    if intercept:
+        X = np.column_stack([np.ones(len(d)), X])
     b, *_ = np.linalg.lstsq(X, d["dep"].to_numpy(), rcond=None)
-    return pd.Series(b, index=["const", *cols])
+    return pd.Series(b, index=(["const"] if intercept else []) + list(cols))
 
 
 def _predict(b: pd.Series, d: pd.DataFrame) -> np.ndarray:
     cols = [c for c in b.index if c != "const"]
-    return b["const"] + d[cols].to_numpy() @ b[cols].to_numpy()
+    return float(b.get("const", 0.0)) + d[cols].to_numpy() @ b[cols].to_numpy()
 
 
 class PanelLocalProjectionsModel(MacroModel):
@@ -242,7 +252,7 @@ class PanelLocalProjectionsModel(MacroModel):
                         continue
                     self.fits[(target, spec, h)] = res
                     lag_cols = [f"dy_l{lag}" for lag in range(1, cfg.lags + 1)]
-                    pb = fit_pooled(df, [*regressors, *lag_cols])
+                    pb = fit_pooled(df, [*regressors, *lag_cols], intercept=False)
                     if pb is not None:
                         self.pooled[(target, spec, h)] = pb
                     for r in regressors:
@@ -289,13 +299,17 @@ class PanelLocalProjectionsModel(MacroModel):
                     row = pd.DataFrame([x.loc[q].to_numpy()], columns=regs)
                     for lag in range(1, cfg.lags + 1):
                         row[f"dy_l{lag}"] = lags[lag - 1]
+                    lag_cols = [f"dy_l{lag}" for lag in range(1, cfg.lags + 1)]
                     for h in range(1, cfg.horizons + 1):
                         pb = self.pooled.get((target, spec, h))
                         if pb is None:
                             continue
+                        from_build = float(row[regs].to_numpy()[0] @ pb[regs].to_numpy())
+                        from_mom = float(row[lag_cols].to_numpy()[0] @ pb[lag_cols].to_numpy())
                         out.append({"country": cc, "target": target, "spec": spec,
                                     "as_of": q, "h": h, "base_level": base,
-                                    "change": float(_predict(pb, row)[0])})
+                                    "change": float(_predict(pb, row)[0]),
+                                    "from_buildup": from_build, "from_momentum": from_mom})
                     break  # the richest spec that works
         return pd.DataFrame(out)
 
@@ -315,8 +329,8 @@ class PanelLocalProjectionsModel(MacroModel):
                         continue
                     last_year = int(df["quarter"].dt.year.max())
                     lag_cols = [f"dy_l{lag}" for lag in range(1, cfg.lags + 1)]
-                    err: dict[str, list[float]] = {"fe": [], "pooled": [], "dynamics": [],
-                                                   "zero": []}
+                    err: dict[str, list[float]] = {"fe": [], "pooled": [], "pooled_const": [],
+                                                   "dynamics": [], "zero": []}
                     for yr in range(cfg.oos_start_year, last_year + 1):
                         cut = pd.Timestamp(f"{yr - 1}-12-31")
                         known = df["quarter"] + pd.offsets.QuarterEnd(h) <= cut
@@ -324,14 +338,17 @@ class PanelLocalProjectionsModel(MacroModel):
                         if tr["country"].nunique() < cfg.min_countries or te.empty:
                             continue
                         res = fit_lp(tr, regressors, cfg.lags, h)
-                        pb, db = fit_pooled(tr, cols), fit_pooled(tr, lag_cols)
-                        if res is None or pb is None or db is None:
+                        pb = fit_pooled(tr, cols, intercept=False)
+                        pc = fit_pooled(tr, cols)
+                        db = fit_pooled(tr, lag_cols, intercept=False)
+                        if res is None or pb is None or db is None or pc is None:
                             continue
                         te_fe = te[te["country"].isin(res["fe"].index)]
                         pred_fe = te_fe["country"].map(res["fe"]) + te_fe[cols].to_numpy() @ \
                             res["beta"][cols].to_numpy()
                         err["fe"] += list(te_fe["dep"] - pred_fe)
                         err["pooled"] += list(te["dep"] - _predict(pb, te))
+                        err["pooled_const"] += list(te["dep"] - _predict(pc, te))
                         err["dynamics"] += list(te["dep"] - _predict(db, te))
                         err["zero"] += list(te["dep"])
                     if not err["pooled"]:
@@ -341,7 +358,7 @@ class PanelLocalProjectionsModel(MacroModel):
                                  **{f"rmse_{k}": v for k, v in rmse.items()}})
         out = pd.DataFrame(rows)
         if not out.empty:
-            for k in ("fe", "pooled", "dynamics"):
+            for k in ("fe", "pooled", "pooled_const", "dynamics"):
                 out[f"rel_{k}"] = out[f"rmse_{k}"] / out["rmse_zero"]
         return out
 

@@ -113,13 +113,21 @@ def main() -> int:
             L.append("")
     L += ["## Pseudo-out-of-sample (2006 onward, expanding window)", "",
           "RMSE relative to a no-change forecast (< 1 beats it). `fe` = the fixed-effects LP; "
-          "`pooled` = common intercept (used for the country paths); `dynamics` = lagged changes "
-          "only — the bar the build-up indicators must clear.", "",
-          "| target | spec | h | n | fe | pooled | dynamics |", "|---|---|---|---|---|---|---|"]
+          "`pooled` = no intercept (used for the country paths); `pooled+const` = with a common "
+          "intercept (the pre-2026-12-20 variant, biased by post-crisis drift); `dynamics` = "
+          "lagged changes only — the bar the build-up indicators must clear.", "",
+          "| target | spec | h | n | fe | pooled | pooled+const | dynamics |",
+          "|---|---|---|---|---|---|---|---|"]
     for _, r in oos.iterrows():
         L.append(f"| {r['target']} | {r['spec']} | {r['h']} | {r['n']:,} | {r['rel_fe']:.3f} | "
-                 f"{r['rel_pooled']:.3f} | {r['rel_dynamics']:.3f} |")
-    L += ["", "## Country paths (pooled forecasting variant, projected change at h = 4 / 8 / 12)",
+                 f"{r['rel_pooled']:.3f} | {r['rel_pooled_const']:.3f} | "
+                 f"{r['rel_dynamics']:.3f} |")
+    L += ["", "## Country paths (pooled, no intercept; projected change at h = 4 / 8 / 12)", "",
+          "Each change = build-up part (indicators × pooled coefficients) + momentum part (the "
+          "outcome's last four quarterly changes); both are in panel_lp_country_forecasts.csv. "
+          "The build-up part is measured against average 1990-2026 credit conditions; with credit "
+          "growth below that average almost everywhere today it points to improvement in most "
+          "countries — read the paths as a ranking first, a level second.",
           "", "| country | spec | as of | NPL pp | unemployment pp | bankruptcies % |",
           "|---|---|---|---|---|---|"]
     if not cf.empty:
@@ -144,8 +152,10 @@ def main() -> int:
           "(likely because the big pre-2008 booms predate those countries' NPL series) and only "
           "weakly for GDP at 5 years (JST). Out of sample (2006 onward) the build-up "
           "indicators do not yet improve point forecasts over the outcome's own recent "
-          "dynamics: pre-2009 training windows contain almost no busts. Use the responses for "
-          "scenario translation; treat the country paths as indicative."]
+          "dynamics (pre-2009 training windows contain almost no busts); for unemployment nothing "
+          "beats a no-change forecast. Country paths drop the intercept, which removed a "
+          "downward drift bias. Use the responses for scenario translation; treat the country "
+          "paths as indicative."]
     path = SETTINGS.repo_root / "docs" / "panel_local_projections.md"
     path.write_text("\n".join(L) + "\n")
     print(path)

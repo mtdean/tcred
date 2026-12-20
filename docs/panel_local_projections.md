@@ -159,78 +159,80 @@ Rows 934-1,006, 18 countries.
 
 ## Pseudo-out-of-sample (2006 onward, expanding window)
 
-RMSE relative to a no-change forecast (< 1 beats it). `fe` = the fixed-effects LP; `pooled` = common intercept (used for the country paths); `dynamics` = lagged changes only — the bar the build-up indicators must clear.
+RMSE relative to a no-change forecast (< 1 beats it). `fe` = the fixed-effects LP; `pooled` = no intercept (used for the country paths); `pooled+const` = with a common intercept (the pre-2026-12-20 variant, biased by post-crisis drift); `dynamics` = lagged changes only — the bar the build-up indicators must clear.
 
-| target | spec | h | n | fe | pooled | dynamics |
-|---|---|---|---|---|---|---|
-| npl | core | 4 | 1,918 | 1.106 | 0.887 | 0.890 |
-| npl | core | 8 | 1,702 | 1.283 | 0.899 | 0.884 |
-| npl | core | 12 | 1,460 | 1.573 | 0.955 | 0.929 |
-| npl | core_dsr | 4 | 1,446 | 1.179 | 0.929 | 0.885 |
-| npl | core_dsr | 8 | 1,257 | 1.420 | 0.954 | 0.912 |
-| npl | core_dsr | 12 | 1,065 | 1.473 | 0.972 | 0.947 |
-| npl | core_boom | 4 | 1,918 | 1.105 | 0.893 | 0.890 |
-| npl | core_boom | 8 | 1,702 | 1.271 | 0.914 | 0.884 |
-| npl | core_boom | 12 | 1,460 | 1.557 | 0.981 | 0.929 |
-| unemp | core | 4 | 2,215 | 1.083 | 1.033 | 1.065 |
-| unemp | core | 8 | 2,099 | 1.147 | 1.037 | 1.066 |
-| unemp | core | 12 | 1,983 | 1.172 | 1.025 | 1.070 |
-| unemp | core_dsr | 4 | 1,703 | 1.188 | 1.080 | 1.091 |
-| unemp | core_dsr | 8 | 1,540 | 1.395 | 1.137 | 1.147 |
-| unemp | core_dsr | 12 | 1,376 | 1.650 | 1.181 | 1.249 |
-| unemp | core_boom | 4 | 2,215 | 1.084 | 1.034 | 1.065 |
-| unemp | core_boom | 8 | 2,099 | 1.147 | 1.038 | 1.066 |
-| unemp | core_boom | 12 | 1,983 | 1.164 | 1.022 | 1.070 |
-| bankr | core | 4 | 1,330 | 1.098 | 1.024 | 0.968 |
-| bankr | core | 8 | 1,244 | 1.186 | 1.055 | 1.017 |
-| bankr | core | 12 | 1,156 | 1.192 | 1.035 | 1.045 |
-| bankr | core_dsr | 4 | 1,171 | 1.069 | 1.006 | 0.941 |
-| bankr | core_dsr | 8 | 1,049 | 1.191 | 1.060 | 1.035 |
-| bankr | core_dsr | 12 | 921 | 1.285 | 1.148 | 1.094 |
-| bankr | core_boom | 4 | 1,330 | 1.112 | 1.019 | 0.968 |
-| bankr | core_boom | 8 | 1,244 | 1.216 | 1.054 | 1.017 |
-| bankr | core_boom | 12 | 1,156 | 1.200 | 1.045 | 1.045 |
+| target | spec | h | n | fe | pooled | pooled+const | dynamics |
+|---|---|---|---|---|---|---|---|
+| npl | core | 4 | 1,918 | 1.106 | 0.881 | 0.887 | 0.887 |
+| npl | core | 8 | 1,702 | 1.283 | 0.894 | 0.899 | 0.884 |
+| npl | core | 12 | 1,460 | 1.573 | 0.947 | 0.955 | 0.926 |
+| npl | core_dsr | 4 | 1,446 | 1.179 | 0.927 | 0.929 | 0.886 |
+| npl | core_dsr | 8 | 1,257 | 1.420 | 0.961 | 0.954 | 0.915 |
+| npl | core_dsr | 12 | 1,065 | 1.473 | 0.999 | 0.972 | 0.957 |
+| npl | core_boom | 4 | 1,918 | 1.105 | 0.885 | 0.893 | 0.887 |
+| npl | core_boom | 8 | 1,702 | 1.271 | 0.904 | 0.914 | 0.884 |
+| npl | core_boom | 12 | 1,460 | 1.557 | 0.964 | 0.981 | 0.926 |
+| unemp | core | 4 | 2,215 | 1.083 | 1.033 | 1.033 | 1.058 |
+| unemp | core | 8 | 2,099 | 1.147 | 1.040 | 1.037 | 1.054 |
+| unemp | core | 12 | 1,983 | 1.172 | 1.032 | 1.025 | 1.045 |
+| unemp | core_dsr | 4 | 1,703 | 1.188 | 1.047 | 1.080 | 1.058 |
+| unemp | core_dsr | 8 | 1,540 | 1.395 | 1.072 | 1.137 | 1.078 |
+| unemp | core_dsr | 12 | 1,376 | 1.650 | 1.110 | 1.181 | 1.133 |
+| unemp | core_boom | 4 | 2,215 | 1.084 | 1.034 | 1.034 | 1.058 |
+| unemp | core_boom | 8 | 2,099 | 1.147 | 1.045 | 1.038 | 1.054 |
+| unemp | core_boom | 12 | 1,983 | 1.164 | 1.039 | 1.022 | 1.045 |
+| bankr | core | 4 | 1,330 | 1.098 | 1.005 | 1.024 | 0.948 |
+| bankr | core | 8 | 1,244 | 1.186 | 1.024 | 1.055 | 0.981 |
+| bankr | core | 12 | 1,156 | 1.192 | 0.994 | 1.035 | 0.994 |
+| bankr | core_dsr | 4 | 1,171 | 1.069 | 0.980 | 1.006 | 0.910 |
+| bankr | core_dsr | 8 | 1,049 | 1.191 | 1.022 | 1.060 | 0.977 |
+| bankr | core_dsr | 12 | 921 | 1.285 | 1.083 | 1.148 | 1.011 |
+| bankr | core_boom | 4 | 1,330 | 1.112 | 0.999 | 1.019 | 0.948 |
+| bankr | core_boom | 8 | 1,244 | 1.216 | 1.026 | 1.054 | 0.981 |
+| bankr | core_boom | 12 | 1,156 | 1.200 | 1.011 | 1.045 | 0.994 |
 
-## Country paths (pooled forecasting variant, projected change at h = 4 / 8 / 12)
+## Country paths (pooled, no intercept; projected change at h = 4 / 8 / 12)
+
+Each change = build-up part (indicators × pooled coefficients) + momentum part (the outcome's last four quarterly changes); both are in panel_lp_country_forecasts.csv. The build-up part is measured against average 1990-2026 credit conditions; with credit growth below that average almost everywhere today it points to improvement in most countries — read the paths as a ranking first, a level second.
 
 | country | spec | as of | NPL pp | unemployment pp | bankruptcies % |
 |---|---|---|---|---|---|
-| AT | core | 2026-09-30 | -0.3 / -0.7 / -1.4 | -0.1 / -0.5 / -1.2 | -2.1 / -7.5 / -16.2 |
-| AU | core_dsr | 2026-09-30 |  | -0.1 / -0.1 / +0.1 | +0.1 / +5.2 / +8.1 |
-| BE | core_dsr | 2026-09-30 | -0.3 / -0.6 / -1.0 | -0.3 / -0.7 / -1.0 |  |
-| BR | core_dsr | 2026-09-30 | +0.4 / +0.5 / +0.2 |  |  |
-| CA | core_dsr | 2026-09-30 | +0.1 / -0.1 / -0.5 | +0.4 / +0.4 / -0.2 |  |
-| CL | core | 2026-09-30 | -0.3 / -0.7 / -1.3 | -0.0 / -0.3 / -0.6 |  |
-| CN | core_dsr | 2026-09-30 | +0.0 / -0.1 / -0.4 |  |  |
-| CO | core | 2026-09-30 | -0.4 / -0.8 / -1.3 | -0.3 / -0.6 / -1.0 |  |
-| CZ | core_dsr | 2026-09-30 | -0.1 / -0.2 / -0.4 | -0.3 / -0.4 / -0.5 | -5.6 / -6.6 / -8.1 |
-| DE | core_dsr | 2026-09-30 | -0.1 / -0.4 / -0.9 | -0.1 / -0.5 / -1.2 |  |
-| DK | core_dsr | 2026-09-30 |  | -0.7 / -1.0 / -1.0 | -7.3 / -2.2 / +1.8 |
-| ES | core_dsr | 2026-09-30 | -0.5 / -1.0 / -1.6 | -0.8 / -1.4 / -1.9 |  |
-| FI | core_dsr | 2026-09-30 | -0.1 / -0.4 / -0.9 | +0.2 / -0.2 / -1.0 |  |
-| FR | core_dsr | 2026-09-30 | +0.0 / -0.2 / -0.6 | +0.2 / -0.1 / -0.8 | +4.3 / -0.5 / -10.8 |
-| GB | core_dsr | 2026-09-30 | -0.4 / -0.7 / -1.2 | -0.4 / -0.9 / -1.5 | -40.4 / -43.1 / -40.1 |
-| GR | core | 2026-09-30 | -0.4 / -0.9 / -1.6 | -0.5 / -0.9 / -1.4 |  |
-| HK | core_dsr | 2026-09-30 | -0.3 / -0.7 / -1.6 |  |  |
-| HU | core_dsr | 2026-09-30 | -0.3 / -0.6 / -1.0 | -0.5 / -0.7 / -0.9 | -15.4 / -16.2 / -15.3 |
-| ID | core_dsr | 2026-09-30 | -0.1 / -0.3 / -0.5 |  |  |
-| IE | core | 2026-09-30 |  | -0.5 / -0.7 / -0.9 |  |
-| IL | core | 2026-09-30 |  | +0.2 / -0.0 / -0.5 |  |
-| IN | core_dsr | 2026-09-30 | -0.2 / -0.2 / -0.2 |  |  |
-| IT | core_dsr | 2026-09-30 |  | -0.2 / -0.6 / -0.9 |  |
-| JP | core_dsr | 2026-03-31 |  | -0.1 / -0.4 / -1.1 |  |
-| KR | core_dsr | 2026-09-30 | -0.2 / -0.6 / -1.5 | -0.3 / -0.9 / -2.1 |  |
-| LU | core | 2026-09-30 | -0.8 / -1.7 / -2.8 | -0.2 / -0.8 / -1.7 | -0.5 / -8.0 / -23.3 |
-| MX | core_dsr | 2026-09-30 |  | -0.1 / -0.2 / -0.4 |  |
-| MY | core_dsr | 2026-09-30 | -0.1 / -0.3 / -0.5 |  |  |
-| NL | core_dsr | 2026-09-30 | -0.5 / -1.0 / -1.7 | -0.7 / -1.2 / -1.8 | -3.5 / -7.3 / -14.1 |
-| NO | core_dsr | 2026-09-30 | -0.1 / -0.0 / +0.1 | +0.1 / +0.5 / +1.1 | +4.2 / +15.9 / +22.4 |
-| NZ | core | 2026-09-30 |  |  | +0.3 / -5.2 / -11.1 |
-| PL | core_dsr | 2026-09-30 | -0.3 / -0.6 / -1.0 | -0.4 / -0.8 / -1.1 |  |
-| PT | core_dsr | 2026-09-30 | -0.5 / -0.9 / -1.3 | -1.1 / -1.5 / -1.6 | -2.7 / -2.4 / -1.5 |
-| SE | core_dsr | 2026-09-30 |  | -0.5 / -0.9 / -1.5 | -4.5 / -8.1 / -15.5 |
-| TH | core_dsr | 2026-09-30 | -0.2 / -0.5 / -1.0 |  |  |
-| TR | core_dsr | 2026-09-30 | +0.3 / +0.2 / -0.6 | +0.4 / +0.3 / -0.4 |  |
-| US | core_dsr | 2026-09-30 | -0.2 / -0.6 / -1.1 | -0.2 / -0.6 / -1.3 | -0.9 / -11.4 / -21.7 |
+| AT | core | 2026-09-30 | -0.3 / -0.6 / -1.2 | -0.1 / -0.4 / -0.8 | -3.8 / -9.5 / -16.1 |
+| AU | core_dsr | 2026-09-30 |  | -0.1 / +0.1 / +0.3 | +0.1 / +5.4 / +9.0 |
+| BE | core_dsr | 2026-09-30 | -0.2 / -0.4 / -0.7 | -0.3 / -0.5 / -0.7 |  |
+| BR | core_dsr | 2026-09-30 | +0.5 / +0.7 / +0.6 |  |  |
+| CA | core_dsr | 2026-09-30 | +0.1 / +0.1 / -0.1 | +0.5 / +0.5 / +0.1 |  |
+| CL | core | 2026-09-30 | -0.3 / -0.6 / -1.0 | +0.0 / -0.1 / -0.3 |  |
+| CN | core_dsr | 2026-09-30 | +0.1 / +0.1 / -0.0 |  |  |
+| CO | core | 2026-09-30 | -0.4 / -0.7 / -1.0 | -0.3 / -0.4 / -0.6 |  |
+| CZ | core_dsr | 2026-09-30 | -0.1 / -0.0 / -0.0 | -0.2 / -0.2 / -0.1 | -5.6 / -6.2 / -6.3 |
+| DE | core_dsr | 2026-09-30 | -0.0 / -0.2 / -0.4 | -0.0 / -0.4 / -0.8 |  |
+| DK | core_dsr | 2026-09-30 |  | -0.7 / -0.9 / -0.8 | -7.3 / -2.1 / +2.5 |
+| ES | core_dsr | 2026-09-30 | -0.5 / -0.8 / -1.2 | -0.8 / -1.2 / -1.5 |  |
+| FI | core_dsr | 2026-09-30 | -0.1 / -0.2 / -0.5 | +0.2 / -0.0 / -0.6 |  |
+| FR | core_dsr | 2026-09-30 | +0.1 / -0.0 / -0.3 | +0.3 / +0.1 / -0.4 | +4.3 / -0.3 / -9.4 |
+| GB | core_dsr | 2026-09-30 | -0.3 / -0.5 / -0.8 | -0.3 / -0.7 / -1.1 | -40.3 / -42.6 / -38.1 |
+| GR | core | 2026-09-30 | -0.4 / -0.8 / -1.4 | -0.5 / -0.8 / -1.1 |  |
+| HK | core_dsr | 2026-09-30 | -0.3 / -0.6 / -1.2 |  |  |
+| HU | core_dsr | 2026-09-30 | -0.3 / -0.4 / -0.6 | -0.4 / -0.5 / -0.5 | -15.3 / -15.8 / -13.1 |
+| ID | core_dsr | 2026-09-30 | -0.0 / -0.1 / -0.1 |  |  |
+| IE | core | 2026-09-30 |  | -0.4 / -0.6 / -0.7 |  |
+| IL | core | 2026-09-30 |  | +0.2 / +0.1 / -0.2 |  |
+| IN | core_dsr | 2026-09-30 | -0.1 / -0.1 / +0.2 |  |  |
+| IT | core_dsr | 2026-09-30 |  | -0.1 / -0.4 / -0.6 |  |
+| JP | core_dsr | 2026-03-31 |  | +0.0 / -0.2 / -0.6 |  |
+| KR | core_dsr | 2026-09-30 | -0.1 / -0.4 / -1.1 | -0.2 / -0.7 / -1.7 |  |
+| LU | core | 2026-09-30 | -0.8 / -1.6 / -2.5 | -0.2 / -0.7 / -1.4 | -0.5 / -8.2 / -23.3 |
+| MX | core_dsr | 2026-09-30 |  | -0.0 / -0.0 / -0.1 |  |
+| MY | core_dsr | 2026-09-30 | -0.0 / -0.1 / -0.1 |  |  |
+| NL | core_dsr | 2026-09-30 | -0.4 / -0.8 / -1.3 | -0.6 / -1.1 / -1.5 | -3.5 / -7.1 / -13.2 |
+| NO | core_dsr | 2026-09-30 | +0.0 / +0.2 / +0.4 | +0.2 / +0.6 / +1.2 | +4.2 / +15.8 / +21.7 |
+| NZ | core | 2026-09-30 |  |  | -1.4 / -7.0 / -11.0 |
+| PL | core_dsr | 2026-09-30 | -0.3 / -0.4 / -0.6 | -0.3 / -0.6 / -0.7 |  |
+| PT | core_dsr | 2026-09-30 | -0.4 / -0.7 / -0.9 | -1.0 / -1.3 / -1.2 | -2.7 / -1.9 / +0.5 |
+| SE | core_dsr | 2026-09-30 |  | -0.4 / -0.7 / -1.1 | -4.4 / -7.9 / -14.3 |
+| TH | core_dsr | 2026-09-30 | -0.1 / -0.3 / -0.6 |  |  |
+| TR | core_dsr | 2026-09-30 | +0.4 / +0.3 / -0.1 | +0.4 / +0.4 / -0.1 |  |
+| US | core_dsr | 2026-09-30 | -0.2 / -0.4 / -0.6 | -0.1 / -0.4 / -1.0 | -0.8 / -10.9 / -18.9 |
 
-Reading: in-sample, household leverage build-up is the robust predictor of later losses (NPLs, unemployment, bankruptcies) and the DSR adds at 1-2 years, while recent house price growth lowers near-term losses. The long-run JST panel confirms it (household loans → lower GDP and higher unemployment 3-5 years on) and adds that business credit build-ups matter there too. The boom hinge is mixed: steeper unemployment response in the largest household booms (quarterly), but not for NPLs (likely because the big pre-2008 booms predate those countries' NPL series) and only weakly for GDP at 5 years (JST). Out of sample (2006 onward) the build-up indicators do not yet improve point forecasts over the outcome's own recent dynamics: pre-2009 training windows contain almost no busts. Use the responses for scenario translation; treat the country paths as indicative.
+Reading: in-sample, household leverage build-up is the robust predictor of later losses (NPLs, unemployment, bankruptcies) and the DSR adds at 1-2 years, while recent house price growth lowers near-term losses. The long-run JST panel confirms it (household loans → lower GDP and higher unemployment 3-5 years on) and adds that business credit build-ups matter there too. The boom hinge is mixed: steeper unemployment response in the largest household booms (quarterly), but not for NPLs (likely because the big pre-2008 booms predate those countries' NPL series) and only weakly for GDP at 5 years (JST). Out of sample (2006 onward) the build-up indicators do not yet improve point forecasts over the outcome's own recent dynamics (pre-2009 training windows contain almost no busts); for unemployment nothing beats a no-change forecast. Country paths drop the intercept, which removed a downward drift bias. Use the responses for scenario translation; treat the country paths as indicative.

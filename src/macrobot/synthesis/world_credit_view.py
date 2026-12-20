@@ -227,7 +227,9 @@ def write(t: pd.DataFrame, summary: dict, directory: Path, doc: Path) -> None:
           "## Countries (sorted by watch level)", "",
           "Flags: phase = downturn / late-cycle; losses = LP projects unemployment or NPLs up ≥ "
           "0.5 pp in 12 quarters; crisis = country-credit crisis probability ≥ 1.5× base; local "
-          "= country-specific stress ≥ 0.5.", "",
+          "= country-specific stress ≥ 0.5. LP projections are relative to average 1990-2026 "
+          "credit conditions (below-average credit growth today → most paths improve): compare "
+          "countries rather than reading levels.", "",
           "| country | watch | flags | corporate | household | LP 12q unemp / NPL (pp) | "
           "crisis × base | stress local corp / hh | note |",
           "|---|---|---|---|---|---|---|---|---|"]
