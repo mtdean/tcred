@@ -7,7 +7,8 @@ the engine as what the engine would know about an unrated middle-market loan: se
 (the engine's price floor) and PIK flag (good-PIK multiplier). The engine's own `ParameterSet.loan_inputs` gives the 12-month PD per
 (mark bucket × PIK) cell — broad PD, and hard PD = broad × PIK_SPLIT p_hard.
   TTC   the engine's through-the-cycle PD as above.
-  PIT   Vasicek-conditioned on the realised systematic factor over the following four quarters (mean z_blend from `systematic_factor`;
+  PIT   Vasicek-conditioned on the realised systematic factor over the following four quarters (mean z_mm — bank blend + BDC
+        private-credit reading — from `systematic_factor`, else z_blend; note z_private is built from the same panel, so PIT is in-sample;
         ρ = the engine's middle-market ρ): PD_pit = Φ((Φ⁻¹(PD) − √ρ·z)/√(1−ρ)). Tests the cycle link, with perfect foresight of z.
 Outcome within 4 quarters: hard = first non-accrual; broad = hard or bad-PIK onset (PIK & mark < 90). Positions that leave the panel
 before 4 quarters without an event are dropped (repaid, sold or restructured — outcome unknown), so read levels with care.
@@ -90,7 +91,8 @@ def build(con) -> dict:
     base["pd_broad"] = [cell[(b, bool(p))] for b, p in zip(base["bucket"], base["pik"].fillna(False))]
     base["pd_hard"] = base["pd_broad"] * ph
     # PIT: realised mean z over the next four quarters
-    z = con.execute("select quarter, z_blend from systematic_factor where z_blend is not null order by 1").df()
+    zcol = "z_mm" if "z_mm" in {r[0] for r in con.execute("describe systematic_factor").fetchall()} else "z_blend"
+    z = con.execute(f"select quarter, {zcol} z_blend from systematic_factor where {zcol} is not null order by 1").df()
     z["qn"] = pd.to_datetime(z["quarter"]).dt.to_period("Q").map(lambda p: p.ordinal)
     zmap = z.set_index("qn")["z_blend"]
     zf = {q: float(np.nanmean([zmap.get(q + k, np.nan) for k in range(1, 5)])) for q in base["qn"].unique()}
@@ -110,7 +112,7 @@ def build(con) -> dict:
     by_cell = yr.groupby(["bucket", "pik"]).agg(n=("hard", "size"), pred_hard=("pd_hard", "mean"), real_hard=("hard", "mean"),
                                                 pred_broad=("pd_broad", "mean"), real_broad=("broad", "mean")).reset_index()
     by_cell = by_cell[by_cell["n"] >= 100]
-    doc = {"generated": str(date.today()), "rho_mm": round(rho, 3), "p_hard": ph, "n_position_quarters": int(len(yr)),
+    doc = {"generated": str(date.today()), "z_column": zcol, "rho_mm": round(rho, 3), "p_hard": ph, "n_position_quarters": int(len(yr)),
            "auc_hard": round(_auc(yr["pd_hard"].to_numpy(), yr["hard"].to_numpy().astype(int)) or float("nan"), 3),
            "by_year": json.loads(by_year.round(5).reset_index().rename(columns={"index": "year"}).to_json(orient="records")),
            "by_cell": json.loads(by_cell.round(5).to_json(orient="records"))}

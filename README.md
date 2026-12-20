@@ -78,7 +78,7 @@ Two default definitions for middle market: the PD anchor is broad (hard + bad PI
 Dependence: one latent variable per borrower-month with market, industry and sponsor factors; ρ calibrated so a single-B book
 reproduces S&P's default-rate dispersion.
 
-Scenarios: `base` (stochastic cycle), `ttc`, `current` (from the nowcast), `mild` / `adverse` (5 / 7 % SG default at the trough),
+Scenarios: `base` (stochastic cycle), `ttc`, `current` (from the nowcast), `current_mm` (nowcast incl. the BDC private-credit reading), `mild` / `adverse` (5 / 7 % SG default at the trough),
 `severe_agency` (11 %, the agency-history peak), **`severe` — calibrated to the Fed's supervisory severely adverse loss rates** on its
 hypothetical corporate portfolios (trough z = −2.79, ~22 % SG default; engine 2.4 / 4.9 / 8.5 % vs Fed 2.1 / 5.8 / 8.5 % over 9 quarters;
 re-fit with `calibrate.calibrate_severe_to_dfast`), `depression` (0.5 sd beyond severe), or a JSON scenario (`z_path`, `sofr_path`, `spread_mult`).

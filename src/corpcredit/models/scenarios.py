@@ -98,6 +98,16 @@ def named(name: str, T: int) -> Scenario:
         from .nowcast import to_monthly_path
         path = to_monthly_path(pr["z_now"], pr["phi_quarterly"], T)
         return Scenario("current", z_path=path, z_resid_sd=0.6, notes=[f"starts at the nowcast z={pr['z_now']:+.2f} ({pr['last_quarter']}) and mean-reverts with phi={pr['phi_quarterly']:.2f}/quarter; residual sd 0.6 keeps cycle uncertainty"])
+    if name == "current_mm":
+        import json as _json
+        from ..paths import PARQUET
+        pj = PARQUET / "models" / "systematic_factor_projection.json"
+        pr = _json.loads(pj.read_text()) if pj.exists() else {}
+        if "mm" not in pr:
+            raise ValueError("run `corpcredit nowcast` first (needs the BDC panel for the private-credit reading)")
+        from .nowcast import to_monthly_path
+        return Scenario("current_mm", z_path=to_monthly_path(pr["mm"]["z_now"], pr["phi_quarterly"], T), z_resid_sd=0.6,
+                        notes=[f"middle-market nowcast z_mm={pr['mm']['z_now']:+.2f} ({pr['mm']['last_quarter']}: bank blend + BDC private-credit reading), mean-reverting phi={pr['phi_quarterly']:.2f}/quarter"])
     targets = {"mild": 0.05, "adverse": 0.07, "severe_agency": 0.11}
     if name in targets:
         return from_trough(name, T, z_for_target_pd(targets[name]))

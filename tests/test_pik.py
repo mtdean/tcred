@@ -28,3 +28,10 @@ def test_position_key_survives_loan_id_change_and_counts_definitions():
     r = pik.rates(df).loc[2023]
     assert r.k_hard == 1                                         # the non-accrual quarter
     assert r.k_broad == 1                                        # bad-PIK onset (A's later non-accrual is not a new broad event)
+
+
+def test_private_credit_z_reads_stress_as_negative():
+    from corpcredit.models.nowcast import private_credit_z
+    z = private_credit_z(_con(), min_n=1)
+    assert z is not None and {"z_private", "z_private_hard", "z_private_broad"} <= set(z.columns)
+    assert z["z_private"].iloc[-1] < 0          # 1 hard + 1 bad-PIK onset on ~400 positions over the window: above the 2.5 % hard anchor

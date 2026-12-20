@@ -8,6 +8,12 @@ Two readings of the latent state the engine's PDs condition on:
    rate, SLOOS net tightening (leads 4-6 quarters), SLOOS spreads, HY OAS (short history on FRED) / Baa-10y, N-PORT loan-fund
    stressed share and share priced < 90, BDC PIK share, SBA monthly charge-off counts — averaged over what is available each
    quarter (balanced panel not required). Scaled to unit variance over the overlap with (1) and sign-matched.
+3. **Private-credit reading** (`z_private`, 2026-12-19): default-implied Z from the BDC position panel (models/pik.panel) — trailing
+   four-quarter hard (non-accrual onset) and broad (+ bad-PIK onset) rates, annualised, inverted with ρ = 0.15 against the engine's
+   middle-market anchors (hard 4.5 % × 0.55, broad 4.5 %), averaged. Trailing four quarters because 10-K footnotes flag non-accruals
+   more completely than 10-Qs (raw quarterly rates spike every Q4). Added because the bank-C&I-based blend read −0.2 in 2025 while BDC
+   loans defaulted at 2–3× normal (`corpcredit backtest`). `z_mm` = mean(z_blend, z_private) where z_private exists: the
+   middle-market reading (scenario `current_mm`, backtest PIT).
 Output: a quarterly table (`data/parquet/models/systematic_factor.parquet`, view `systematic_factor`) with both readings, the
 blend, and a 12-quarter mean-reverting projection (AR(1) on the blend). `scenarios.Scenario` can start from the latest blend
 ("current" scenario) instead of 0.
@@ -95,6 +101,12 @@ def build(con) -> pd.DataFrame:
         out["z_indicators"] = out["z_indicators_raw"]
     cols = [c for c in ("z_chargeoff_fred", "z_nco_fdic", "z_indicators") if c in out]
     out["z_blend"] = out[cols].mean(axis=1, skipna=True)
+    zp = private_credit_z(con)
+    if zp is not None:
+        out = out.join(zp, how="outer")
+        out["z_mm"] = out[["z_blend", "z_private"]].mean(axis=1, skipna=True)
+    else:
+        out["z_mm"] = out["z_blend"]
     out = out.sort_index()
     out = out[out.index <= pd.Timestamp.today()]          # only completed quarters
     out.index.name = "quarter"
@@ -105,6 +117,37 @@ def build(con) -> pd.DataFrame:
         phi = float(np.clip(np.polyfit(x, y, 1)[0], 0.3, 0.97))
         last = float(zb.iloc[-1]); proj = [last * phi ** k for k in range(1, 13)]
         out.attrs["projection"] = {"phi_quarterly": phi, "last_quarter": str(zb.index[-1].date()), "z_now": last, "path": proj}
+        zm = out["z_mm"].dropna()
+        lm = float(zm.iloc[-1])
+        out.attrs["projection"]["mm"] = {"last_quarter": str(zm.index[-1].date()), "z_now": lm, "path": [lm * phi ** k for k in range(1, 13)]}
+    return out
+
+
+def private_credit_z(con, rho: float = 0.15, min_n: int = 10000) -> pd.DataFrame | None:
+    """Trailing-4Q default-implied Z from BDC positions (hard and broad), columns z_private_hard, z_private_broad, z_private."""
+    try:
+        from . import params as P
+        from .pik import THRESH, _bad, panel
+        df = panel(con)
+    except Exception:
+        return None
+    d = df[df["consec"] & (df["prev_na"] == False)].copy()  # noqa: E712
+    if d.empty:
+        return None
+    d["bad"] = _bad(d["pik"], d["mark"], THRESH) & ~_bad(d["prev_pik"], d["prev_mark"], THRESH) & ~d["na"]
+    q = d.groupby(d["as_of"].dt.to_timestamp(how="end").dt.normalize()).agg(n=("na", "size"), k=("na", "sum"), b=("bad", "sum"))
+    r = q.rolling(4).sum().dropna()
+    r = r[r["n"] >= min_n]
+    if r.empty:
+        return None
+    lvl = P.SEGMENT_LEVEL_1Y["middle_market"][0]
+    hard = 100 * (4 * r["k"] / r["n"]).clip(upper=0.9)
+    broad = 100 * (4 * (r["k"] + r["b"]) / r["n"]).clip(upper=0.9)
+    out = pd.DataFrame({"z_private_hard": implied_z(hard, rho, lvl * P.PIK_SPLIT[0]["p_hard_given_broad"]),
+                        "z_private_broad": implied_z(broad, rho, lvl), "bdc_hard_ann_pct": hard, "bdc_broad_ann_pct": broad})
+    out["z_private"] = out[["z_private_hard", "z_private_broad"]].mean(axis=1)
+    out.index = pd.DatetimeIndex(out.index) + pd.offsets.QuarterEnd(0)
+    out.index.name = "quarter"
     return out
 
 
@@ -124,7 +167,7 @@ def save(df: pd.DataFrame) -> Path:
 def summary_text(df: pd.DataFrame) -> str:
     last = df.dropna(subset=["z_blend"]).iloc[-1]
     pr = df.attrs.get("projection", {})
-    cols = [c for c in ("z_chargeoff_fred", "z_nco_fdic", "z_indicators") if c in df]
+    cols = [c for c in ("z_chargeoff_fred", "z_nco_fdic", "z_indicators", "z_private", "z_mm") if c in df]
     lines = [f"systematic factor nowcast as of {df.dropna(subset=['z_blend']).index[-1].date()}: blend {last['z_blend']:+.2f}  (" + ", ".join(f"{c} {last[c]:+.2f}" for c in cols if pd.notna(last[c])) + f"; {int(last['n_indicators'])} indicators)",
              "history (blend): " + ", ".join(f"{q.year}Q{q.quarter} {v:+.2f}" for q, v in df["z_blend"].dropna().loc[[i for i in df.index if i.year in (1991, 2001, 2009, 2020) and i.quarter in (2, 4)]].items()),
              f"AR(1) phi {pr.get('phi_quarterly', float('nan')):.2f}/quarter -> 4Q ahead {pr.get('path', [float('nan')]*4)[3]:+.2f}, 8Q ahead {pr.get('path', [float('nan')]*8)[7]:+.2f}" if pr else ""]
