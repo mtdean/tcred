@@ -135,7 +135,13 @@ Suggested first models (not built):
 2. Crisis logit / penalised logit on the JST annual panel, scored on the quarterly panel.
 3. Global vs local cycle: a dynamic factor model on country stress scores to split each
    country's cycle into a world component and an idiosyncratic one (synchronisation).
-4. Feed the result into the cycle model's phase rule (replace the equal weights).
+4. **Done 2026-12-20** — the cycle model's build-up score B is now the LP loss pressure
+   (`PanelLocalProjectionsModel.pressure()`, written to `data/forecasts/panel_lp_pressure.csv`
+   by `scripts/run_panel_lp.py`; equal weights remain the fallback, `B_equal` / `B_lp` /
+   `B_source` columns keep both). Crisis AUC 0.73-0.76 vs 0.57-0.66 for equal weights. Effect
+   on the 2026 reading: 15 of 80 calls change, mostly expansion → recovery; Norway moves to
+   late-cycle on both cycles (household credit growth and DSR). Run order: `run_panel_lp.py`
+   before the cycle model (the daily refresh reads the last written pressure file).
 
 ## Next
 

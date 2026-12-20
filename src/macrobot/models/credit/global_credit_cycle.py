@@ -21,7 +21,14 @@ signed so that positive = more build-up or more stress, clipped at ±3, and aver
                          y/y (household)
               standards  net % of banks tightening (ECB bank lending survey)
 
-    B (build-up score) = mean of the build-up groups present
+    B (build-up score) = by default (b_source="lp") the LP loss pressure from
+                         models/credit/panel_local_projections.py where available: each
+                         country's build-up indicators weighted by their estimated 12-quarter
+                         effect on unemployment + NPLs (household) or bankruptcies + NPLs
+                         (corporate), pooled z. It predicts crises far better than equal weights
+                         (AUC 0.73-0.76 vs 0.57-0.66). Elsewhere (no LP inputs, or b_source=
+                         "equal"): the mean of the build-up groups present. Columns B_lp,
+                         B_equal and B_source keep both.
     S (stress score)   = mean of the stress groups present;  dS = S − S two quarters earlier
 
 Phase rule (thresholds in `GlobalCreditCycleConfig`):
@@ -105,6 +112,7 @@ class GlobalCreditCycleConfig(ModelConfig):
     min_groups: int = 3          # fewer groups present → thin
     ffill_quarters: int = 2      # carry an indicator's last z forward (publication lags differ)
     zscore: str = "full"         # full | expanding
+    b_source: str = "lp"         # lp: LP loss pressure where available, else equal | equal
     start: str = "1990-01-01"
     indicators: tuple[Indicator, ...] = field(default=INDICATORS)
 
@@ -187,14 +195,19 @@ class GlobalCreditCycleModel(MacroModel):
                   **_: object) -> GlobalCreditCycleModel:
         """Live builder (the name the update loop looks for): refresh the international panel
         from its source caches (7-day TTL) and fit."""
+        from macrobot.config import SETTINGS
         from macrobot.data.intl.panel import build_panel
 
         tidy, _errors = build_panel()
-        return cls(config).fit_tidy(tidy)
+        p = SETTINGS.forecast_dir / "panel_lp_pressure.csv"
+        pressure = pd.read_csv(p, parse_dates=["quarter"]) if p.exists() else None
+        return cls(config).fit_tidy(tidy, pressure)
 
-    def fit_tidy(self, tidy: pd.DataFrame) -> GlobalCreditCycleModel:
+    def fit_tidy(self, tidy: pd.DataFrame, pressure: pd.DataFrame | None = None
+                 ) -> GlobalCreditCycleModel:
         wide, cat = to_quarterly(tidy)
-        return self.fit(Panel(frame=wide, source="intl", meta={"catalog": cat}))
+        return self.fit(Panel(frame=wide, source="intl",
+                              meta={"catalog": cat, "pressure": pressure}))
 
     def fit(self, data: Panel) -> GlobalCreditCycleModel:
         cfg = self.config
@@ -241,6 +254,21 @@ class GlobalCreditCycleModel(MacroModel):
         for g in by_group.columns:
             out[f"g_{g}"] = by_group[g]
         out = out.reset_index().sort_values(["country", "cycle", "quarter"])
+        out["B_equal"] = out["B"]
+        out["B_source"] = np.where(out["B"].notna(), "equal", "")
+        pressure = data.meta.get("pressure")
+        if cfg.b_source == "lp" and pressure is not None and not pressure.empty:
+            pr = pressure[["country", "cycle", "quarter", "pressure"]].copy()
+            pr["quarter"] = pd.to_datetime(pr["quarter"])
+            pr = pr.sort_values("quarter")
+            out = pd.merge_asof(out.sort_values("quarter"), pr, on="quarter",
+                                by=["country", "cycle"], direction="backward",
+                                tolerance=pd.Timedelta(days=92 * cfg.ffill_quarters + 1))
+            out = out.sort_values(["country", "cycle", "quarter"])
+            has = out["pressure"].notna()
+            out.loc[has, "B"] = out.loc[has, "pressure"]
+            out.loc[has, "B_source"] = "lp"
+            out = out.rename(columns={"pressure": "B_lp"})
         out["dS"] = out.groupby(["country", "cycle"])["S"].diff(2)
         out["phase"] = [phase(b, s, d, cfg) for b, s, d in zip(out["B"], out["S"], out["dS"],
                                                                 strict=True)]

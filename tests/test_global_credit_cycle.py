@@ -127,3 +127,20 @@ def test_tcred_block_from_artifacts(tmp_path):
     assert isinstance(fr["drivers_stress"], str)
     assert {x["country"] for x in block["history"]} == {"FR"}  # JP is thin
     assert global_credit_cycle_block(tmp_path / "missing") is None
+
+
+def test_lp_pressure_replaces_equal_weight_build_up():
+    rng = np.random.default_rng(4)
+    tidy = _tidy([("DSR_HH_ZZ", "ZZ", "HH", "dsr", rng.normal(size=40)),
+                  ("UNEMP_ZZ", "ZZ", "HH", "unemployment", rng.normal(size=40)),
+                  ("BLS_HH_ZZ", "ZZ", "HH", "lending_standards", rng.normal(size=40))])
+    q = pd.date_range("2000-03-31", periods=40, freq="QE")
+    pressure = pd.DataFrame({"country": "ZZ", "cycle": "household", "quarter": q[:38],
+                             "pressure": 2.0})
+    m = GlobalCreditCycleModel().fit_tidy(tidy, pressure)
+    hh = m.scores[m.scores["cycle"] == "household"].set_index("quarter")
+    assert hh.loc[q[20], "B"] == 2.0 and hh.loc[q[20], "B_source"] == "lp"
+    assert hh.loc[q[39], "B_source"] == "lp"          # carried forward within ffill_quarters
+    assert np.isfinite(hh.loc[q[20], "B_equal"])
+    eq = GlobalCreditCycleModel(GlobalCreditCycleConfig(b_source="equal")).fit_tidy(tidy, pressure)
+    assert (eq.scores["B_source"] != "lp").all()

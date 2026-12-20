@@ -3,7 +3,8 @@
 
 Reads the international panel and modeling table (`scripts/update_intl.py --modeling` first; this
 script builds them if missing), fits models/credit/panel_local_projections.py, and writes
-  data/forecasts/panel_lp_irf.csv, panel_lp_country_forecasts.csv, panel_lp_oos.csv
+  data/forecasts/panel_lp_irf.csv, panel_lp_country_forecasts.csv, panel_lp_oos.csv,
+  panel_lp_jst_irf.csv, panel_lp_pressure.csv (the build-up score global_credit_cycle uses)
   docs/panel_local_projections.md  (generated report: responses, OOS test, country paths)
 The model is not in the daily registry yet (see docs/INTERNATIONAL.md).
 
@@ -56,6 +57,7 @@ def main() -> int:
     irf.to_csv(out / "panel_lp_irf.csv", index=False)
     cf.to_csv(out / "panel_lp_country_forecasts.csv", index=False)
     oos.to_csv(out / "panel_lp_oos.csv", index=False)
+    m.pressure().to_csv(out / "panel_lp_pressure.csv", index=False)  # read by global_credit_cycle
     jst = jst_lp(JSTSource().raw())
     jst.to_csv(out / "panel_lp_jst_irf.csv", index=False)
     rep = m.reproduce()

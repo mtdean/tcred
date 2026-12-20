@@ -345,6 +345,38 @@ class PanelLocalProjectionsModel(MacroModel):
                 out[f"rel_{k}"] = out[f"rmse_{k}"] / out["rmse_zero"]
         return out
 
+    PRESSURE_TARGETS = {"household": ("unemp", "npl"), "corporate": ("bankr", "npl")}
+
+    def pressure(self, h: int = 12, spec: str = "core") -> pd.DataFrame:
+        """Build-up loss pressure per country × quarter × cycle: β^h' x from the fixed-effects
+        LP (build-up regressors only — no intercept, country effect or lags), for each target,
+        standardised to pooled mean 0 / SD 1 and averaged over the cycle's targets
+        (household: unemployment + NPL; corporate: bankruptcies + NPL). It is the LP-weighted
+        replacement for the cycle model's equal-weight build-up score. β uses the full sample,
+        so historical values are in-sample."""
+        if self.features is None:
+            raise RuntimeError("fit first")
+        regs = list(self.config.specs[spec])
+        f = self.features.dropna(subset=regs)
+        parts: dict[str, pd.Series] = {}
+        for target in {t for ts in self.PRESSURE_TARGETS.values() for t in ts}:
+            res = self.fits.get((target, spec, h))
+            if res is None:
+                continue
+            p = pd.Series(f[regs].to_numpy() @ res["beta"][regs].to_numpy(), index=f.index)
+            parts[target] = (p - p.mean()) / p.std()
+        rows = []
+        for cycle, targets in self.PRESSURE_TARGETS.items():
+            have = [parts[t] for t in targets if t in parts]
+            if not have:
+                continue
+            p = pd.concat(have, axis=1).mean(axis=1)
+            rows.append(pd.DataFrame({"country": f["country"], "quarter": f["quarter"],
+                                      "cycle": cycle, "pressure": p.values,
+                                      "n_targets": len(have)}))
+        return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame(
+            columns=["country", "quarter", "cycle", "pressure", "n_targets"])
+
     def forecast(self, horizon: int = 12) -> Forecast:
         """Country paths at h = 4, 8, 12: variables lp_<target>_<CC>, point = projected change."""
         rows = []
@@ -359,7 +391,8 @@ class PanelLocalProjectionsModel(MacroModel):
         if self.irf is None:
             return {}
         return {"panel_lp_irf": self.irf.set_index("target"),
-                "panel_lp_country_forecasts": self.country_forecasts().set_index("country")}
+                "panel_lp_country_forecasts": self.country_forecasts().set_index("country"),
+                "panel_lp_pressure": self.pressure().set_index("country")}
 
     def reproduce(self) -> ReproReport:
         """Mian-Sufi-Verner sign test: household credit / GDP → unemployment 12 quarters ahead,
