@@ -87,6 +87,17 @@ CourtListener API token: provided 2026-12-18, in `.env` (not in git) — move it
 - [ ] BDC parser: borrower-name cleanup for the remaining prefixed styles. (Non-accrual from XBRL footnotes done 2026-12-18; recall is limited by filers who do not footnote — a text pass over the 10-Q SOI HTML would close it.)
 - [ ] N-PORT: pull floating-rate `DBT` rows from loan funds (some filers tag loans as DBT); spread parsing from SOI exhibits for interval funds.
 
+## Related repositories (how corp-credit fits with the rest)
+
+| Repo | Role | Link to corp-credit |
+|---|---|---|
+| `corp-credit` (this) | US corporate credit warehouse + loan-level loss engine; **moves to the work computer** | — |
+| `macro-research` (`macrobot`) | quant-macro research bot; stays on the user's Mac. Since 2026-12-20 it also holds the **international** corporate + household credit-cycle work: 7 public sources (BIS, IMF FSI, OECD, ECB, Eurostat, UK Insolvency Service, BoJ Tankan) + crisis databases (JST, ESRB, Laeven-Valencia), a cycle-phase model, panel local projections, a global vs local factor model and a JST crisis logit | Reads nothing from corp-credit and never imports it. Its US-free international view complements corp-credit's US private-credit reading (`z_private` / `z_mm`). Handover docs there: `docs/INTERNATIONAL_ARCHITECTURE.md`, `docs/INTERNATIONAL_SOURCES.md`; health check `scripts/check_intl_sources.py` |
+| `situation-monitor` (TCRED) | the user's dashboard; downstream of both | corp-credit → `plugins/corpcredit.py` (`CC_*` series); macrobot → `data/forecasts/tcred_views.json` (key `global_credit_cycle`, no TCRED panel built yet) |
+
+If the work agent is asked about non-US credit cycles, that work lives in `macro-research`, not
+here; do not rebuild it in corp-credit.
+
 ## Decisions already made (do not reopen without reason)
 
 - Middle-market defaults = agency TTC PD scaled up and first-lien recovery cut 10–15 pts vs BSL ultimate averages; inclusive default definition (distressed exchanges, PIK amendments). See `docs/research/calibration_parameters.md`.
