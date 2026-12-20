@@ -56,7 +56,7 @@ def resolve(con, query: str | None = None, cik: str | None = None, entity: str |
         parts.append(agg.format(how="exact", score=1.0, where="ek = $k"))
         parts.append(agg.format(how="core", score=0.97, where="ek_core = $kc"))
         if fuzzy and len(ek(query)) >= 6:
-            parts.append(agg.format(how="fuzzy", score="max(jaro_winkler_similarity(ek, $k))", where="jaro_winkler_similarity(ek, $k) >= 0.92"))
+            parts.append(agg.format(how="fuzzy", score="least(max(jaro_winkler_similarity(ek, $k)), 0.96)", where="jaro_winkler_similarity(ek, $k) >= 0.92"))
     if not parts:
         return pd.DataFrame()
     sql = "select entity_id, arg_max(how, score) how, max(score) score, any_value(sources) sources, any_value(names) names, max(n_rows) n_rows from (" \

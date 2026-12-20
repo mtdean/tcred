@@ -62,7 +62,8 @@ TRANCHE_TAIL = re.compile(r"(\b(?:llc|l\.l\.c\.|inc|corp|corporation|ltd|limited
 
 def _norm(name: str | None) -> str:
     """norm_name after dropping '[Member]'-style tags, parentheticals about the facility / dba / fka, and foreign legal suffixes."""
-    raw = TRANCHE_TAIL.sub(r"\1", name or "")      # BDC tranche suffixes after the legal suffix: 'Zips Car Wash, LLC 3', 'LLC (4)', 'LLC - DIP'
+    raw = re.sub(r"\s+Industry\b.*$", "", name or "")          # 'Acme LLC Industry Software ...' (keyed BDC identifiers)
+    raw = TRANCHE_TAIL.sub(r"\1", raw)      # BDC tranche suffixes after the legal suffix: 'Zips Car Wash, LLC 3', 'LLC (4)', 'LLC - DIP'
     t = norm_name(PAREN_DROP.sub(" ", raw))
     return re.sub(r"\s+", " ", FOREIGN_SUFFIX.sub(" ", t)).strip()
 
@@ -89,6 +90,22 @@ def ek_core(name: str | None, holding_title: bool = False) -> str:
     return core.replace(" ", "")
 
 
+# BDC rows whose 'borrower' is a schedule heading, not a company (~21 % of BDC loan rows; the parser cleanup is a HANDOFF item).
+# Shared by entity_xref, comps and the PIK study so these rows never merge into one fake borrower / position.
+_HEADING_WORDS = (r"investments?|in|debt|equity|senior|secured|unsecured|first|second|1st|2nd|lien|last|out|unitranche|related|party|non|"
+                  r"controlled|affiliated|common|preferred|stock|subordinated|total|other|loans?|notes?|the|and|of|portfolio|companies|company|"
+                  r"term|revolver|revolving|delayed|draw|warrants?|interests?|units?|llc|investment")
+JUNK_BORROWER_SQL = (r"(?i)^\s*(((" + _HEADING_WORDS + r")\b[\s,/&()-]*)+"                    # every word is schedule-heading vocabulary
+                     r"|(original\s+)?acquisition date\b.*|investments?[\s-]+(in|non)\b.*|related party\b.*"
+                     r"|[a-z]+ (1st|2nd|first|second) lien\b.*"
+                     r"|(?-i:[a-z])[^()]*\).*)$")                                           # parser fragments: 'on unfunded)' 
+JUNK_BORROWER = re.compile(JUNK_BORROWER_SQL[4:], re.I)
+
+
+def is_junk_borrower(name: str | None) -> bool:
+    return not name or bool(JUNK_BORROWER.match(name))
+
+
 def _clean_cik(v) -> str | None:
     if v is None or (isinstance(v, float) and pd.isna(v)):
         return None
@@ -106,6 +123,7 @@ def build(con) -> pd.DataFrame:
         df["tbl"] = tbl
         frames.append(df)
     x = pd.concat(frames, ignore_index=True)
+    x = x[~x["name"].map(is_junk_borrower)]
     holding = x["source"].isin(["nport", "etf_holdings"])
     x["ek"] = [ek(n, h) for n, h in zip(x["name"], holding)]
     x["ek_core"] = [ek_core(n, h) for n, h in zip(x["name"], holding)]

@@ -53,9 +53,10 @@ RECOVERY_LAG = {"bsl": (15, "Moody's URD: 15 months avg in bankruptcy"), "middle
 # include PIK amendments, as the private-credit indices do. Each simulated middle-market default is HARD (non-accrual / bankruptcy /
 # payment default / distressed exchange: full LGD draw) with probability p_hard_given_broad, else SOFT (bad PIK that never turns hard:
 # LGD × soft_severity). Other segments' anchors are agency / SBA definitions: all defaults hard.
-PIK_SPLIT = ({"p_hard_given_broad": 0.55, "soft_severity": 0.38},
-             "BDC positions 2022-2026 (`corpcredit pik`): hard 2.1 %/yr vs broad (hard + bad-PIK onset, PIK marked < 90) 3.7 %/yr; 14 % of bad-PIK "
-             "onsets turn non-accrual within 8 quarters => 55 % of broad events are hard; soft events lose a median 17 pts of mark vs 44 pts at a hard flag")
+PIK_SPLIT = ({"p_hard_given_broad": 0.55, "soft_severity": 0.37},
+             "BDC positions 2022-2026 (`corpcredit pik`, schedule-heading rows dropped): hard 2.1 %/yr vs broad (hard + bad-PIK onset, PIK marked < 90) "
+             "3.8 %/yr; 14 % of bad-PIK onsets turn non-accrual within 8 quarters => 55 % of broad events are hard; soft events lose a median 17 pts "
+             "of mark vs 46 pts at a hard flag")
 PIK_GOOD_PD_MULT = (2.0, "BDC positions: PIK marked >= 90 has 2-3x the 8-quarter bad-outcome rate of cash-pay positions at the same mark (`corpcredit pik`)")
 MM_PD_MULT = (1.3, "MM credit estimates default 1.2-1.5x agency B after DE/PIK amendments: Moody's 4.0/5.8%, Fitch PMR; see calibration sheet")
 # market spread by letter rating, bps over SOFR, for mark-to-market and prepay incentive. Judgement defaults; a run can pass a curve.

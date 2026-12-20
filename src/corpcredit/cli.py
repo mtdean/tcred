@@ -121,6 +121,12 @@ def main(argv=None):
     wl = sp.add_parser("watchlist", help="check the desk's names (data/watchlist.csv) for new events, marks, non-accruals -> data/dashboard_export/watchlist.json")
     wl.add_argument("--file", default=None); wl.add_argument("--since-days", type=int, default=35)
     wl.set_defaults(fn=cmd_watchlist)
+    cp = sp.add_parser("comps", help="comparable private-credit loans (BDC): spreads, marks, PIK / non-accrual, realised 8-quarter non-accrual")
+    cp.add_argument("--sector", help="software | it_services | healthcare | business_services | consumer_services | consumer_products | industrials | financial | insurance | transport | chemicals_materials | energy | media_telecom | real_estate | auto | government | other")
+    cp.add_argument("--lien", choices=["first", "second", "unsecured", "subordinated"]); cp.add_argument("--facility", help="term_loan | revolver | ddtl | unitranche | second_lien")
+    cp.add_argument("--spread", type=float, help="your spread, bps"); cp.add_argument("--size", type=float, help="borrower size proxy, $m")
+    cp.add_argument("-n", type=int, default=20); cp.add_argument("--json")
+    cp.set_defaults(fn=cmd_comps)
     sp.add_parser("pik", help="good vs bad PIK study on BDC positions: hard / broad default rates, PIK outcomes -> data/parquet/models/pik_study.json").set_defaults(fn=cmd_pik)
     sp.add_parser("priors", help="engine priors vs public evidence -> docs/priors_evidence.md, data/parquet/models/priors_evidence.json").set_defaults(fn=cmd_priors)
     sp.add_parser("data-dictionary", help="regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per table and source)").set_defaults(fn=cmd_data_dictionary)
@@ -250,6 +256,17 @@ def cmd_watchlist(args):
         for a in n["alerts"]:
             print(f"  [{a['severity']:<8}] {n['name']}: {a['text']}")
     print(f"-> {lookup.WATCH_OUT}")
+
+
+def cmd_comps(args):
+    from .models import comps
+    con = storage.connect(read_only=True)
+    d = comps.comps(con, args.sector, args.lien, args.facility, args.spread, args.size, args.n)
+    con.close()
+    print(comps.format_text(d))
+    if args.json:
+        Path(args.json).write_text(json.dumps(d, indent=1, default=str))
+        print(f"-> {args.json}")
 
 
 def cmd_pik(args):

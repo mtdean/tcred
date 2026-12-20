@@ -13,6 +13,7 @@ corpcredit sql "select ..."     # query the warehouse (views over data/parquet)
 corpcredit data-dictionary      # regenerate docs/data_dictionary.md (fields, fill rates, codes, extra keys per source)
 corpcredit lookup "Acme Widgets"  # one borrower across every source: holder marks (BDC / N-PORT), events, covenants, ratings
 corpcredit watchlist            # desk names in data/watchlist.csv -> alerts (bankruptcy, non-accrual, mark drops, new PIK, WARN, liens)
+corpcredit comps --sector software --lien first --spread 550   # comparable BDC loans: spreads, marks, PIK / non-accrual, realised 8q non-accrual
 corpcredit entities             # rebuild entity_xref (one entity_id per borrower across sources; lookup / watchlist use it)
 corpcredit pik                  # good vs bad PIK on BDC positions: hard / broad default rates, split used by the engine
 corpcredit priors               # engine priors (LGD by lien, cov-lite, MM PD, SB industry shape) vs public evidence -> docs/priors_evidence.md
@@ -60,6 +61,8 @@ bankruptcy courts, WARN, CT UCC, MSLP, EXIM, Egan-Jones) to one `entity_id` — 
 stay rare; ~17k entities appear in 2+ sources). `corpcredit lookup` shows who holds a name and where each holder marks it, PIK and
 non-accrual by holder, the mark path, and every event; `corpcredit watchlist` runs the same checks daily on the desk's names
 (`data/watchlist.csv`, kept out of git; format in `examples/watchlist_example.csv`; pin `entity_id`s copied from `lookup`).
+`corpcredit comps` prices a deal against current BDC loans in the same sector / lien / facility / size band (spread percentiles, marks,
+PIK and non-accrual shares, closest borrowers) and shows the realised 8-quarter non-accrual rate by spread tercile.
 
 ## The engine (`corpcredit simulate`)
 
@@ -104,7 +107,7 @@ src/corpcredit/
   sources/*.py                                               # one Source per data set: fetch() + transform() (docstring = what it is)
   reference/parameters.json                                  # hand-keyed published anchors
   models/{tape,params,migration,scenarios,simulate,metrics,report}.py      # the engine
-  models/{nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,entity,lookup,pik,priors,tcred_export,dashboard,dashboard_export}.py
+  models/{nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,entity,lookup,comps,pik,priors,tcred_export,dashboard,dashboard_export}.py
 scripts/update.sh install_launchd.sh com.corpcredit.update.plist         # daily job
 data/  raw/<source>/  parquet/<table>/source=<src>/  warehouse.duckdb  manifest.json  runs.jsonl   (git-ignored)
 ```

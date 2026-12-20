@@ -13,7 +13,8 @@ Definitions (used by the engine and the priors check):
 Panel: BDC `loan_observations` collapsed to positions. The BDC `loan_id` hashes the holder + the full XBRL identifier text, which
 usually includes the rate ("S+575, 2.00% PIK") — so a switch to PIK creates a new loan_id. Positions are keyed instead on
 holder CIK | borrower_key | lien | facility_type | maturity month (cuts one-quarter series from 240k to 33k). Per position-quarter:
-summed par / fair value / cost, any PIK, any non-accrual. Mark = fair value / par × 100, else fair value / cost × 100.
+summed par / fair value / cost, any PIK, any non-accrual. Rows whose borrower name is a schedule heading ('Investments', 'First Lien
+Debt', 'Acquisition Date …'; entity.JUNK_BORROWER_SQL) are dropped so they cannot merge into one fake position. Mark = fair value / par × 100, else fair value / cost × 100.
 
 Outputs (`corpcredit pik`, also part of `corpcredit priors`): data/parquet/models/pik_study.json
   rates          annualised hard and broad default rates by year (quarterly hazard on positions performing the quarter before),
@@ -35,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 from ..paths import DATA
+from .entity import JUNK_BORROWER_SQL
 
 OUT = DATA / "parquet" / "models" / "pik_study.json"
 THRESH = 90.0
@@ -50,7 +52,8 @@ def panel(con) -> pd.DataFrame:
                bool_or(coalesce(o.pik, false)) pik, bool_or(o.status = 'non_accrual') na
         from loan_observations o join loans l using (loan_id, source)
         where o.source = 'bdc' and l.borrower_key is not null and coalesce(l.facility_type, '') not in ('equity', 'pref')
-        group by all""").df()
+          and not regexp_full_match(coalesce(l.borrower_name, ''), $junk)
+        group by all""", {"junk": JUNK_BORROWER_SQL}).df()
     df["as_of"] = pd.to_datetime(df["as_of"]).dt.to_period("Q")
     mark = np.where(df["par"] > 0, 100 * df["fv"] / df["par"], np.where(df["cost"] > 0, 100 * df["fv"] / df["cost"], np.nan))
     df["mark"] = np.clip(mark, 0, 150)
