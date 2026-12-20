@@ -19,6 +19,7 @@ corpcredit pik                  # good vs bad PIK on BDC positions: hard / broad
 corpcredit priors               # engine priors (LGD by lien, cov-lite, MM PD, SB industry shape) vs public evidence -> docs/priors_evidence.md
 corpcredit tape check my_tape.csv --map config/tape_map.template.json   # before a run: PD source per loan, defaults applied, problems, public marks
 corpcredit simulate --tape examples/tape_example.json --scenario severe --sims 5000 --json out.json --html out.html
+corpcredit onepager --tape tape.json --html onepager.html   # committee page: base / ttc / adverse / severe / severe all-hard, ES contributors, data quality
 corpcredit nowcast              # systematic credit factor Z_t (default-implied 1985+ and indicator composite); enables --scenario current
 corpcredit calibrate            # grounding checks: SBA rho / PD model, severity, PIT backtest, engine vs Fed DFAST portfolios
 corpcredit distributions --html reports/distributions.html   # PD by characteristic, LGD fits, factor shape, EAD / CCF, plan recoveries, covenants
@@ -110,7 +111,7 @@ src/corpcredit/
   sources/*.py                                               # one Source per data set: fetch() + transform() (docstring = what it is)
   reference/parameters.json                                  # hand-keyed published anchors
   models/{tape,params,migration,scenarios,simulate,metrics,report}.py      # the engine
-  models/{tape_import,tape_check,nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,entity,lookup,comps,pik,priors,tcred_export,dashboard,dashboard_export}.py
+  models/{tape_import,tape_check,onepager,nowcast,calibrate,distributions,dist_report,ccf,covenants,mslp_match,entity,lookup,comps,pik,priors,tcred_export,dashboard,dashboard_export}.py
 scripts/update.sh install_launchd.sh com.corpcredit.update.plist         # daily job
 data/  raw/<source>/  parquet/<table>/source=<src>/  warehouse.duckdb  manifest.json  runs.jsonl   (git-ignored)
 ```

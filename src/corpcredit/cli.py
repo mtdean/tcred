@@ -144,6 +144,10 @@ def main(argv=None):
     tck.add_argument("file", help="tape JSON, or a desk export with --map"); tck.add_argument("--map"); tck.add_argument("--sheet")
     tck.add_argument("--no-public", action="store_true", help="skip the warehouse lookup of tape borrowers"); tck.add_argument("--json")
     tck.set_defaults(fn=cmd_tape_check)
+    op = sp.add_parser("onepager", help="one-page committee summary: scenario table (base / ttc / adverse / severe / severe all-hard), ES contributors, data quality, assumptions")
+    op.add_argument("--tape", required=True); op.add_argument("--html", required=True); op.add_argument("--json"); op.add_argument("--title")
+    op.add_argument("--sims", type=int, default=2000); op.add_argument("--seed", type=int, default=7)
+    op.set_defaults(fn=cmd_onepager)
     sp.add_parser("export-dashboard", help="write the monitor's series, watchlists and alert board as JSON datasets (data/dashboard_export/)").set_defaults(fn=cmd_export_dashboard)
     sp.add_parser("nowcast", help="systematic credit factor Z_t: default-implied + indicator composite, history and projection").set_defaults(fn=cmd_nowcast)
     args = p.parse_args(argv)
@@ -382,6 +386,22 @@ def cmd_tape_check(args):
     if args.json:
         Path(args.json).write_text(json.dumps(d, indent=1, default=str))
         print(f"-> {args.json}")
+
+
+def cmd_onepager(args):
+    from .models import onepager
+    from .models.tape import load_tape
+    tape = load_tape(args.tape)
+    con = storage.connect(read_only=True)
+    t0 = time.time()
+    doc = onepager.build(tape, con, sims=args.sims, seed=args.seed)
+    con.close()
+    p = onepager.write_html(doc, args.html, args.title)
+    for r in doc["scenarios"]:
+        print(f"{r['scenario']:<28} loss/yr {r['loss_rate_pa']:.2%}  9Q {r['loss_9q']:.2%}  ES99 {r['es99']:.1%}  default/yr {r['default_pa_broad']:.2%} (hard {r['default_pa_hard']:.2%})  IRR p50 {r['irr_p50']:.1%}")
+    if args.json:
+        Path(args.json).write_text(json.dumps(doc, indent=1, default=str))
+    print(f"-> {p}  ({time.time() - t0:.0f}s)")
 
 
 def cmd_export_dashboard(args):
