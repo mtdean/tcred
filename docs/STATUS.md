@@ -89,6 +89,12 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-20)
 
+- **Cycle triggers** (2026-12-20). `synthesis/cycle_triggers.py` + `scripts/run_cycle_triggers.py`
+  (daily): for 47 economies, the gap to each phase change in the `global_credit_cycle` rule, the
+  single-indicator move (native units) that would trigger it, historical odds, the transition
+  matrix, indicator paths before past downturns and five pre-downturn markers. Generated
+  `docs/cycle_triggers.md`; TCRED Global tab → Credit Cycle Watch. Reads the international
+  models, changes none of them.
 - **Text pipeline runbook + handoff tools** (2026-12-20). `docs/TEXT_PIPELINE.md` documents the
   whole text stack for the work-machine move; `scripts/text_pipeline_check.py` (setup check),
   `scripts/text_pipeline_bundle.py export|import` (caches + FinBERT in one file),

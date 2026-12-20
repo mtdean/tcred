@@ -192,3 +192,15 @@ Suggested first models (not built):
    backtests once a history accumulates). Data gaps checked 2026-12-20: Japan bankruptcies (no
    scriptable source: TSR/TDB press only, SME Agency page 403, e-Stat needs an appId), Korea
    (ECOS / KOSIS need a free key — user to register), China (nothing free).
+
+## Cycle triggers (added 2026-12-20)
+
+`src/macrobot/synthesis/cycle_triggers.py` (run: `scripts/run_cycle_triggers.py`, daily after the
+world view) turns the `global_credit_cycle` phase rule into a watch list: for each country × cycle
+the gap to every reachable phase change, the change in one indicator (native units) that would
+close it alone (stress z-scores; LP loss-pressure drivers for build-up), how often a move that
+large happened within a year, the pooled phase-transition matrix, indicator paths around past
+downturn onsets, and five pre-downturn markers. Outputs: `data/forecasts/cycle_triggers_*.csv`,
+generated `docs/cycle_triggers.md`, TCRED block `cycle_triggers` (Global tab, Credit Cycle Watch).
+It reads the models; it does not change them.
+

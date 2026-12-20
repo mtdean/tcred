@@ -54,6 +54,11 @@ echo "--- scenario_export exit=$?"
 "$PY" scripts/run_world_view.py >/dev/null
 echo "--- world_view exit=$?"
 
+# Cycle triggers: what would move each country to its next phase (synthesis on the
+# international models; rewrites docs/cycle_triggers.md). Non-blocking.
+"$PY" scripts/run_cycle_triggers.py >/dev/null
+echo "--- cycle_triggers exit=$?"
+
 # Rebuild the bundle even if some models were skipped (exit 1 only means no model ran).
 if [[ $upd -eq 0 ]]; then
   "$PY" scripts/run_synthesis.py

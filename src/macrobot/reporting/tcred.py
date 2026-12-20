@@ -210,6 +210,22 @@ CREDIT_METHODOLOGY: dict[str, dict] = {
                   "link": "https://doi.org/10.1111/0022-1082.00402"},
         "notebook": None,
     },
+    "cycle_triggers": {
+        "label": "Credit Cycle Watch",
+        "explanation": (
+            "Where each of 47 economies sits in its corporate and household credit cycle, and "
+            "what would move it. Phases come from the global_credit_cycle rule (stress score S "
+            "and build-up score B against fixed thresholds), so every phase change is a score "
+            "crossing a line: the gap to the nearest line, how often a move that large happened "
+            "within a year across countries, and the change in one indicator, in its own units, "
+            "that would close the gap alone. Markers are the five signals that came before past "
+            "downturns (credit build-up fading, house prices rolling over, debt service rising, "
+            "stress turning up from calm, banks tightening). In-sample; a ranked watch list."
+        ),
+        "paper": {"cite": "Drehmann & Juselius (2014, IJF); Jordà, Schularick & Taylor (2013)",
+                  "link": ""},
+        "notebook": None,
+    },
     "earnings_tone": {
         "label": "Earnings Releases",
         "explanation": (
@@ -744,6 +760,52 @@ def earnings_tone_block(directory: Path | None = None, n_quarters: int = 40) -> 
     if q.exists():
         out["latest_firms"] = [{k: clean(v) for k, v in r.items()}
                                for r in pd.read_csv(q, index_col=0).to_dict("records")]
+    return out
+
+
+def cycle_triggers_block(directory: Path | None = None) -> dict | None:
+    """Credit-cycle watch: the world credit view (one row per country across the four
+    international models) joined with `synthesis.cycle_triggers` (pre-downturn markers,
+    nearest phase change, odds, single-indicator triggers in native units, transition
+    matrix, indicator paths before past downturns). None when neither has been run."""
+    import json
+
+    from macrobot.config import SETTINGS
+    from macrobot.synthesis.cycle_triggers import MARKERS
+
+    d = directory or SETTINGS.forecast_dir
+    wv_p, sum_p = d / "world_credit_view.json", d / "cycle_triggers_summary.csv"
+    if not wv_p.exists() and not sum_p.exists():
+        return None
+
+    def clean(v: object) -> object:
+        if isinstance(v, (bool, np.bool_)):
+            return bool(v)
+        if isinstance(v, (np.integer,)):
+            return int(v)
+        if isinstance(v, (float, np.floating)):
+            return None if not np.isfinite(v) else float(v)
+        return v
+
+    def rows(p: Path) -> list[dict] | None:
+        if not p.exists():
+            return None
+        return [{k: clean(v) for k, v in r.items()} for r in pd.read_csv(p).to_dict("records")]
+
+    out: dict = {"world": None, "countries": None, "summary": rows(sum_p),
+                 "triggers": rows(d / "cycle_triggers_triggers.csv"),
+                 "transitions": rows(d / "cycle_triggers_transitions.csv"),
+                 "leads": rows(d / "cycle_triggers_leads.csv"),
+                 "markers_legend": MARKERS}
+    if wv_p.exists():
+        wv = json.loads(wv_p.read_text())
+        out["world"] = wv.get("summary")
+        out["countries"] = [{k: clean(v) for k, v in c.items()} for c in wv.get("countries", [])]
+    if out["triggers"]:
+        # keep the dashboard light: reachable triggers, top 4 per transition
+        t = pd.DataFrame(out["triggers"])
+        t = t[t["reachable"]].groupby(["country", "cycle", "to"]).head(4)
+        out["triggers"] = [{k: clean(v) for k, v in r.items()} for r in t.to_dict("records")]
     return out
 
 
@@ -1346,6 +1408,11 @@ def tcred_views_payload(
     etb = earnings_tone_block()
     if etb is not None:
         payload["earnings_tone"] = etb
+
+    # Credit-cycle watch: world view + phase-change triggers by country.
+    ctb = cycle_triggers_block()
+    if ctb is not None:
+        payload["cycle_triggers"] = ctb
 
     # Consumer early warning: leading indicators and expectations by group.
     cw = consumer_watch_block(store)
