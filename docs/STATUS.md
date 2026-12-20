@@ -403,7 +403,8 @@ tests/         offline; conftest isolates data/forecasts
 
 ## 9a. International credit cycles (new 2026-12-20)
 
-`docs/INTERNATIONAL.md` is the plan, source inventory and build log. `src/macrobot/data/intl/`
+Start with `docs/INTERNATIONAL_ARCHITECTURE.md` (handover guide), then `docs/INTERNATIONAL_SOURCES.md`
+(per-source reference); `docs/INTERNATIONAL.md` is the plan and build log. `src/macrobot/data/intl/`
 holds five sources (BIS, IMF FSI, OECD, ECB, Eurostat) in one tidy panel
 (`scripts/update_intl.py` → `data/cache/intl/panel.parquet`, coverage in
 `docs/international_coverage.md`); `models/credit/global_credit_cycle.py` (registered,

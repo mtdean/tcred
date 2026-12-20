@@ -117,5 +117,9 @@ schema with the user before wiring it up.)
 - Data sources, series IDs, access → `docs/DATA_SOURCES.md`
 - Knowledge base conventions & paper template → `knowledge/README.md`
 - Reusable workflows → `.claude/commands/`
+- International credit cycles (corporate + household, by country) → start with
+  `docs/INTERNATIONAL_ARCHITECTURE.md` (how it fits, what runs when, how to debug), then
+  `docs/INTERNATIONAL_SOURCES.md` (every source: endpoint, series, cache, gotchas) and
+  `docs/INTERNATIONAL.md` (plan, log, findings). Health check: `scripts/check_intl_sources.py`.
 - Sibling repo **corp-credit** (`~/corp-credit`: corporate-credit warehouse + loan-level loss engine) →
   `docs/STATUS.md` §9 and `docs/DATA_SOURCES.md` "corp-credit". Read its files; never import it (same rule as TCRED).

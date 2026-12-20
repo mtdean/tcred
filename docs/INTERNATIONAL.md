@@ -2,7 +2,8 @@
 
 > Goal (user, 2026-12-20): give macrobot enough public data to estimate **where each major economy is in its
 > corporate and its consumer credit cycle**. This file is the plan, the source inventory and the build log.
-> Keep it current; STATUS.md links here.
+> Keep it current; STATUS.md links here. Handover guide: `docs/INTERNATIONAL_ARCHITECTURE.md`;
+> per-source reference: `docs/INTERNATIONAL_SOURCES.md`.
 
 ## Why it lives in macrobot (not corp-credit)
 
