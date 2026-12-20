@@ -20,7 +20,7 @@ the **desk's names** (`data/watchlist.csv`, if one was started). `docs/HANDOFF.m
 
 ## On the work computer
 
-1. Python 3.11+; clone the repo; `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"` (behind a proxy: set `HTTPS_PROXY`,
+1. Python 3.11+; clone the repo (`git clone git@github.com:mtdean/corp-credit.git`, private — needs access from the work machine, else copy the folder); `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"` (behind a proxy: set `HTTPS_PROXY`,
    and `REQUESTS_CA_BUNDLE` / `PIP_CERT` to the firm's root CA bundle first).
 2. `cp .env.example .env`, fill the keys, `chmod 600 .env`. `SEC_USER_AGENT` must include a contact e-mail.
 3. Restore data **before any `corpcredit update`**: `tar xzf corpcredit-data-<mode>-<date>.tar.gz` in the repo root, check the
