@@ -307,7 +307,10 @@ series_id   country   sector   concept   unit   period   value   source
 | Speculative-grade default rates by country (Moody's, S&P) | proprietary; substitutes are bankruptcies, NPL changes and DSRs |
 | European high-yield spreads with long history | the FRED endpoint caps ICE BofA OAS at about 3 years |
 | Consumer credit bureau delinquency outside the US | not public |
-| Japan / Korea / China bankruptcy counts | press releases only, or behind registration |
+| Japan bankruptcy counts | TSR / TDB publish press articles only; the SME Agency's statistics page (chusho.meti.go.jp) returns HTTP 403 to scripts; e-Stat needs a registered appId (free) |
+| Korea bankruptcy / insolvency series | Bank of Korea ECOS and Statistics Korea KOSIS APIs need a free registered key — **user action**: register, put the key in `.env`, and a loader can be added |
+| China corporate default / bankruptcy series | no free machine-readable source found |
+| Real-time vintages of credit / NPL data | publishers serve final data only; macrobot keeps its own weekly panel vintages from 2026-12-20 (`data/cache/intl/vintages/`, `panel.load_vintage(as_of)`) |
 | Laeven-Valencia by script | the IMF blocks it; saved by hand instead (see §10) |
 
 ## Verifying everything quickly

@@ -73,6 +73,7 @@ moving to the user's work computer, so nothing here depends on it.
 | `scripts/daily_refresh.sh` | the weekday job (below) |
 | `tests/test_intl_*.py`, `test_global_credit_cycle.py`, `test_panel_local_projections.py`, `test_global_local_factors.py`, `test_crisis_logit.py` | offline tests; fixtures in `tests/fixtures/intl/` (including a real US / Spain 1995-2015 extract) |
 | `data/manual/laeven_valencia_2026.xlsx` | hand-saved crisis workbook (git-ignored) |
+| `data/cache/intl/vintages/panel_<date>.parquet` | weekly panel snapshots from 2026-12-20 (real-time history going forward; `panel.load_vintage(as_of)`) |
 
 ## 4. What runs when
 

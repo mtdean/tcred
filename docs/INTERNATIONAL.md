@@ -187,4 +187,8 @@ Suggested first models (not built):
    = back-to-normal date, DJ horizons (DSR best 1-10 quarters, gap 11-20). Open from the notes:
    DJ-style AUCs (negatives outside the 20-quarter pre-crisis window), a recession-event
    reproduction of JST 2013, a Drehmann-Borio-Tsatsaronis financial-cycle filter.
-5. Real-time vintages: credit / GDP and NPLs are revised; the modeling tables use final data.
+5. Real-time vintages: publishers serve final data only, so macrobot now saves its own weekly
+   panel vintage (`panel.save_vintage`, from 2026-12-20; `load_vintage(as_of)` for real-time
+   backtests once a history accumulates). Data gaps checked 2026-12-20: Japan bankruptcies (no
+   scriptable source: TSR/TDB press only, SME Agency page 403, e-Stat needs an appId), Korea
+   (ECOS / KOSIS need a free key — user to register), China (nothing free).

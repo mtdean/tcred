@@ -83,7 +83,44 @@ def build_panel(sources: Iterable[IntlSource] | None = None, write: bool = True
         path = panel_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         panel.to_parquet(path, index=False)
+        save_vintage(panel)
     return panel, errors
+
+
+def vintage_dir() -> Path:
+    return SETTINGS.cache_dir / "intl" / "vintages"
+
+
+def save_vintage(panel: pd.DataFrame, min_days: int = 6, today: pd.Timestamp | None = None
+                 ) -> Path | None:
+    """Keep a dated copy of the panel at most once every `min_days` (weekly in the daily job).
+
+    The sources publish final, revised data only (BIS / IMF revise credit, GDP and NPLs), so a
+    real-time history can only be built going forward: from 2026-12-20 every week's panel is kept
+    as data/cache/intl/vintages/panel_<YYYY-MM-DD>.parquet (~1.5 MB each). `load_vintage(as_of)`
+    returns the panel as it was known on a date — use it for real-time backtests once enough
+    vintages exist."""
+    d = vintage_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    today = (today or pd.Timestamp.today()).normalize()
+    existing = sorted(d.glob("panel_*.parquet"))
+    if existing:
+        last = pd.Timestamp(existing[-1].stem.removeprefix("panel_"))
+        if (today - last).days < min_days:
+            return None
+    path = d / f"panel_{today.date()}.parquet"
+    panel.to_parquet(path, index=False)
+    return path
+
+
+def load_vintage(as_of: str | pd.Timestamp) -> pd.DataFrame:
+    """The latest saved panel vintage on or before `as_of` (raises if none)."""
+    when = pd.Timestamp(as_of)
+    files = [f for f in sorted(vintage_dir().glob("panel_*.parquet"))
+             if pd.Timestamp(f.stem.removeprefix("panel_")) <= when]
+    if not files:
+        raise FileNotFoundError(f"no international panel vintage on or before {when.date()}")
+    return pd.read_parquet(files[-1])
 
 
 def load_panel() -> pd.DataFrame:

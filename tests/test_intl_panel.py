@@ -52,3 +52,18 @@ def test_coverage_markdown(tmp_path):
     out = P.write_coverage_md(P.coverage(df), df, errors, path=tmp_path / "cov.md")
     text = out.read_text()
     assert "| FR | France |" in text and "Sources that failed" in text
+
+
+def test_vintages_weekly_and_as_of(tmp_path, monkeypatch):
+    monkeypatch.setattr(P, "vintage_dir", lambda: tmp_path / "v")
+    df = pd.DataFrame({"series_id": ["X"], "value": [1.0]})
+    assert P.save_vintage(df, today=pd.Timestamp("2026-12-20")) is not None
+    assert P.save_vintage(df, today=pd.Timestamp("2026-12-23")) is None      # within 6 days
+    df2 = df.assign(value=2.0)
+    assert P.save_vintage(df2, today=pd.Timestamp("2026-12-28")) is not None
+    assert P.load_vintage("2026-12-25")["value"].iloc[0] == 1.0
+    assert P.load_vintage("2027-01-01")["value"].iloc[0] == 2.0
+    import pytest
+
+    with pytest.raises(FileNotFoundError):
+        P.load_vintage("2026-01-01")
