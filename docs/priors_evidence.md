@@ -1,4 +1,4 @@
-# Engine priors vs public evidence (generated 2026-12-19 by `corpcredit priors`)
+# Engine priors vs public evidence (generated 2026-12-20 by `corpcredit priors`)
 
 Each engine prior next to what the loaded public data imply. Regenerate after loads; do not edit by hand. Method and caveats:
 module docstring of `src/corpcredit/models/priors.py`. Parameters change only by a reviewed edit to `models/params.py`.
@@ -11,8 +11,8 @@ module docstring of `src/corpcredit/models/priors.py`. Parameters change only by
 | `lgd:subordinated` | 0.800 | `LGD_DEFAULTS('subordinated', None)` | 0.842 (raw 0.826) | 0.752–0.931 | 42 | consistent |
 | `lgd:unsecured_notes` | 0.600 | `LGD_DEFAULTS('unsecured', None)` | 0.596 (raw 0.555) | 0.511–0.681 | 76 | consistent |
 | `lgd:cov_lite_add` | 0.100 | `COV_LITE_LGD_ADD` | 0.062 |  | 26 | direction consistent (n too small to size) |
-| `pd:middle_market:hard` | 0.025 | `fundamentals_pd_1y(5x, 2x) × PIK_SPLIT p_hard` | 0.021 | 0.011–0.045 | 264,373 | engine above lower bound |
-| `pd:middle_market:broad` | 0.045 | `fundamentals_pd_1y(5x, 2x)` | 0.038 | 0.031–0.056 | 259,606 | consistent |
+| `pd:middle_market:hard` | 0.025 | `fundamentals_pd_1y(5x, 2x) × PIK_SPLIT p_hard` | 0.021 | 0.011–0.045 | 262,786 | engine above lower bound |
+| `pd:middle_market:broad` | 0.045 | `fundamentals_pd_1y(5x, 2x)` | 0.038 | 0.031–0.056 | 258,022 | consistent |
 | `pd:middle_market:mslp_cohort` | 0.045 | `fundamentals_pd_1y(5x, 2x, middle_market)` | 0.015 | 0.015–0.020 | 1,831 | engine above lower bound |
 | `pd:small_business:industry_shape` |  | `SBA_PD5Y_BY_NAICS2` | 0.220 |  | 19 | shape weakly corroborated |
 

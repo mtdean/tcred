@@ -1,4 +1,4 @@
-# Engine PD backtest on BDC positions (generated 2026-12-19 by `corpcredit backtest`)
+# Engine PD backtest on BDC positions (generated 2026-12-20 by `corpcredit backtest`)
 
 Predicted (engine, unrated middle-market loan with the position's mark and PIK flag) vs realised 4-quarter default. Method and
 caveats: module docstring of `src/corpcredit/models/backtest.py`. Hard = non-accrual (lower bound); broad = hard or bad-PIK onset.
