@@ -90,3 +90,25 @@ def test_lead_indicators_see_the_boom_before_the_bust() -> None:
                    & (leads["cycle"] == "household")].iloc[0]
     assert credit["extreme"] == "peak" and credit["extreme_quarters_before"] >= 1
     assert credit["z_extreme"] > 0.5
+
+
+def test_tcred_block_carries_score_history(tmp_path):
+    """The dashboard path chart reads `history`: B/S per quarter for world-view countries."""
+    import json
+
+    from macrobot.reporting.tcred import cycle_triggers_block
+
+    (tmp_path / "world_credit_view.json").write_text(json.dumps(
+        {"summary": {}, "countries": [{"country": "JP", "name": "Japan"}]}))
+    pd.DataFrame({
+        "quarter": ["1999-12-31", "2024-12-31", "2025-03-31", "2025-03-31", "2025-06-30"],
+        "country": ["JP", "JP", "JP", "XX", "JP"],
+        "cycle": ["household"] * 5,
+        "B": [0.1, 0.2, 0.3, 9.0, np.nan],
+        "S": [0.0, -0.1, 0.6, 9.0, 0.1],
+        "phase": ["expansion", "expansion", "downturn", "late-cycle", "unknown"],
+    }).to_csv(tmp_path / "global_credit_cycle_history.csv", index=False)
+    h = cycle_triggers_block(tmp_path)["history"]
+    assert list(h) == ["JP|household"]          # other countries dropped
+    assert h["JP|household"] == [["2024Q4", 0.2, -0.1, "expansion"],   # pre-2000 and NaN dropped
+                                 ["2025Q1", 0.3, 0.6, "downturn"]]

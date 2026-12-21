@@ -806,7 +806,28 @@ def cycle_triggers_block(directory: Path | None = None) -> dict | None:
         t = pd.DataFrame(out["triggers"])
         t = t[t["reachable"]].groupby(["country", "cycle", "to"]).head(4)
         out["triggers"] = [{k: clean(v) for k, v in r.items()} for r in t.to_dict("records")]
+    out["history"] = _cycle_score_history(d, {c["country"] for c in out["countries"] or []})
     return out
+
+
+def _cycle_score_history(d: Path, countries: set[str], start: str = "2000-01-01"
+                         ) -> dict[str, list[list]] | None:
+    """Quarterly build-up (B) and stress (S) path per country and cycle, from
+    `global_credit_cycle_history.csv`, for the dashboard's path chart. Compact rows
+    `[quarter ("2024Q4"), B, S, phase]` keyed `"{country}|{cycle}"`; only the countries in the
+    world view, quarters with both scores, since `start`. Uses the model's
+    full-history z-scores, so past positions are in-sample (same caveat as the phase)."""
+    p = d / "global_credit_cycle_history.csv"
+    if not p.exists():
+        return None
+    h = pd.read_csv(p, usecols=["quarter", "country", "cycle", "B", "S", "phase"])
+    h = h[h["country"].isin(countries) & (h["quarter"] >= start)].dropna(subset=["B", "S"])
+    out: dict[str, list[list]] = {}
+    for (c, cyc), g in h.sort_values("quarter").groupby(["country", "cycle"]):
+        qs = pd.PeriodIndex(pd.to_datetime(g["quarter"]), freq="Q").astype(str)
+        out[f"{c}|{cyc}"] = [[q, round(float(b), 2), round(float(s), 2), ph]
+                             for q, b, s, ph in zip(qs, g["B"], g["S"], g["phase"], strict=True)]
+    return out or None
 
 
 def _filings_history() -> list[dict] | None:
