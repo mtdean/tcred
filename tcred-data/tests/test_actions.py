@@ -89,6 +89,8 @@ class TestArticlesRefreshRoute:
         monkeypatch.setattr("tcreddata.feeds.fetch_all_feeds", fake_fetch)
         monkeypatch.setattr("tcreddata.classifier.classify_articles", fake_classify)
         monkeypatch.setattr("tcreddata.summarizer.summarize_articles", fake_summarize)
+        # Never reach a real mailbox from a test (the shared key file supplies Gmail credentials).
+        monkeypatch.setattr("tcreddata.gmail_ingest.fetch_meco_newsletters", lambda *a, **k: 0)
 
         resp = service_client.post("/actions/articles_refresh")
         assert resp.status_code == 200

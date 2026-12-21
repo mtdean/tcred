@@ -34,6 +34,9 @@ os.environ.setdefault("EDGAR_USER_AGENT", "TestRunner/0.1 test@example.com")
 # existing env vars, so this guarantees the developer's real Gmail creds in
 # .env never reach a test run — gmail ingest must stay a no-op unless a test
 # patches credentials in explicitly.
+# Tests never read the real shared key file (~/.config/tcred/shared.env): it would refill the blanked
+# keys below (an empty variable counts as unset) and let a test reach a live mailbox or API.
+os.environ["TCRED_SHARED_ENV"] = str(_SESSION_TMP / "no-shared.env")
 os.environ["GMAIL_ADDRESS"] = ""
 os.environ["GMAIL_APP_PASSWORD"] = ""
 
