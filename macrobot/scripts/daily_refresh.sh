@@ -17,7 +17,8 @@ LOG="logs/refresh_$(date +%Y%m%d).log"
 exec >>"$LOG" 2>&1
 echo "=== refresh start $(date '+%Y-%m-%d %H:%M:%S %Z') ==="
 
-# FRED_API_KEY / EDGAR_USER_AGENT live in .env (git-ignored); never echo them.
+# Keys: ~/.config/tcred/shared.env (loaded by `import macrobot`); .env (git-ignored) holds
+# macrobot-only settings and overrides, and is exported here so shell steps see them too. Never echo them.
 if [[ -f .env ]]; then
   set -a; source .env; set +a
 fi

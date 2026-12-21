@@ -95,7 +95,9 @@ daily refresh) runs them. Each writes artifacts to `data/forecasts/` (names in Â
    ```
    torch is about 2 GB with dependencies. Behind a proxy: set `HTTPS_PROXY` and, if the proxy
    re-signs TLS, `REQUESTS_CA_BUNDLE` / `PIP_CERT` to the firm's CA file.
-2. **Create `.env`** in `macrobot/` (git-ignored; never commit it):
+2. **Keys.** `import macrobot` reads `~/.config/tcred/shared.env` (the monorepo's shared key file;
+   see the root `MOVING.md`) and then `macrobot/.env` (git-ignored; never commit it), which wins.
+   On a machine without the shared file, put them in `macrobot/.env`:
    ```bash
    FRED_API_KEY=...                       # required (free, fred.stlouisfed.org)
    EDGAR_USER_AGENT="yourfirm research you@yourfirm.com"   # required for SEC (fair-access rule)
