@@ -23,14 +23,28 @@ macrobot ──scenario paths──▶ corp-credit ──tcred_series.json──
 ```bash
 scripts/setup_all.sh              # every project: venv, dependencies, handoffs (editable)
 scripts/setup_all.sh corp-credit  # just one
-python3 -m handoffs               # (from any project venv) status of every hand-off
 ```
 
-Then follow each project's README for its keys and scheduled job. Moving to another machine (data,
-keys and jobs are not in git): [`MOVING.md`](MOVING.md). Keys more than one project needs
-(FRED, SEC/EDGAR user agent) go in `~/.config/tcred/shared.env`, outside the repo; each project's own
-`.env` wins. Nothing secret or confidential is committed: `.env` files, `data/` folders and corp-credit's
-loan tapes and watchlists are git-ignored.
+On a fresh machine, bring things up in data-flow order: **keys** (below), **tcred-data** (its first
+start pulls every feed), **situation-monitor** (the dashboard), then **macrobot**, **corp-credit** and
+**oil-and-gas**, whose scheduled jobs refresh the files the others read. Each project's README has its
+scheduled job's install command; [`MOVING.md`](MOVING.md) covers copying data from an old machine.
+
+**Keys.** Keys more than one project uses (FRED, SEC/EDGAR user agent, Anthropic, Gmail) live once in
+`~/.config/tcred/shared.env`, outside the repo; every project reads it, and a project's own `.env`
+overrides it for that project. Nothing secret or confidential is committed: `.env` files, `data/`
+folders and corp-credit's loan tapes and watchlists are git-ignored.
+
+**Is everything running?**
+
+```bash
+situation-monitor/backend/.venv/bin/python -m handoffs   # every hand-off: present, fresh, on contract
+curl -s 127.0.0.1:8001/health                            # the data service
+launchctl list | grep -E 'tcred|situationmonitor|macrobot|corpcredit|ogdata'
+```
+
+The dashboard's DATA chip (status bar) shows the same: the data service, the store, each hand-off and
+every source's freshness.
 
 ## Tests
 

@@ -28,6 +28,63 @@ scripts/install_launchd.sh              # always-on service: com.tcred.data (sch
 
 Logs: `logs/data.log` (rotating) and `logs/data.{out,err}.log` (launchd). Keys come from this
 project's optional `.env`, then `~/.config/tcred/shared.env` (FRED, SEC user agent, Anthropic, Gmail).
+The dollar index and other series published on a different rhythm than their frequency carry
+`release: weekly` in `data_sources.yaml`, so the dashboard's freshness check allows for it.
+
+## Schedule
+
+Interval jobs, so a Mac that slept just runs them late. Cadences in `config/data_sources.yaml`
+(`refresh_intervals`, and `sources:` for the plugin sources).
+
+| job | every | notes |
+|---|---|---|
+| `feeds` | 1 h | RSS + Gmail newsletters, then Claude (Sonnet) scores and summarises new articles: **the one job that spends tokens**; `news_feeds_minutes: 0` turns it off |
+| `market` | 15 min | yfinance tickers |
+| `fred` | 6 h | FRED series, then the derived indicators (probits, EBP, CFSI, …) |
+| `edgar` | 4 h | new filings; ABS 424B5 / FWP parsing (Claude fallback for tables it can't read) |
+| `macro_forecasts` | 1 h | ingests macrobot's tcred bundle |
+| `trust_perf`, `health`, `regulatory` | 12 h | 10-D trust performance, feed health, Federal Register + agencies |
+| `bdc`, `hhdc` | 24 h | SEC BDC dataset (latest file), NY Fed household debt flows |
+| `sifma` | 6 h | SIFMA drop folder (below) |
+| `article_dedup` | 30 min | near-duplicate story clusters |
+| `backup` | 24 h | store snapshot (below) |
+| plugin sources | their own | `manheim`, `cfpb`, `trace`, `sce`, `sba`, `nfib`, `corpcredit`, …: `tcred-data jobs` lists them |
+
+**History.** Scheduled EDGAR jobs only look back a few weeks. `scripts/backfill_history.sh [abs|pricing|bdc]`
+pulls the full history (30–90 min); each step is safe to re-run.
+
+**SIFMA drop folder.** SIFMA's issuance workbook sits behind a sign-up form, so it can't be fetched:
+download the *US ABS Issuance* xlsx monthly and drop it in `data/sifma_drops/`; the `sifma` job parses
+it and moves it to `data/sifma_drops/parsed/`.
+
+**Backups.** `backup` snapshots the store with SQLite's online backup (safe while both services run)
+into `data/backups/monitor-YYYY-MM-DD.db`, keeping 14 days. `tcred-data action backup_run` takes one now.
+
+## BDC data
+
+Source: SEC's BDC data sets (one zip per quarter to 2025, then monthly). Each zip has the schedule of
+investments (`soi.tsv`) and the XBRL facts (`num.tsv`). `bdc.py` turns them into `bdc_holdings` and one
+`bdc_summary` row per fund and quarter. Filers tag inconsistently, so several rules guard the numbers:
+
+- **Holdings** come from the per-investment axis (identifier, then issuer name) when a fund files at
+  least 5 members on it. Affiliation (unaffiliated / affiliated / controlled) qualifies a holding; it is
+  not a breakdown of its own. Only the latest filing for each fund and date is used, and re-parsing
+  replaces what was stored.
+- **Totals.** Some filings mix subtotal rows into the holdings, so when the fund's own reported
+  portfolio total (`InvestmentOwnedAtFairValue` / `AtCost`) differs from the holdings sum by more than
+  10%, the reported total wins. Facts are read for comparison dates too: a December quarter usually comes
+  from the next Q1 10-Q.
+- **Non-accrual** is each fund's own reported figure, found under about 200 different tag names
+  (fraction preferred, fair-value basis first). About a third of funds report one in machine-readable
+  form; the rest are NULL (unknown), never 0%.
+- **Lien mix** is shown only when at least half the holdings name their lien, as shares of the holdings
+  read. **Interest rates** above 1 are treated as percents. **Mark-to-cost** uses holdings with both values.
+- The dashboard's trend charts also skip a fund-quarter over 10× its own median size (wrong-scale
+  filings) and quarters with fewer than 20 funds.
+
+Known gaps: SEC's June 2026 file doesn't parse (its quarters are covered by neighbouring files); funds that
+report non-accruals only in text tables aren't captured. Full re-parse: `.venv/bin/python
+scripts/backfill_bdc.py` (24 files, 20–30 min).
 
 ## Layout
 
