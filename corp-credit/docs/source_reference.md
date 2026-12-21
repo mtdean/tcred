@@ -1,4 +1,4 @@
-# Source reference (generated 2026-12-20 by `corpcredit source-reference`)
+# Source reference (generated 2026-12-21 by `corpcredit source-reference`)
 
 One card per registered source, generated from the code (class metadata, URL literals, module docstring) and the live warehouse (rows, raw archive, last runs). Do not edit by hand: change the source module's docstring or metadata instead. How the sources fit together: `docs/ARCHITECTURE.md`; narrative catalogue, dead ends and research: `docs/sources.md`; field-level detail per table: `docs/data_dictionary.md`.
 
@@ -10,13 +10,13 @@ Schedule: **daily** = run by the 02:30 job every day (`scripts/update.sh` DAILY 
 |---|---|---|---|---|---|---|---|---|
 | [`dfast`](#dfast) | Fed supervisory stress tests: bank loss rates by portfolio (2013+), scenario paths, corporate modeled loss rates, hypothetical portfolios | bank_ci | reference_tables, macro_series | 7,433 | monthly | — | 2026-12-18 | 38 files, 2 MB |
 | [`fdic`](#fdic) | FDIC BankFind: bank x quarter C&I loans, charge-offs, recoveries, past due, nonaccrual (1984+) | bank_ci | bank_quarter | 18,625,758 | monthly | — | 2026-11-20 | 170 files, 437 MB |
-| [`fred`](#fred) | FRED: bank C&I charge-offs/delinquency, SLOOS, spreads, rates, cycle drivers | bank_ci | macro_series | 120,512 | daily | FRED_API_KEY | 2026-12-20 | 45 files, 2 MB |
+| [`fred`](#fred) | FRED: bank C&I charge-offs/delinquency, SLOOS, spreads, rates, cycle drivers | bank_ci | macro_series | 120,512 | daily | FRED_API_KEY | 2026-12-21 | 45 files, 2 MB |
 | [`snc`](#snc) | Shared National Credit report: criticized and classified syndicated commitments 1989+ (Appendix B) | bank_ci | macro_series | 370 | monthly | — | 2026-12-18 | 3 files, 1 MB |
-| [`etf_holdings`](#etf-holdings) | Daily ETF holdings (SRLN, FTSL loans by LoanX id; JAAA AAA CLO tranches by CUSIP), archived per day | bsl | loans, loan_observations | 3,886 | daily | — | 2026-12-20 | 8 files, 6 MB **irreplaceable** |
+| [`etf_holdings`](#etf-holdings) | Daily ETF holdings (SRLN, FTSL loans by LoanX id; JAAA AAA CLO tranches by CUSIP), archived per day | bsl | loans, loan_observations | 4,165 | daily | — | 2026-12-21 | 10 files, 7 MB **irreplaceable** |
 | [`nport`](#nport) | SEC N-PORT bulk: quarterly loan-level holdings of ~250 loan funds (marks, default/PIK/arrears flags, LoanX ids) | bsl | loans, loan_observations | 2,271,991 | monthly | — | 2026-11-20 | 29 files, 11,935 MB |
 | [`edgar_covenants`](#edgar-covenants) | Credit agreement financial covenants from EDGAR EX-10 exhibits (leverage / coverage levels, step-downs, springing, cov-lite) | large_corporate | covenants | 9,871 | monthly | — | 2026-12-18 | 15,787 files, 1,060 MB |
 | [`edgar_debt`](#edgar-debt) | EDGAR financial statement & notes data sets: facility-level debt facts (revolver capacity vs drawn, margins, maturities), 2009+ | large_corporate | loans, loan_observations | 1,455,624 | monthly | — | 2026-12-18 | 82 files, 106 MB |
-| [`edgar_events`](#edgar-events) | EDGAR full-text search: 8-K bankruptcy / triggering-event / forbearance / event-of-default filings per filer (2010+) | large_corporate | credit_events | 6,159 | daily | — | 2026-12-20 | 816 files, 71 MB |
+| [`edgar_events`](#edgar-events) | EDGAR full-text search: 8-K bankruptcy / triggering-event / forbearance / event-of-default filings per filer (2010+) | large_corporate | credit_events | 6,159 | daily | — | 2026-12-21 | 816 files, 71 MB |
 | [`edgar_fundamentals`](#edgar-fundamentals) | EDGAR XBRL frames: annual public-company fundamentals (debt, EBITDA proxy, interest, assets) 2009+ | large_corporate | borrower_financials | 129,176 | monthly | — | 2026-11-20 | 204 files, 212 MB |
 | [`edgar_petition`](#edgar-petition) | Chapter 11 petition-date revolver balances from bankruptcy 8-Ks (Item 2.04) and first-day declarations | large_corporate | credit_events | 540 | monthly | — | 2026-12-18 | 2,433 files, 1,660 MB |
 | [`edgar_plans`](#edgar-plans) | Chapter 11 disclosure statements on EDGAR: class-level estimated plan recoveries (LGD), 2001+ | large_corporate | credit_events, reference_tables | 5,356 | monthly | — | 2026-12-18 | 1,991 files, 1,619 MB |
@@ -24,10 +24,10 @@ Schedule: **daily** = run by the 02:30 job every day (`scripts/update.sh` DAILY 
 | [`exim`](#exim) | EXIM Bank authorizations: deal-level exposure, disbursement and outstanding (utilisation), FY2007+ | large_corporate | loans | 53,062 | monthly | — | 2026-11-20 | 2 files, 20 MB |
 | [`bdc`](#bdc) | SEC BDC data sets: schedules of investments for ~130 BDCs (loan-level marks, PIK, rates) | middle_market | loans, loan_observations, macro_series | 1,176,079 | monthly | — | 2026-12-18 | 24 files, 506 MB |
 | [`courtlistener_bk`](#courtlistener-bk) | CourtListener bulk dockets: business bankruptcy filings in all US bankruptcy courts (2010+), for private-borrower name matching | middle_market | credit_events | 183,767 | monthly | — | 2026-12-18 | 2 files, 8 MB |
-| [`courtlistener_cases`](#courtlistener-cases) | Private bankruptcy case outcomes and RECAP plan / first-day documents via the CourtListener API (budgeted) | middle_market | credit_events | 109 | daily | COURTLISTENER_TOKEN | 2026-12-20 | 162 files, 6 MB **irreplaceable** |
+| [`courtlistener_cases`](#courtlistener-cases) | Private bankruptcy case outcomes and RECAP plan / first-day documents via the CourtListener API (budgeted) | middle_market | credit_events | 118 | daily | COURTLISTENER_TOKEN | 2026-12-21 | 174 files, 7 MB **irreplaceable** |
 | [`fjc_bankruptcy`](#fjc-bankruptcy) | FJC Integrated Database: business bankruptcy cases FY2008+ (chapter, size bands, small business, prepack, disposition) | middle_market | credit_events, macro_series | 235,244 | monthly | — | 2026-12-18 | 3 files, 918 MB |
 | [`mslp`](#mslp) | Fed Main Street Lending Program: 1,835-loan 2020 tape + MS Facilities LLC charge-off anchors | middle_market | loans, reference_tables | 1,908 | monthly | — | 2026-12-18 | 1 files, 0 MB |
-| [`warn`](#warn) | WARN Act layoff / closure notices, ~40 states (Big Local News consolidated file) | middle_market | credit_events, macro_series | 53,312 | daily | — | 2026-12-20 | 1 files, 8 MB |
+| [`warn`](#warn) | WARN Act layoff / closure notices, ~40 states (Big Local News consolidated file) | middle_market | credit_events, macro_series | 53,312 | daily | — | 2026-12-21 | 1 files, 8 MB |
 | [`edgar_sic`](#edgar-sic) | EDGAR financial statement data sets: CIK -> SIC / state / FYE for XBRL filers | reference | entities | 13,545 | monthly | — | 2026-11-20 | 11 files, 871 MB |
 | [`nrsro_ex1`](#nrsro-ex1) | Form NRSRO Exhibit 1: agency-official 1/3/10-year transition + default matrices (Moody's, S&P, Fitch) | reference | reference_tables | 25,273 | monthly | — | 2026-11-20 | 3 files, 2 MB |
 | [`rating_history`](#rating-history) | Rule 17g-7 rating action histories (ROCR XBRL): Egan-Jones obligor and instrument ratings 2011+, one-year transition matrix | reference | ratings, reference_tables | 880,875 | monthly | — | 2026-12-18 | 1 files, 13 MB |
@@ -161,8 +161,8 @@ sums the industry so it can be checked against FRED CORBLACBS / DRBLACBS.
 | key | FRED_API_KEY |
 | schedule here | daily |
 | raw archive | `data/raw/fred/` — 45 files, 2 MB |
-| last run | 2026-12-20T08:50 — unchanged |
-| last success | 2026-12-20T08:50 |
+| last run | 2026-12-21T07:30 — unchanged |
+| last success | 2026-12-21T07:30 |
 
 Rows in the warehouse:
 
@@ -246,16 +246,16 @@ Output: macro_series `snc:<measure>` (annual, USD bn) and ratios `snc:classified
 | history | from first run (2026-11-20) |
 | key | none |
 | schedule here | daily |
-| raw archive | `data/raw/etf_holdings/` — 8 files, 6 MB — daily ETF / CLO holdings snapshots — issuers only publish today's file (back it up; see docs/WORK_COMPUTER.md) |
-| last run | 2026-12-20T07:45 — updated |
-| last success | 2026-12-20T07:45 |
+| raw archive | `data/raw/etf_holdings/` — 10 files, 7 MB — daily ETF / CLO holdings snapshots — issuers only publish today's file (back it up; see docs/WORK_COMPUTER.md) |
+| last run | 2026-12-21T07:30 — updated |
+| last success | 2026-12-21T07:30 |
 
 Rows in the warehouse:
 
 | table | source partition | files | rows | MB |
 |---|---|---|---|---|
-| loans | etf_holdings | 1 | 1,126 | 0.1 |
-| loan_observations | etf_holdings | 1 | 2,760 | 0.1 |
+| loans | etf_holdings | 1 | 1,127 | 0.1 |
+| loan_observations | etf_holdings | 1 | 3,038 | 0.1 |
 
 Endpoints and links in the code:
 
@@ -468,8 +468,8 @@ truncated in the data set so covenant ratios are only available where a filer ta
 | key | none |
 | schedule here | daily |
 | raw archive | `data/raw/edgar_events/` — 816 files, 71 MB |
-| last run | 2026-12-20T10:02 — updated |
-| last success | 2026-12-20T10:02 |
+| last run | 2026-12-21T07:31 — updated |
+| last success | 2026-12-21T07:31 |
 
 Rows in the warehouse:
 
@@ -867,15 +867,15 @@ file (business cases are mostly chapter 11 or 7); joint-administration cases app
 | history | 2018 |
 | key | COURTLISTENER_TOKEN |
 | schedule here | daily |
-| raw archive | `data/raw/courtlistener_cases/` — 162 files, 6 MB — CourtListener API pulls — rebuilding costs weeks of the 125-requests/day budget (back it up; see docs/WORK_COMPUTER.md) |
-| last run | 2026-12-20T12:05 — updated |
-| last success | 2026-12-20T12:05 |
+| raw archive | `data/raw/courtlistener_cases/` — 174 files, 7 MB — CourtListener API pulls — rebuilding costs weeks of the 125-requests/day budget (back it up; see docs/WORK_COMPUTER.md) |
+| last run | 2026-12-21T07:33 — updated |
+| last success | 2026-12-21T07:33 |
 
 Rows in the warehouse:
 
 | table | source partition | files | rows | MB |
 |---|---|---|---|---|
-| credit_events | courtlistener_cases | 1 | 109 | 0.0 |
+| credit_events | courtlistener_cases | 1 | 118 | 0.0 |
 
 Endpoints and links in the code:
 
@@ -1026,8 +1026,8 @@ anchors are keyed into reference_tables (stress_anchor) here so the cohort's ~7-
 | key | none |
 | schedule here | daily |
 | raw archive | `data/raw/warn/` — 1 files, 8 MB |
-| last run | 2026-12-20T10:02 — unchanged |
-| last success | 2026-12-20T10:02 |
+| last run | 2026-12-21T07:31 — unchanged |
+| last success | 2026-12-21T07:31 |
 
 Rows in the warehouse:
 

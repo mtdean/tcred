@@ -1,13 +1,13 @@
-# Data dictionary (generated 2026-12-20 by `corpcredit data-dictionary`)
+# Data dictionary (generated 2026-12-21 by `corpcredit data-dictionary`)
 
 What each source puts in each canonical table: fill rates, codes, `extra` JSON keys, examples. Regenerate after loads — do not edit by hand.
 Acquisition details (URLs, gotchas, caveats, results) are in `docs/sources.md`; column definitions in `src/corpcredit/schema.py`.
 
 ## Contents
 
-- [loans](#loans) — sba (1,895,343), cdfi (1,590,003), bdc (373,559), nport (348,296), edgar_debt (253,152), exim (53,062), ssbci (30,178), edgar_revolvers (3,275), mslp (1,831), etf_holdings (1,126)
-- [loan_observations](#loan_observations) — nport (1,923,695), edgar_debt (1,202,472), bdc (800,270), edgar_revolvers (20,455), etf_holdings (2,760)
-- [credit_events](#credit_events) — sba (1,535,819), ct_ucc (418,791), cdfi (383,486), fjc_bankruptcy (234,119), courtlistener_bk (183,767), warn (52,386), edgar_events (6,159), edgar_plans (5,342), edgar_petition (540), ssbci (212), courtlistener_cases (109), mslp_match (64)
+- [loans](#loans) — sba (1,895,343), cdfi (1,590,003), bdc (373,559), nport (348,296), edgar_debt (253,152), exim (53,062), ssbci (30,178), edgar_revolvers (3,275), mslp (1,831), etf_holdings (1,127)
+- [loan_observations](#loan_observations) — nport (1,923,695), edgar_debt (1,202,472), bdc (800,270), edgar_revolvers (20,455), etf_holdings (3,038)
+- [credit_events](#credit_events) — sba (1,535,819), ct_ucc (418,791), cdfi (383,486), fjc_bankruptcy (234,119), courtlistener_bk (183,767), warn (52,386), edgar_events (6,159), edgar_plans (5,342), edgar_petition (540), ssbci (212), courtlistener_cases (118), mslp_match (64)
 - [ratings](#ratings) — rating_history (880,831)
 - [bank_quarter](#bank_quarter) — fdic (18,625,758)
 - [reference_tables](#reference_tables) — nrsro_ex1 (25,273), dfast (5,353), census_bds (190), refs (155), corpcredit_fit (126), rating_history (44), edgar_plans (14), mslp (13)
@@ -620,7 +620,7 @@ Never filled: `borrower_id`, `sponsor`, `industry_code`, `industry_scheme`, `ind
 | `participation_date` | 100 % | 11/17/2020 |
 | `note` | 100 % | 5-year loans, principal deferred 2 years, 15/15/70 amortisa… |
 
-### loans · `etf_holdings` — 1,126 rows
+### loans · `etf_holdings` — 1,127 rows
 
 *Daily ETF holdings (SRLN, FTSL loans by LoanX id; JAAA AAA CLO tranches by CUSIP), archived per day* · segment `bsl` · grain `fund_holding` · cadence: daily (archive grows one file per fund per day) · history: from first run (2026-11-20)
 
@@ -645,11 +645,11 @@ Dates: `maturity_date` 2027-09-30 → 2033-11-25
 
 | column | filled | example |
 |---|---|---|
-| `loan_id` | 100 % | LX256054 |
-| `loan_key` | 100 % | LX256054 |
+| `loan_id` | 100 % | LX194827 |
+| `loan_key` | 100 % | LX194827 |
 | `grain` | 100 % | fund_holding |
-| `borrower_key` | 100 % | skopimaconsilioparentadvdistl1lusd |
-| `borrower_name` | 100 % | SKOPIMA CONSILIO PARENT ADVDIS |
+| `borrower_key` | 100 % | univisioncommunicationsuvntlb1lusd |
+| `borrower_name` | 100 % | UNIVISION COMMUNICATIONS UVN |
 | `facility_type` | 100 % | term_loan |
 | `lien` | 41 % | first |
 | `currency` | 100 % | USD |
@@ -657,18 +657,18 @@ Dates: `maturity_date` 2027-09-30 → 2033-11-25
 
 Never filled: `borrower_id`, `sponsor`, `industry_code`, `industry_scheme`, `industry`, `country`, `state`, `original_amount`, `spread_bps`, `reference_rate`, `floor_bps`, `coupon_fixed`, `pik_rate`, `origination_date`, `rating_orig`, `covenant_lite`, `lender`
 
-`grain`: tranche (665), fund_holding (461)
-`facility_type`: clo_tranche (665), term_loan (460), bond (1)
-`lien`: None (665), first (461)
-`currency`: USD (1,126)
+`grain`: tranche (665), fund_holding (462)
+`facility_type`: clo_tranche (665), term_loan (461), bond (1)
+`lien`: None (665), first (462)
+`currency`: USD (1,127)
 
-`extra` JSON keys (sample of 1,126):
+`extra` JSON keys (sample of 1,127):
 
 | key | filled | example |
 |---|---|---|
-| `name` | 100 % | Benefit Street Partners CLO XXXVIII A 5.38403% 25-JAN-2038,… |
+| `name` | 100 % | AGL CLO 21 Ltd. AB, 5.28%, 10/21/37 |
 | `first_seen` | 100 % | 2026-12-18 |
-| `cusip` | 59 % | 08183FAA6 |
+| `cusip` | 59 % | 00119FAY0 |
 
 ## loan_observations
 
@@ -905,7 +905,7 @@ Never filled: `cost`, `fair_value`, `price`, `coupon_pct`, `days_past_due`, `rat
 | `utilisation` | 33 % | 0.7504 |
 | `remaining` | 29 % | 896000000.0 |
 
-### loan_observations · `etf_holdings` — 2,760 rows
+### loan_observations · `etf_holdings` — 3,038 rows
 
 *Daily ETF holdings (SRLN, FTSL loans by LoanX id; JAAA AAA CLO tranches by CUSIP), archived per day* · segment `bsl` · grain `fund_holding` · cadence: daily (archive grows one file per fund per day) · history: from first run (2026-11-20)
 
@@ -938,20 +938,20 @@ Dates: `as_of` 2026-11-19 → 2026-12-18
 | `funded` | 100 % | 106322930.51 |
 | `fair_value` | 100 % | 104858863.76 |
 | `price` | 100 % | 98.623000002937 |
-| `coupon_pct` | 20 % | 6.781 |
+| `coupon_pct` | 27 % | 6.781 |
 | `status` | 100 % | performing |
 | `pik` | 100 % | False |
 
 Never filled: `cost`, `days_past_due`, `rating`
 
-`status`: performing (2,760)
+`status`: performing (3,038)
 
-`extra` JSON keys (sample of 2,760):
+`extra` JSON keys (sample of 3,038):
 
 | key | filled | example |
 |---|---|---|
-| `weight` | 100 % | 0.08 |
-| `figi` | 20 % | BBG01R709JM6 |
+| `weight` | 100 % | 0.24 |
+| `figi` | 27 % | BBG0223F3C88 |
 
 ## credit_events
 
@@ -1475,7 +1475,7 @@ Never filled: `borrower_key`, `borrower_name`, `event_date`, `resolution_date`, 
 
 `event_type`: charge_off (212)
 
-### credit_events · `courtlistener_cases` — 109 rows
+### credit_events · `courtlistener_cases` — 118 rows
 
 *Private bankruptcy case outcomes and RECAP plan / first-day documents via the CourtListener API (budgeted)* · segment `middle_market` · grain `borrower` · cadence: daily, ~100 dockets / day within the API budget · history: 2018 · needs `COURTLISTENER_TOKEN`
 
@@ -1513,28 +1513,28 @@ Dates: `event_date` 2021-03-17 → 2026-09-29; `resolution_date` 2021-03-17 → 
 | column | filled | example |
 |---|---|---|
 | `event_id` | 100 % | clcase:59742347 |
-| `loan_id` | 57 % | mslp:d246d731c3eb6044 |
-| `borrower_name` | 43 % | Wen Tennessee, LLC |
-| `event_date` | 99 % | 2021-03-17 00:00:00 |
+| `loan_id` | 54 % | mslp:d246d731c3eb6044 |
+| `borrower_name` | 46 % | Wen Tennessee, LLC |
+| `event_date` | 97 % | 2021-03-17 00:00:00 |
 | `event_type` | 100 % | bankruptcy_outcome |
-| `resolution_date` | 15 % | 2021-03-17 00:00:00 |
+| `resolution_date` | 14 % | 2021-03-17 00:00:00 |
 | `detail` | 100 % | no_distribution |
 
 Never filled: `borrower_key`, `amount`, `loss_amount`, `recovery_rate`
 
-`event_type`: bankruptcy_outcome (109)
+`event_type`: bankruptcy_outcome (118)
 
-`extra` JSON keys (sample of 109):
+`extra` JSON keys (sample of 118):
 
 | key | filled | example |
 |---|---|---|
-| `docket` | 100 % | 68872161 |
+| `docket` | 100 % | 69010875 |
 | `why` | 100 % | mslp |
-| `entries` | 100 % | 40 |
-| `recap_docs_available` | 100 % | 3 |
-| `url` | 100 % | https://www.courtlistener.com/docket/68872161/ |
-| `lead_hint` | 16 % | 24-20337 |
-| `seen` | 15 % | {"no_distribution": "2026-08-20", "dismissed": "2026-09-04"} |
+| `entries` | 100 % | 35 |
+| `recap_docs_available` | 100 % | 5 |
+| `url` | 100 % | https://www.courtlistener.com/docket/69010875/ |
+| `lead_hint` | 15 % | 26-02947 |
+| `seen` | 14 % | {"no_distribution": "2021-03-17"} |
 
 ### credit_events · `mslp_match` — 64 rows
 
@@ -1667,7 +1667,7 @@ Dates: `period` 1984-03-31 → 2026-06-30
 
 Never filled: `extra`
 
-`metric`: assets (1,682,738), loans_gross (1,682,737), loans_net (1,682,737), ci_loans (1,682,737), provision_ytd (1,639,561), net_chargeoff_total_ytd (1,602,809), ci_chargeoff_ytd (1,601,061), ci_net_chargeoff_ytd (1,601,061), ci_recovery_ytd (1,601,061), ci_pd90 (1,601,057), ci_nonaccrual (1,539,318), ci_pd30_89 (708,881)
+`metric`: assets (1,682,738), ci_loans (1,682,737), loans_gross (1,682,737), loans_net (1,682,737), provision_ytd (1,639,561), net_chargeoff_total_ytd (1,602,809), ci_chargeoff_ytd (1,601,061), ci_net_chargeoff_ytd (1,601,061), ci_recovery_ytd (1,601,061), ci_pd90 (1,601,057), ci_nonaccrual (1,539,318), ci_pd30_89 (708,881)
 `units`: $000 (18,625,758)
 
 ## reference_tables
@@ -1743,14 +1743,14 @@ Never filled: `value_sd`
 | `transition_1y_cohort` | `clo` | 661 |
 | `transition_3y_cohort` | `clo` | 660 |
 | `transition_1y_cohort` | `financial_institutions` | 598 |
-| `transition_10y_cohort` | `insurance` | 573 |
 | `transition_3y_cohort` | `insurance` | 573 |
+| `transition_10y_cohort` | `insurance` | 573 |
 | `transition_10y_cohort` | `clo` | 538 |
 | `transition_1y_cohort` | `insurance` | 528 |
-| `transition_10y_cohort` | `other_sfps` | 504 |
-| `transition_1y_cohort` | `other_sfps` | 504 |
 | `transition_3y_cohort` | `other_sfps` | 504 |
 | `transition_3y_cohort` | `cdos` | 504 |
+| `transition_10y_cohort` | `other_sfps` | 504 |
+| `transition_1y_cohort` | `other_sfps` | 504 |
 | `transition_10y_cohort` | `cdos` | 504 |
 | `transition_1y_cohort` | `cdos` | 504 |
 | `transition_3y_cohort` | `d_iv_collateralized_debt_obligations_cdo` | 71 |
@@ -1831,42 +1831,42 @@ Never filled: `to_rating`, `horizon_years`, `value_sd`
 
 | table_kind | universe | rows |
 |---|---|---|
-| `stress_anchor` | `dfast_bank:2162966.0` | 176 |
-| `stress_anchor` | `dfast_bank:1069778.0` | 176 |
-| `stress_anchor` | `dfast_bank:2277860.0` | 176 |
+| `stress_anchor` | `dfast_bank:2380443.0` | 176 |
+| `stress_anchor` | `dfast_bank:1120754.0` | 176 |
 | `stress_anchor` | `dfast_bank:3587146.0` | 176 |
-| `stress_anchor` | `dfast_bank:1039502.0` | 176 |
 | `stress_anchor` | `dfast_bank:1073757.0` | 176 |
 | `stress_anchor` | `dfast_bank:1119794.0` | 176 |
+| `stress_anchor` | `dfast_bank:1069778.0` | 176 |
 | `stress_anchor` | `dfast_bank:1111435.0` | 176 |
-| `stress_anchor` | `dfast_bank:1120754.0` | 176 |
-| `stress_anchor` | `dfast_bank:2380443.0` | 176 |
 | `stress_anchor` | `dfast_bank:1951350.0` | 176 |
+| `stress_anchor` | `dfast_bank:2162966.0` | 176 |
+| `stress_anchor` | `dfast_bank:1039502.0` | 176 |
+| `stress_anchor` | `dfast_bank:2277860.0` | 176 |
 | `stress_anchor` | `dfast_bank:1199611.0` | 168 |
 | `stress_anchor` | `dfast_bank:1074156.0` | 160 |
-| `stress_anchor` | `dfast_bank:3232316.0` | 152 |
 | `stress_anchor` | `dfast_bank:1245415.0` | 152 |
-| `stress_anchor` | `dfast_bank:3242838.0` | 144 |
+| `stress_anchor` | `dfast_bank:3232316.0` | 152 |
 | `stress_anchor` | `dfast_bank:1037003.0` | 144 |
 | `stress_anchor` | `dfast_bank:1275216.0` | 144 |
+| `stress_anchor` | `dfast_bank:3242838.0` | 144 |
 | `stress_anchor` | `dfast_bank:3606542.0` | 136 |
 | `stress_anchor` | `dfast_bank:1132449.0` | 136 |
+| `stress_anchor` | `dfast_bank:1070345.0` | 136 |
 | `stress_anchor` | `dfast_bank:1068025.0` | 136 |
 | `stress_anchor` | `dfast_bank:1562859.0` | 136 |
-| `stress_anchor` | `dfast_bank:1070345.0` | 136 |
-| `stress_anchor` | `dfast_bank:1068191.0` | 128 |
 | `stress_anchor` | `dfast_bank:3981856.0` | 128 |
+| `stress_anchor` | `dfast_bank:1068191.0` | 128 |
 | `stress_anchor` | `dfast_bank:3846375.0` | 120 |
 | `stress_anchor` | `dfast_bank:1378434.0` | 112 |
-| `stress_anchor` | `dfast_bank:2816906.0` | 104 |
 | `stress_anchor` | `dfast_bank:5006575.0` | 104 |
+| `stress_anchor` | `dfast_bank:2816906.0` | 104 |
 | `stress_anchor` | `dfast_bank:4846998.0` | 104 |
 | `stress_anchor` | `dfast_bank:1131787.0` | 88 |
-| `stress_anchor` | `dfast_bank:1078529.0` | 80 |
 | `stress_anchor` | `dfast_bank:1574834.0` | 80 |
+| `stress_anchor` | `dfast_bank:1078529.0` | 80 |
 | `stress_anchor` | `dfast_bank:5280254.0` | 72 |
-| `stress_anchor` | `dfast_bank:1199844.0` | 64 |
 | `stress_anchor` | `dfast_bank:1027004.0` | 64 |
+| `stress_anchor` | `dfast_bank:1199844.0` | 64 |
 | `stress_anchor` | `dfast_bank:1032473.0` | 48 |
 | `stress_anchor` | `dfast_bank:1575569.0` | 48 |
 | `stress_anchor` | `dfast_bank:1026632.0` | 40 |
@@ -1961,8 +1961,8 @@ models use can be queried with its publisher, edition, universe and sample windo
 | `value_sd` | 10 % | 0.76 |
 | `n_obs` | 6 % | 93.0 |
 
-`publisher`: sp (96), moodys (15), creditmetrics (6), kbra (6), snc (5), fitch (5), fed (3), basel (2), altman (1), paper:abrs2005 (1), paper:frye_jacobs2012 (1), moodys_analytics (1), eba (1), judgement (1), paper:jimenez_lopez_saurina2009 (1), cliffwater (1), paper:jacobs2010 (1), paper:asarnow_marker1995 (1), paper:duellmann_koziol2013 (1), paper:araten_jacobs2001 (1), proskauer (1), paper:frye2000 (1), paper:lopez2004 (1), pitchbook_lcd (1), paper:duellmann_scheule2003 (1) …
-`table_kind`: transition_1y (63), recovery (30), cum_default (29), default_rate_headline (9), stress_anchor (8), ead_ccf (5), correlation (5), pd_lgd_link (4), prepayment (2)
+`publisher`: sp (96), moodys (15), creditmetrics (6), kbra (6), snc (5), fitch (5), fed (3), basel (2), paper:abrs2005 (1), paper:jacobs2010 (1), paper:frye2000 (1), judgement (1), eba (1), cliffwater (1), paper:frye_jacobs2012 (1), paper:duellmann_scheule2003 (1), paper:lopez2004 (1), proskauer (1), moodys_analytics (1), paper:asarnow_marker1995 (1), altman (1), paper:duellmann_koziol2013 (1), paper:jimenez_lopez_saurina2009 (1), pitchbook_lcd (1), paper:araten_jacobs2001 (1) …
+`table_kind`: transition_1y (63), recovery (30), cum_default (29), default_rate_headline (9), stress_anchor (8), correlation (5), ead_ccf (5), pd_lgd_link (4), prepayment (2)
 
 `extra` JSON keys (sample of 59):
 
@@ -2017,33 +2017,33 @@ models use can be queried with its publisher, edition, universe and sample windo
 | `recovery` | `us_bonds` | 5 |
 | `stress_anchor` | `syndicated_ge_100m` | 5 |
 | `recovery` | `direct_lending` | 4 |
-| `recovery` | `us_first_lien_loans` | 3 |
-| `stress_anchor` | `bank_ci_loans` | 3 |
 | `recovery` | `us_nonfin_defaults` | 3 |
 | `default_rate_headline` | `middle_market` | 3 |
+| `recovery` | `us_first_lien_loans` | 3 |
 | `recovery` | `us_revolvers` | 3 |
+| `stress_anchor` | `bank_ci_loans` | 3 |
 | `default_rate_headline` | `private_credit` | 2 |
-| `recovery` | `us_loans` | 1 |
-| `default_rate_headline` | `private_credit_credit_estimates` | 1 |
-| `default_rate_headline` | `us_hy_bonds_loans` | 1 |
-| `default_rate_headline` | `bsl` | 1 |
-| `correlation` | `equity_index_based` | 1 |
-| `default_rate_headline` | `private_credit_pmr` | 1 |
+| `pd_lgd_link` | `irb` | 1 |
+| `correlation` | `german_sme` | 1 |
 | `ead_ccf` | `standardised_firb` | 1 |
 | `correlation` | `corporate` | 1 |
 | `pd_lgd_link` | `us_hy_bonds` | 1 |
+| `pd_lgd_link` | `generic` | 1 |
 | `prepayment` | `middle_market` | 1 |
-| `correlation` | `german_sme` | 1 |
-| `prepayment` | `bsl` | 1 |
-| `ead_ccf` | `us_corp_revolvers` | 1 |
+| `default_rate_headline` | `bsl` | 1 |
+| `default_rate_headline` | `private_credit_pmr` | 1 |
 | `correlation` | `german_corp` | 1 |
 | `pd_lgd_link` | `moodys_bonds` | 1 |
-| `pd_lgd_link` | `irb` | 1 |
-| `ead_ccf` | `us_large_corp_revolvers` | 1 |
-| `correlation` | `us_corp_kmv` | 1 |
+| `default_rate_headline` | `us_hy_bonds_loans` | 1 |
+| `ead_ccf` | `us_corp_revolvers` | 1 |
+| `correlation` | `equity_index_based` | 1 |
 | `ead_ccf` | `us_corp` | 1 |
 | `ead_ccf` | `spanish_credit_register` | 1 |
-| `pd_lgd_link` | `generic` | 1 |
+| `recovery` | `us_loans` | 1 |
+| `prepayment` | `bsl` | 1 |
+| `correlation` | `us_corp_kmv` | 1 |
+| `default_rate_headline` | `private_credit_credit_estimates` | 1 |
+| `ead_ccf` | `us_large_corp_revolvers` | 1 |
 
 ### reference_tables · `corpcredit_fit` — 126 rows
 
@@ -2065,7 +2065,7 @@ Fitted by `corpcredit distributions` (models/distributions.py `to_reference_rows
 Never filled: `to_rating`, `horizon_years`
 
 `publisher`: corpcredit_fit (126)
-`table_kind`: pd_24m_by_industry (28), pd_annualised_by_leverage_coverage (27), pd_5y_by_naics2 (21), pd_24m_by_leverage (10), seasoning (8), pd_by_spread (6), pd_5y_by_amount (6), pd_by_price (5), covenant_level (4), ead_ccf (4), lgd_mixture (4), systematic_factor (3)
+`table_kind`: pd_24m_by_industry (28), pd_annualised_by_leverage_coverage (27), pd_5y_by_naics2 (21), pd_24m_by_leverage (10), seasoning (8), pd_by_spread (6), pd_5y_by_amount (6), pd_by_price (5), ead_ccf (4), lgd_mixture (4), covenant_level (4), systematic_factor (3)
 
 `extra` JSON keys (sample of 126):
 
@@ -2468,7 +2468,7 @@ Dates: `period` 1919-01-01 → 2026-12-18
 
 Never filled: `extra`
 
-`units`: % (86,679), index (14,938), $/bbl (9,566), $bn (4,397), USD mn (1,836), index 2017=100 (1,295), net % (870), $bn SAAR (319), USD bn (306), $mn (306)
+`units`: % (86,679), index (14,938), $/bbl (9,566), $bn (4,397), USD mn (1,836), index 2017=100 (1,295), net % (870), $bn SAAR (319), $mn (306), USD bn (306)
 `frequency`: D (103,169), W (8,077), Q (5,108), M (4,158)
 
 | series family | series | from | to | example id | units |
@@ -2523,25 +2523,25 @@ Dates: `period` 1978-03-31 → 2023-03-31
 
 | series family | series | from | to | example id | units |
 |---|---|---|---|---|---|
-| `bds:death_rate:sector=31-33` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=31-33:fsize=a` | percent |
-| `bds:death_rate:sector=55` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=55:fsize=c` | percent |
-| `bds:death_rate:sector=11` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=11:fsize=a` | percent |
-| `bds:death_rate:sector=51` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=51:fsize=b` | percent |
-| `bds:death_rate:sector=54` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=54:fsize=h` | percent |
-| `bds:death_rate:sector=72` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=72:fsize=d` | percent |
-| `bds:death_rate:sector=23` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=23:fsize=a` | percent |
-| `bds:death_rate:sector=52` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=52:fsize=i` | percent |
-| `bds:death_rate:sector=62` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=62:fsize=a` | percent |
-| `bds:death_rate:sector=56` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=56:fsize=a` | percent |
-| `bds:death_rate:sector=44-45` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=44-45:fsize=j` | percent |
 | `bds:death_rate:sector=61` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=61:fsize=a` | percent |
 | `bds:death_rate:sector=48-49` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=48-49:fsize=d` | percent |
+| `bds:death_rate:sector=11` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=11:fsize=a` | percent |
+| `bds:death_rate:sector=51` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=51:fsize=b` | percent |
 | `bds:death_rate:sector=53` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=53:fsize=a` | percent |
 | `bds:death_rate:sector=22` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=22:fsize=f` | percent |
+| `bds:death_rate:sector=31-33` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=31-33:fsize=a` | percent |
+| `bds:death_rate:sector=56` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=56:fsize=a` | percent |
+| `bds:death_rate:sector=54` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=54:fsize=h` | percent |
+| `bds:death_rate:sector=52` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=52:fsize=i` | percent |
+| `bds:death_rate:sector=62` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=62:fsize=a` | percent |
 | `bds:death_rate:sector=81` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=81:fsize=a` | percent |
 | `bds:death_rate:sector=71` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=71:fsize=j` | percent |
 | `bds:death_rate:sector=21` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=21:fsize=j` | percent |
 | `bds:death_rate:sector=42` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=42:fsize=a` | percent |
+| `bds:death_rate:sector=44-45` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=44-45:fsize=j` | percent |
+| `bds:death_rate:sector=55` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=55:fsize=c` | percent |
+| `bds:death_rate:sector=72` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=72:fsize=d` | percent |
+| `bds:death_rate:sector=23` | 21 | 1978-03-31 | 2023-03-31 | `bds:death_rate:sector=23:fsize=a` | percent |
 
 ### macro_series · `bdc` — 2,250 rows
 
@@ -2600,45 +2600,45 @@ Dates: `period` 2021-09-30 → 2026-09-30
 | series family | series | from | to | example id | units |
 |---|---|---|---|---|---|
 | `bdc_nonaccrual:all` | 2 | 2021-12-31 | 2026-06-30 | `bdc_nonaccrual:all:pct_fv_reported` | percent |
-| `bdc_nonaccrual:1920145` | 1 | 2023-09-30 | 2026-06-30 | `bdc_nonaccrual:1920145:pct_fv` | percent |
+| `bdc_nonaccrual:81955` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:81955:pct_fv` | percent |
+| `bdc_nonaccrual:1534254` | 1 | 2021-12-31 | 2026-06-30 | `bdc_nonaccrual:1534254:pct_fv` | percent |
+| `bdc_nonaccrual:1781870` | 1 | 2022-12-31 | 2024-09-30 | `bdc_nonaccrual:1781870:pct_fv` | percent |
+| `bdc_nonaccrual:1655050` | 1 | 2021-12-31 | 2026-06-30 | `bdc_nonaccrual:1655050:pct_fv` | percent |
+| `bdc_nonaccrual:1715933` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1715933:pct_fv` | percent |
+| `bdc_nonaccrual:1743415` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1743415:pct_fv` | percent |
+| `bdc_nonaccrual:2011498` | 1 | 2024-12-31 | 2026-06-30 | `bdc_nonaccrual:2011498:pct_fv` | percent |
+| `bdc_nonaccrual:1865174` | 1 | 2022-12-31 | 2025-06-30 | `bdc_nonaccrual:1865174:pct_fv` | percent |
+| `bdc_nonaccrual:1872371` | 1 | 2022-09-30 | 2026-06-30 | `bdc_nonaccrual:1872371:pct_fv` | percent |
+| `bdc_nonaccrual:1889668` | 1 | 2022-12-31 | 2024-12-31 | `bdc_nonaccrual:1889668:pct_fv` | percent |
+| `bdc_nonaccrual:1911321` | 1 | 2023-03-31 | 2026-06-30 | `bdc_nonaccrual:1911321:pct_fv` | percent |
+| `bdc_nonaccrual:1954360` | 1 | 2023-09-30 | 2026-06-30 | `bdc_nonaccrual:1954360:pct_fv` | percent |
+| `bdc_nonaccrual:1976719` | 1 | 2023-06-30 | 2026-06-30 | `bdc_nonaccrual:1976719:pct_fv` | percent |
+| `bdc_nonaccrual:1998387` | 1 | 2024-12-31 | 2026-06-30 | `bdc_nonaccrual:1998387:pct_fv` | percent |
+| `bdc_nonaccrual:1280784` | 1 | 2022-12-31 | 2026-09-30 | `bdc_nonaccrual:1280784:pct_fv` | percent |
+| `bdc_nonaccrual:2012839` | 1 | 2024-06-30 | 2026-06-30 | `bdc_nonaccrual:2012839:pct_fv` | percent |
+| `bdc_nonaccrual:2017636` | 1 | 2025-03-31 | 2026-06-30 | `bdc_nonaccrual:2017636:pct_fv` | percent |
+| `bdc_nonaccrual:2022625` | 1 | 2024-07-31 | 2024-07-31 | `bdc_nonaccrual:2022625:pct_fv` | percent |
+| `bdc_nonaccrual:2071136` | 1 | 2025-09-30 | 2025-12-31 | `bdc_nonaccrual:2071136:pct_fv` | percent |
+| `bdc_nonaccrual:1642862` | 1 | 2022-12-31 | 2023-06-30 | `bdc_nonaccrual:1642862:pct_fv` | percent |
+| `bdc_nonaccrual:845385` | 1 | 2024-06-30 | 2026-06-30 | `bdc_nonaccrual:845385:pct_fv` | percent |
+| `bdc_nonaccrual:1504619` | 1 | 2022-09-30 | 2026-06-30 | `bdc_nonaccrual:1504619:pct_fv` | percent |
 | `bdc_nonaccrual:1603480` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1603480:pct_fv` | percent |
-| `bdc_nonaccrual:1930679` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1930679:pct_fv` | percent |
+| `bdc_nonaccrual:1634452` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1634452:pct_fv` | percent |
+| `bdc_nonaccrual:1782524` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1782524:pct_fv` | percent |
 | `bdc_nonaccrual:1849089` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1849089:pct_fv` | percent |
 | `bdc_nonaccrual:1869453` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1869453:pct_fv` | percent |
 | `bdc_nonaccrual:1925531` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1925531:pct_fv` | percent |
-| `bdc_nonaccrual:1843162` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1843162:pct_fv` | percent |
+| `bdc_nonaccrual:1930679` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1930679:pct_fv` | percent |
 | `bdc_nonaccrual:1987731` | 1 | 2024-06-30 | 2026-06-30 | `bdc_nonaccrual:1987731:pct_fv` | percent |
-| `bdc_nonaccrual:1278752` | 1 | 2022-03-31 | 2026-06-30 | `bdc_nonaccrual:1278752:pct_fv` | percent |
-| `bdc_nonaccrual:1396440` | 1 | 2021-12-31 | 2026-06-30 | `bdc_nonaccrual:1396440:pct_fv` | percent |
-| `bdc_nonaccrual:1414932` | 1 | 2022-06-30 | 2026-06-30 | `bdc_nonaccrual:1414932:pct_fv` | percent |
-| `bdc_nonaccrual:1521945` | 1 | 2022-06-30 | 2026-06-30 | `bdc_nonaccrual:1521945:pct_fv` | percent |
-| `bdc_nonaccrual:1653384` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1653384:pct_fv` | percent |
-| `bdc_nonaccrual:1661306` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1661306:pct_fv` | percent |
-| `bdc_nonaccrual:1742313` | 1 | 2022-03-31 | 2026-06-30 | `bdc_nonaccrual:1742313:pct_fv` | percent |
-| `bdc_nonaccrual:1859919` | 1 | 2022-07-31 | 2026-06-30 | `bdc_nonaccrual:1859919:pct_fv` | percent |
-| `bdc_nonaccrual:1885968` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1885968:pct_fv` | percent |
-| `bdc_nonaccrual:1899996` | 1 | 2022-12-31 | 2026-03-31 | `bdc_nonaccrual:1899996:pct_fv` | percent |
-| `bdc_nonaccrual:1919369` | 1 | 2023-12-31 | 2026-06-30 | `bdc_nonaccrual:1919369:pct_fv` | percent |
-| `bdc_nonaccrual:1782524` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1782524:pct_fv` | percent |
-| `bdc_nonaccrual:2012139` | 1 | 2025-06-30 | 2026-06-30 | `bdc_nonaccrual:2012139:pct_fv` | percent |
-| `bdc_nonaccrual:2056516` | 1 | 2025-12-31 | 2026-06-30 | `bdc_nonaccrual:2056516:pct_fv` | percent |
-| `bdc_nonaccrual:2065397` | 1 | 2025-09-30 | 2026-06-30 | `bdc_nonaccrual:2065397:pct_fv` | percent |
-| `bdc_nonaccrual:2082557` | 1 | 2025-12-31 | 2026-06-30 | `bdc_nonaccrual:2082557:pct_fv` | percent |
-| `bdc_nonaccrual:2082559` | 1 | 2025-12-31 | 2026-06-30 | `bdc_nonaccrual:2082559:pct_fv` | percent |
-| `bdc_nonaccrual:2131040` | 1 | 2026-03-31 | 2026-06-30 | `bdc_nonaccrual:2131040:pct_fv` | percent |
-| `bdc_nonaccrual:1588272` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1588272:pct_fv` | percent |
-| `bdc_nonaccrual:1655887` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1655887:pct_fv` | percent |
-| `bdc_nonaccrual:1666384` | 1 | 2022-12-31 | 2023-03-31 | `bdc_nonaccrual:1666384:pct_fv` | percent |
-| `bdc_nonaccrual:1726548` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1726548:pct_fv` | percent |
-| `bdc_nonaccrual:1792509` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1792509:pct_fv` | percent |
-| `bdc_nonaccrual:1747777` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1747777:pct_fv` | percent |
-| `bdc_nonaccrual:1834543` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1834543:pct_fv` | percent |
-| `bdc_nonaccrual:1851277` | 1 | 2022-12-31 | 2024-09-30 | `bdc_nonaccrual:1851277:pct_fv` | percent |
-| `bdc_nonaccrual:1916608` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1916608:pct_fv` | percent |
-| `bdc_nonaccrual:1383414` | 1 | 2022-09-30 | 2026-06-30 | `bdc_nonaccrual:1383414:pct_fv` | percent |
-| `bdc_nonaccrual:1418076` | 1 | 2022-11-30 | 2026-06-30 | `bdc_nonaccrual:1418076:pct_fv` | percent |
-| `bdc_nonaccrual:1655888` | 1 | 2021-12-31 | 2026-06-30 | `bdc_nonaccrual:1655888:pct_fv` | percent |
-| `bdc_nonaccrual:1634452` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1634452:pct_fv` | percent |
+| `bdc_nonaccrual:1870267` | 1 | 2022-12-31 | 2025-09-30 | `bdc_nonaccrual:1870267:pct_fv` | percent |
+| `bdc_nonaccrual:1379785` | 1 | 2021-12-31 | 2026-06-30 | `bdc_nonaccrual:1379785:pct_fv` | percent |
+| `bdc_nonaccrual:1487918` | 1 | 2021-12-31 | 2026-09-30 | `bdc_nonaccrual:1487918:pct_fv` | percent |
+| `bdc_nonaccrual:1571329` | 1 | 2021-12-31 | 2025-03-31 | `bdc_nonaccrual:1571329:pct_fv` | percent |
+| `bdc_nonaccrual:1736035` | 1 | 2021-12-31 | 2026-06-30 | `bdc_nonaccrual:1736035:pct_fv` | percent |
+| `bdc_nonaccrual:1772704` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1772704:pct_fv` | percent |
+| `bdc_nonaccrual:1838126` | 1 | 2022-12-31 | 2026-06-30 | `bdc_nonaccrual:1838126:pct_fv` | percent |
+| `bdc_nonaccrual:1850787` | 1 | 2024-12-31 | 2026-06-30 | `bdc_nonaccrual:1850787:pct_fv` | percent |
+| `bdc_nonaccrual:1580345` | 1 | 2024-12-31 | 2026-06-30 | `bdc_nonaccrual:1580345:pct_fv` | percent |
 
 ### macro_series · `dfast` — 2,080 rows
 
@@ -2697,16 +2697,16 @@ Dates: `period` 2022-03-31 → 2029-03-31
 
 | series family | series | from | to | example id | units |
 |---|---|---|---|---|---|
+| `dfast2025_supervisory_baseline` | 16 | 2025-03-31 | 2028-03-31 | `dfast2025_supervisory_baseline:real_gdp_growth` | percent |
 | `dfast2023_supervisory_baseline` | 16 | 2023-03-31 | 2026-03-31 | `dfast2023_supervisory_baseline:real_gdp_growth` | percent |
 | `dfast2022_supervisory_severely_adverse` | 16 | 2022-03-31 | 2025-03-31 | `dfast2022_supervisory_severely_adverse:real_gdp_growth` | percent |
 | `dfast2026_supervisory_severely_adverse` | 16 | 2026-03-31 | 2029-03-31 | `dfast2026_supervisory_severely_adverse:real_gdp_growth` | percent |
+| `dfast2024_supervisory_severely_adverse` | 16 | 2024-03-31 | 2027-03-31 | `dfast2024_supervisory_severely_adverse:real_gdp_growth` | percent |
 | `dfast2024_supervisory_baseline` | 16 | 2024-03-31 | 2027-03-31 | `dfast2024_supervisory_baseline:real_gdp_growth` | percent |
 | `dfast2025_supervisory_severely_adverse` | 16 | 2025-03-31 | 2028-03-31 | `dfast2025_supervisory_severely_adverse:real_gdp_growth` | percent |
-| `dfast2024_supervisory_severely_adverse` | 16 | 2024-03-31 | 2027-03-31 | `dfast2024_supervisory_severely_adverse:real_gdp_growth` | percent |
+| `dfast2022_supervisory_baseline` | 16 | 2022-03-31 | 2025-03-31 | `dfast2022_supervisory_baseline:real_gdp_growth` | percent |
 | `dfast2023_supervisory_severely_adverse` | 16 | 2023-03-31 | 2026-03-31 | `dfast2023_supervisory_severely_adverse:real_gdp_growth` | percent |
 | `dfast2026_supervisory_baseline` | 16 | 2026-03-31 | 2029-03-31 | `dfast2026_supervisory_baseline:real_gdp_growth` | percent |
-| `dfast2022_supervisory_baseline` | 16 | 2022-03-31 | 2025-03-31 | `dfast2022_supervisory_baseline:real_gdp_growth` | percent |
-| `dfast2025_supervisory_baseline` | 16 | 2025-03-31 | 2028-03-31 | `dfast2025_supervisory_baseline:real_gdp_growth` | percent |
 
 ### macro_series · `fjc_bankruptcy` — 1,125 rows
 
