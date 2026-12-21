@@ -198,7 +198,16 @@ python scripts/text_pipeline_bundle.py export --no-model</pre><button type="butt
 <h3>Fed speeches</h3>
 <p>Moves with the 2-year yield between meetings (+0.23) but leads neither the next statement (−0.05) nor the funds rate (2–4% worse out of sample).</p>
 <h3>Earnings releases</h3>
-<p id="earnings-results"><span class="pill warn">pending</span> Download in progress; results will be added here.</p>
+<p id="earnings-results">7,544 releases, quarterly 2004–2026, out of sample from 2010 against each target's own trend. Nothing passes.</p>
+<div class="tbl"><table><thead><tr><th>Score → target</th><th>Correlation</th><th>Out of sample</th></tr></thead><tbody>
+<tr><td>BDC credit tone → change in Baa–Treasury spread, 2 quarters</td><td class="num">−0.48 (right sign)</td><td class="num">−4% overall, −20% 2010–17, +9% since 2018</td></tr>
+<tr><td>Banks credit tone → change in all-loan charge-offs, 4 quarters</td><td class="num">+0.29 (wrong sign)</td><td class="num">+1%</td></tr>
+<tr><td>Card lenders credit tone → change in card charge-offs, 4 quarters</td><td class="num">+0.35 (wrong sign)</td><td class="num">0%</td></tr>
+<tr><td>BDC credit tone → change in C&amp;I charge-offs, 4 quarters</td><td class="num">+0.36 (wrong sign)</td><td class="num">+9%</td></tr>
+<tr><td>Homebuilders demand tone → housing starts growth, 4 quarters</td><td class="num">+0.41</td><td class="num">+39% (loses to momentum)</td></tr>
+<tr><td>Retail, transports, staffing, results tone, guidance → their targets</td><td class="num">−0.19 to +0.03</td><td class="num">0% to +5%</td></tr>
+</tbody></table></div>
+<p>Credit tone is highest at the bottom of the loss cycle: management sounds best just before losses turn, so levels work as a reversal signal, not a lead. FinBERT also misreads lines like "non-performing loans were 0.40%, down 11 bp" as negative. BDC credit tone against spreads is the strongest text signal so far; re-test it as the record grows.</p>
 
 <h2 id="dashboard">Dashboard</h2>
 <p>TCRED → Forecasts → <b>Commentary</b> tab, top to bottom: FOMC Stance, Fed Speeches, Beige Book, Earnings Releases. Panel files are in <code>frontend/src/components/macro/</code>; their data types live in the panel files, not <code>lib/types.ts</code>. After a refresh, <code>POST /api/macro/forecasts/refresh</code> on the TCRED backend and reload. For headless screenshots use a fresh Chrome profile, because the default one caches stale data.</p>

@@ -22,6 +22,20 @@ def test_pick_exhibit_prefers_99_1() -> None:
     assert pick_exhibit(["hd_exhibit991x11012026.htm", "hd-8k.htm"]) == "hd_exhibit991x11012026.htm"
     assert pick_exhibit(["ex-99.htm", "main.htm"]) == "ex-99.htm"
     assert pick_exhibit(["main.htm", "logo.jpg"]) is None
+    assert pick_exhibit(["syf-20261020.htm", "earningsrelease3q26.htm",
+                         "financialtables3q26.htm"]) == "earningsrelease3q26.htm"
+
+
+def test_exhibit_from_index_html_type_column() -> None:
+    from macrobot.data.edgar_earnings import exhibit_from_index_html
+
+    page = ("<table><tr><td>1</td><td>8-K</td><td>gbdc-20261117.htm iXBRL</td><td>8-K</td></tr>"
+            "<tr><td>2</td><td>EX-99.2</td><td>slides.htm</td><td>EX-99.2</td></tr>"
+            "<tr><td>3</td><td>EX-99.1</td><td>gbdcfy2026q4epfinal.htm</td><td>EX-99.1</td></tr>"
+            "<tr><td>4</td><td></td><td>img001.jpg</td><td>GRAPHIC</td></tr></table>")
+    assert exhibit_from_index_html(page) == "gbdcfy2026q4epfinal.htm"
+    assert exhibit_from_index_html("<table><tr><td>1</td><td>8-K</td><td>a.htm</td>"
+                                   "<td>8-K</td></tr></table>") is None
 
 
 def test_earnings_filings_reads_items() -> None:

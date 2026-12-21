@@ -81,6 +81,14 @@ def main() -> int:
          chg(co_ci, 4), 4),
         ("BDC credit tone → Δ Baa-Treasury spread 2q", m.series("bdc", "credit_quality"), -1,
          chg(baa, 2), 2),
+        # Disclosed variants: the quarter-on-quarter change in credit tone (releases lean
+        # positive and tone is best at the bottom of the loss cycle, so levels may mislead).
+        ("banks credit tone change → Δ all-loan charge-offs 4q",
+         m.series("banks", "credit_quality", "tone_chg"), -1, chg(co_all, 4), 4),
+        ("consumer lenders credit tone change → Δ card charge-offs 4q",
+         m.series("consumer_lenders", "credit_quality", "tone_chg"), -1, chg(co_card, 4), 4),
+        ("BDC credit tone change → Δ C&I charge-offs 4q",
+         m.series("bdc", "credit_quality", "tone_chg"), -1, chg(co_ci, 4), 4),
         ("banks credit phrases → Δ all-loan charge-offs 4q",
          m.series("banks", "results", "credit_phrases_per_k"), +1, chg(co_all, 4), 4),
         ("retail demand tone → real PCE growth 2q", m.series("retail", "demand"), +1,

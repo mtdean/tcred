@@ -26,10 +26,25 @@ Caveats: press releases are written in advance and lean positive, so levels
 matter less than changes; the universe is today's registrants (survivorship
 bias); retailers' fiscal quarters end a month after calendar quarters.
 
-Status: experimental until `scripts/validate_earnings_tone.py` shows an
-out-of-sample gain. Reproduction target (offline, synthetic, lexicon scorer): a
-release that cuts guidance and reports rising non-accruals scores lower credit
-tone, negative guidance and more credit phrases than one that raises guidance.
+Validation (`scripts/validate_earnings_tone.py`; 7,544 releases, 2004Q2-2026Q3, quarterly,
+point-in-time at the end of each filing quarter; out of sample 2010+ against the target's own
+last change). Nothing passes the promotion rule. Findings:
+- BDC credit tone leads the Baa-Treasury spread: corr −0.48 with its change over the next two
+  quarters; RMSE −4% over 2010-26 and −20% over 2010-17, but +9% since 2018 (fails the
+  subperiod rule; DM t −0.6).
+- Credit tone is highest at the bottom of the loss cycle: corr with the next year's change in
+  charge-offs is +0.29 (banks, all loans), +0.35 (card lenders, card), +0.36 (BDCs, C&I),
+  the wrong sign for a lead. Management sounds best just before losses turn up. The
+  quarter-on-quarter change in tone (a disclosed variant) is close to zero for all three.
+- Homebuilders' demand tone tracks housing starts growth (+0.41) but loses to the starts' own
+  momentum out of sample; retail, transports, staffing, results tone and guidance carry
+  nothing beyond the targets' own trends.
+Specification search, disclosed: 14 pairings including the three tone-change variants.
+
+Status: experimental, display only (a read of management commentary; no score feeds a model).
+Reproduction target (offline, synthetic, lexicon scorer): a release that cuts guidance and
+reports rising non-accruals scores lower credit tone, negative guidance and more credit phrases
+than one that raises guidance.
 """
 from __future__ import annotations
 

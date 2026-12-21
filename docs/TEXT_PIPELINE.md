@@ -71,7 +71,7 @@ passed; all four text models are labelled `experimental`.
 | `beigebook.py` | federalreserve.gov Beige Book (HTML; PDF from 2017) | 207 reports, 2001-01 → 2026-11 | release date | pre-existing; text cached once |
 | `fomc.py` | Fed FOMC calendars (current + `fomchistorical{YEAR}.htm`) | 203 statements (2002+), 214 minutes (2000+), 96 press conferences (2011+) | statements/press conf: meeting day; **minutes: release date** from "(Released …)" (fallback meeting + 21 days) | statements must mention "federal funds rate"; press conferences keep the Chair's words only |
 | `fed_speeches.py` | Board yearly speech indexes (`{YEAR}speech.htm` ≤2010, `{YEAR}-speeches.htm` 2011+) | 1,358 speeches 2006+ (564 policy speeches scored) | speech date | Chair role read from the speaker line; Reserve Bank presidents not covered |
-| `edgar_earnings.py` | SEC `data.sec.gov/submissions` + filing `index.json`, 8-K Item 2.02 Exhibit 99 | ~90 companies in 7 groups, 2004-08 → now | filing date; a release reports the previous calendar quarter | needs `EDGAR_USER_AGENT`; survivorship bias (today's registrants only) |
+| `edgar_earnings.py` | SEC `data.sec.gov/submissions` + filing `index.json` / `-index.htm`, 8-K Item 2.02 Exhibit 99 | 7,544 releases, 87 companies in 7 groups, 2004-08 → now | filing date; a release reports the previous calendar quarter | needs `EDGAR_USER_AGENT`; survivorship bias (today's registrants only) |
 
 ### 3.3 Models
 
@@ -80,7 +80,7 @@ passed; all four text models are labelled `experimental`.
 | `beige_book_topics` | `models/macro/beige_book_topics.py` | FinBERT; Haiku live | `bbt_<topic>_{tone,tone_z,tone_chg,neg_share,national}`, `bbt_{prices,wages}_direction`, `bbt_<topic>_llm_{direction,neg_share}` | experimental, display only |
 | `fomc_stance` | `models/macro/fomc_stance.py` | stance dictionary; Haiku live | `fomc_<kind>_{index,z,chg}`, `fomc_stance_z`, `fomc_<kind>_llm_stance` | experimental, display only |
 | `fed_speeches` | `models/macro/fed_speeches.py` | stance dictionary; Haiku live | `fed_speech_{stance_45d,stance_z,dispersion_45d,n_45d,chair}` | experimental, display only |
-| `earnings_tone` | `models/credit/earnings_tone.py` | FinBERT + guidance/credit regexes | `et_<group>_<topic>_{tone,tone_z,tone_chg}`, `et_<group>_{guidance_net,credit_phrases_per_k,uncertainty_per_k}` | experimental (validation pending) |
+| `earnings_tone` | `models/credit/earnings_tone.py` | FinBERT + guidance/credit regexes | `et_<group>_<topic>_{tone,tone_z,tone_chg}`, `et_<group>_{guidance_net,credit_phrases_per_k,uncertainty_per_k}` | experimental, display only |
 
 All four are registered in `forecasts/registry.py`, so `scripts/update_forecasts.py` (and the
 daily refresh) runs them. Each writes artifacts to `data/forecasts/` (names in §6).
@@ -192,8 +192,22 @@ corr +0.13 (2002-10 +0.17, 2011-19 −0.18, 2020+ +0.33); press conferences add 
 (+0.23) but leads neither the next statement (−0.05) nor the statement-day move (+0.01); Chair
 speech days +0.12; funds-rate forecast 2-4% worse out of sample.
 
-**Earnings releases** (`validate_earnings_tone.py`): *pending — download in progress; results
-will be filled in here.*
+**Earnings releases** (`validate_earnings_tone.py`, 7,544 releases, quarterly 2004-2026, out of
+sample 2010+ vs the target's own last change): nothing passes.
+
+| Score → target | Corr | Out of sample (RMSE vs base) |
+|---|---|---|
+| BDC credit tone → Δ Baa-Treasury spread, 2 quarters | −0.48 (right sign) | −4% 2010-26, −20% 2010-17, +9% 2018+ → fails subperiod rule |
+| Banks credit tone → Δ all-loan charge-offs, 4q | +0.29 (wrong sign) | +1% |
+| Card lenders credit tone → Δ card charge-offs, 4q | +0.35 (wrong sign) | 0% |
+| BDC credit tone → Δ C&I charge-offs, 4q | +0.36 (wrong sign) | +9% |
+| Credit tone change (3 variants) | +0.07 to +0.23 | −2% to +1% |
+| Homebuilders demand tone → housing starts growth, 4q | +0.41 | +39% (loses to momentum) |
+| Retail demand, transports demand, staffing demand, results tone, guidance → their targets | −0.19 to +0.03 | 0% to +5% |
+
+Read: credit tone is highest at the bottom of the loss cycle (management sounds best just before
+losses turn), so levels are a reversal signal, not a lead. BDC credit tone vs spreads is the
+strongest text signal found so far and worth re-testing as the live record grows.
 
 ## 8. Dashboard (TCRED)
 
@@ -247,6 +261,9 @@ returns, to `data/desk/private/transcripts/` (git-ignored), with at least 5 firm
 | `ls … | grep` printed nothing | `ls` is aliased in this shell | use `/bin/ls` in scripts |
 | `.gitignore` rule `models/` would have hidden new `src/macrobot/models/*` files | unanchored pattern | `/models/` |
 | Big banks slow in the earnings download | dozens of submission pages (structured-note filings) | none; one-time cost, cached |
+| 2,434 earnings filings marked "no exhibit" (Golub, Kohl's, Toll, Synchrony…) | exhibit names without "ex99" (e.g. `gbdcfy2026q4epfinal.htm`, `earningsrelease3q26.htm`) | release-name fallback, then the filing's `-index.htm` Type column (EX-99.1). To retry: delete `data/cache/edgar_earnings/*.none` and re-run |
+| Comerica (CMA) missing | acquired; gone from SEC `company_tickers.json` | known survivorship gap |
+| FinBERT scores "NPLs were 0.40%, down 11 bp" as very negative | FinBERT reacts to credit words and misses the falling number | known limit; one reason credit tone is a poor lead; a direction rule (like `topics.direction`) or Haiku reads would help |
 
 ## 11. Decision log
 

@@ -20,7 +20,9 @@ under SEC's 10 requests/second:
 - filing lists: `data.sec.gov/submissions/CIK##########.json` (+ older pages),
   which tag each 8-K with its items (e.g. "2.02,9.01")
 - filing index: `/Archives/edgar/data/{cik}/{accession}/index.json`; the exhibit
-  is the file whose name looks like Exhibit 99.1
+  is the file whose name looks like Exhibit 99.1 ("ex991", "exhibit99-1", or a
+  release-style name such as "earningsrelease3q26.htm"); otherwise the `-index.htm`
+  page's Type column (EX-99.1) names it. Filings with no EX-99 get a `.none` marker.
 
 Each release's text is cached at `data/cache/edgar_earnings/{TICKER}_{YYYY-MM-DD}_{accession}.txt`.
 """
@@ -72,13 +74,34 @@ class EarningsRelease:
 
 def pick_exhibit(names: Iterable[str]) -> str | None:
     """The Exhibit 99.1 file among a filing's documents (HTML or text)."""
-    cands = [n for n in names if n.lower().endswith((".htm", ".html", ".txt"))
-             and _EX99.search(n) and "index" not in n.lower()]
+    names = list(names)
+    docs = [n for n in names if n.lower().endswith((".htm", ".html", ".txt"))
+            and "index" not in n.lower()]
+    cands = [n for n in docs if _EX99.search(n)]
+    if not cands:
+        # Some filers name the exhibit by content instead ("earningsrelease3q26.htm").
+        cands = [n for n in docs if re.search(r"(earnings|press)[-_ ]?release|pressrel", n, re.I)]
     if not cands:
         return None
     # Prefer 99.1 over 99.2 (supplements, slides): an explicit "991"/"99-1"/"99_1" first.
     first = [n for n in cands if re.search(r"99[-_.]?0?1(?!\d)", n)]
     return sorted(first or cands, key=len)[0]
+
+
+def exhibit_from_index_html(page: str) -> str | None:
+    """The EX-99 document named in a filing's `-index.htm` table (Type column), 99.1 first."""
+    found: list[tuple[str, str]] = []
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S | re.I):
+        cells = [re.sub(r"<[^>]+>|&nbsp;|\s+", " ", c).strip()
+                 for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S | re.I)]
+        if len(cells) >= 4 and cells[3].upper().startswith("EX-99"):
+            name = cells[2].split()[0] if cells[2] else ""
+            if name.lower().endswith((".htm", ".html", ".txt")):
+                found.append((cells[3].upper(), name))
+    if not found:
+        return None
+    found.sort(key=lambda x: (x[0] not in ("EX-99.1", "EX-99", "EX-99.01"), x[0]))
+    return found[0][1]
 
 
 def earnings_filings(submissions: dict) -> list[tuple[str, str]]:
@@ -169,6 +192,9 @@ class EdgarEarningsSource(DataSource):
                     try:
                         idx = json.loads(self._get(f"{base}/index.json"))
                         name = pick_exhibit(x["name"] for x in idx["directory"]["item"])
+                        if name is None:        # names say nothing: read the Type column
+                            name = exhibit_from_index_html(self._get(
+                                f"{base}/{acc}-index.htm").decode("utf-8", errors="replace"))
                         if name is None:
                             miss.touch()
                             continue

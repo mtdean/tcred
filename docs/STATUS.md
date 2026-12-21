@@ -101,8 +101,10 @@ assumptions with no estimated parameters and no public number to reproduce; trus
   `MACROBOT_FINBERT_PATH` (offline model) and `MACROBOT_LLM=off` (no external API).
 - **Earnings releases** (2026-12-20). `data/edgar_earnings.py` (8-K Item 2.02 Exhibit 99, ~90
   companies in 7 credit-relevant groups, 2004+) and `earnings_tone` (FinBERT by topic, guidance
-  raised/cut, credit phrases; group × quarter cells in the transcript-feed layout). Validation
-  pending the full download.
+  raised/cut, credit phrases; group × quarter cells in the transcript-feed layout). 7,544
+  releases; nothing passes out of sample. BDC credit tone vs the Baa spread (corr −0.48) is the
+  strongest text signal so far but fails the 2018+ subperiod; credit tone peaks at the bottom of
+  the loss cycle (wrong sign as a lead).
 - **Fed speeches** (2026-12-20). `data/fed_speeches.py` reads the Board's yearly speech indexes
   (speaker, date, title, Chair role from the speaker line); `fed_speeches` scores policy speeches
   with the FOMC word list and builds a 45-day stance, speaker disagreement and the Chair's latest.
