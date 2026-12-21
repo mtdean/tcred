@@ -37,6 +37,7 @@ import StressLabPanel from '../components/macro/StressLabPanel';
 import BeigeBookTopicsPanel from '../components/macro/BeigeBookTopicsPanel';
 import FomcStancePanel from '../components/macro/FomcStancePanel';
 import FedSpeechesPanel from '../components/macro/FedSpeechesPanel';
+import EarningsTonePanel from '../components/macro/EarningsTonePanel';
 import ScenarioChainPanel from '../components/macro/ScenarioChainPanel';
 import DocLink, { type MethodologyEntry } from '../components/macro/DocLink';
 
@@ -377,7 +378,7 @@ const VIEWS = [
   { key: 'playbook', label: 'ABF Playbook' },
   { key: 'consumer', label: 'Consumer Watch' },
   { key: 'household', label: 'Household Squeeze' },
-  { key: 'commentary', label: 'Fed Commentary' },
+  { key: 'commentary', label: 'Commentary' },
   { key: 'history', label: 'History' },
 ];
 
@@ -463,11 +464,12 @@ export default function ForecastsPage() {
         <SpendingSplitPanel views={data} />
       </Tabs.Content>
 
-      {/* What the Fed's District contacts are saying, by topic (Beige Book). */}
+      {/* What the Fed and company managements are saying (FOMC, speeches, Beige Book, earnings). */}
       <Tabs.Content value="commentary" className="stack">
         <FomcStancePanel views={data} />
         <FedSpeechesPanel views={data} />
         <BeigeBookTopicsPanel views={data} />
+        <EarningsTonePanel views={data} />
       </Tabs.Content>
 
       <Tabs.Content value="playbook" className="stack">
