@@ -135,10 +135,10 @@ function CyclePath({ title, points }: { title: string; points: PathPoint[] }) {
       <ResponsiveContainer width="100%" height={240}>
         <ScatterChart margin={{ top: 8, right: 16, bottom: 14, left: 0 }}>
           <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" />
-          {zone('downturn / repair', PHASE_COLOR.downturn, x0, x1, S_HI, y1, 'insideTopLeft')}
-          {zone('recovery', PHASE_COLOR.recovery, x0, 0, y0, S_HI, 'insideBottomLeft')}
-          {zone('expansion', PHASE_COLOR.expansion, 0, B_LATE, y0, S_HI, 'insideBottomLeft')}
-          {zone('late', PHASE_COLOR['late-cycle'], B_LATE, x1, y0, S_HI, 'insideBottomLeft')}
+          {zone('DOWNTURN / REPAIR · stress high: losses rising or being worked off', PHASE_COLOR.downturn, x0, x1, S_HI, y1, 'insideTopLeft')}
+          {zone('RECOVERY · credit below normal, little stress', PHASE_COLOR.recovery, x0, 0, y0, S_HI, 'insideBottomLeft')}
+          {zone('EXPANSION', PHASE_COLOR.expansion, 0, B_LATE, y0, S_HI, 'insideBottomLeft')}
+          {zone('LATE CYCLE', PHASE_COLOR['late-cycle'], B_LATE, x1, y0, S_HI, 'insideBottomLeft')}
           <XAxis type="number" dataKey="x" domain={[x0, x1]} ticks={ticks(x0, x1)} tick={axisTick} stroke={COLORS.border} tickFormatter={(v: number) => v.toFixed(1)}
             label={{ value: 'build-up (B)', position: 'insideBottom', offset: -8, fontSize: 9, fill: COLORS.textSecondary }} />
           <YAxis type="number" dataKey="y" domain={[y0, y1]} ticks={ticks(y0, y1)} tick={axisTick} stroke={COLORS.border} width={48} tickFormatter={(v: number) => v.toFixed(1)}
@@ -307,6 +307,17 @@ export default function CreditCycleWatchPanel() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
               {(['corporate', 'household'] as const).map((cyc) => (
                 <CyclePath key={cyc} title={cyc} points={pathFor(ct.history?.[`${pick.country}|${cyc}`], pathRange)} />
+              ))}
+            </div>
+            {/* Plain-English key for the four zones (the narrow right-hand zones only fit a short title). */}
+            <div className="mono" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 16px', fontSize: 10, margin: '2px 0 4px' }}>
+              {([
+                ['downturn', 'DOWNTURN / REPAIR', 'stress is high: losses rising, or being worked off'],
+                ['recovery', 'RECOVERY', 'credit below its normal level, little stress: room to grow'],
+                ['expansion', 'EXPANSION', 'credit building at a healthy pace'],
+                ['late-cycle', 'LATE CYCLE', 'credit stretched well above normal: where downturns start'],
+              ] as const).map(([k, t, d]) => (
+                <span key={k}><span style={{ color: PHASE_COLOR[k] }}>■ {t}</span> <span className="muted">{d}</span></span>
               ))}
             </div>
             <div className="muted" style={{ fontSize: 9, lineHeight: 1.5 }}>

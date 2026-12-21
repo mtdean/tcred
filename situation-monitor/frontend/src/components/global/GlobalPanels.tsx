@@ -53,11 +53,12 @@ const REGION_COLOR: Record<string, string> = {
 
 // Credit-gap quadrant (BIS): build-up only. Labelled by what it measures so it
 // is not mistaken for the cycle phase, which comes from macrobot (stress-aware).
-const PHASE_META: Record<GlobalPhase, { label: string; color: string; blurb: string }> = {
-  late: { label: 'ABOVE TREND ↑', color: 'var(--negative)', blurb: 'Credit gap above trend and still rising' },
-  downturn: { label: 'ABOVE TREND ↓', color: 'var(--warning)', blurb: 'Credit gap above trend, now falling' },
-  deleveraging: { label: 'BELOW TREND ↓', color: COLORS.neutral, blurb: 'Credit gap below trend and still falling' },
-  recovery: { label: 'BELOW TREND ↑', color: 'var(--positive)', blurb: 'Credit gap below trend, rebuilding' },
+// `title` is the plain-English name shown in the clock's corners; `label` is the technical tag.
+const PHASE_META: Record<GlobalPhase, { label: string; title: string; color: string; blurb: string }> = {
+  late: { label: 'ABOVE TREND ↑', title: 'BOOM · credit hot and still building', color: 'var(--negative)', blurb: 'Credit gap above trend and still rising' },
+  downturn: { label: 'ABOVE TREND ↓', title: 'TURNING · excess credit unwinding', color: 'var(--warning)', blurb: 'Credit gap above trend, now falling' },
+  deleveraging: { label: 'BELOW TREND ↓', title: 'DELEVERAGING · credit still shrinking', color: COLORS.neutral, blurb: 'Credit gap below trend and still falling' },
+  recovery: { label: 'BELOW TREND ↑', title: 'RECOVERY · rebuilding from a low base', color: 'var(--positive)', blurb: 'Credit gap below trend, rebuilding' },
 };
 
 // macrobot cycle phase (global_credit_cycle): realised stress first, then build-up.
@@ -465,11 +466,17 @@ export function CycleClock({
     }
   }
   // Quadrant labels, pinned inside the plot corners (left side clears the axis).
-  const corner = (right: boolean, y: number, phase: GlobalPhase) => (
-    <text x={right ? '100%' : 40} dx={right ? -28 : 0} y={y} fontSize={9} fill={COLORS.textDim} fontFamily="monospace" textAnchor={right ? 'end' : 'start'} letterSpacing="0.08em">
-      {PHASE_META[phase].label}
-    </text>
-  );
+  // Plain-English name on the line nearest the corner's edge, technical tag on the other.
+  const corner = (right: boolean, y: number, phase: GlobalPhase, bottom = false) => {
+    const common = { x: right ? '100%' : 40, dx: right ? -28 : 0, fontFamily: 'monospace', textAnchor: right ? 'end' : 'start', letterSpacing: '0.06em' } as const;
+    const [tY, lY] = bottom ? [y - 11, y] : [y, y + 11];
+    return (
+      <g>
+        <text {...common} y={tY} fontSize={10} fill={PHASE_META[phase].color}>{PHASE_META[phase].title}</text>
+        <text {...common} y={lY} fontSize={8} fill={COLORS.textDim}>{PHASE_META[phase].label}</text>
+      </g>
+    );
+  };
 
   return (
     <Panel
@@ -557,8 +564,8 @@ export function CycleClock({
         <svg style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} width="100%" height="100%">
           {corner(false, 28, 'recovery')}
           {corner(true, 28, 'late')}
-          {corner(false, 282, 'deleveraging')}
-          {corner(true, 282, 'downturn')}
+          {corner(false, 282, 'deleveraging', true)}
+          {corner(true, 282, 'downturn', true)}
         </svg>
       </div>
       <div className="mono dim" style={{ fontSize: 10, marginTop: 4 }}>

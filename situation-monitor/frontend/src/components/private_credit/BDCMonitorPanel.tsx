@@ -304,7 +304,7 @@ export default function BDCMonitorPanel() {
         <div className="mono" style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.5 }}>
           Non-accrual is the FV-weighted average over BDCs that file a non-accrual figure in XBRL (about a
           third); the rest don't disclose one in machine-readable form, so they're left out, not counted as 0%.
-          Shown once at least 5 BDCs report.
+          Shown for quarters where at least 5 BDCs and 15% of them report (year-end filings rarely do, so December quarters are gaps).
         </div>
       </Panel>
 
