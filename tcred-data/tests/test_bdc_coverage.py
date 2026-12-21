@@ -105,7 +105,10 @@ class TestNonaccrual:
             z.writestr("datasets/sub.tsv", sub)
             z.writestr("datasets/num.tsv", num)
         with zipfile.ZipFile(buf) as z:
-            assert bdc._reported_nonaccrual(z) == {("1234567", "2026-09-30"): {"rate_fv": 0.021, "total_fv": 1000.0}}
+            assert bdc._reported_nonaccrual(z) == {
+                ("1234567", "2026-09-30"): {"rate_fv": 0.021, "total_fv": 1000.0},
+                ("1234567", "2025-09-30"): {"rate_fv": 0.5},  # the comparative, under its own date
+            }
 
     def test_ingest_attaches_reported_facts(self, fresh_db):
         df = _make_soi_df([_row(ident=f"Issuer {i}") for i in range(5)])

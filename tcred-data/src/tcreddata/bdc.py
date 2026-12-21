@@ -171,7 +171,9 @@ def _reported_nonaccrual(z: zipfile.ZipFile) -> dict[tuple[str, str], dict[str, 
                 if parts[ix["segments"]] or adsh not in period:
                     continue
                 cik, per = period[adsh]
-                if ddate != per:  # current-period facts only, not comparatives
+                # Current period and comparatives (a Q1 10-Q restates the prior year-end, and that later
+                # view is the one the SOI ingest keeps for the date), within ~1 year like the SOI filter.
+                if not ddate.isdigit() or ddate > per or int(per[:4]) - int(ddate[:4]) > 1:
                     continue
                 kind = _TOTAL_TAGS.get(tag) if parts[ix["uom"]] == "USD" else None
                 kind = kind or _classify_nonaccrual_tag(tag, parts[ix["uom"]])
