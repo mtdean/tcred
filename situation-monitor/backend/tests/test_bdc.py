@@ -193,6 +193,12 @@ class TestGetBdcSummaryLatestPerBdc:
         rows = bdc.get_bdc_summary_latest_per_bdc()
         assert rows == []
 
+@pytest.fixture(autouse=True)
+def _small_trend_minimum(monkeypatch):
+    """These tests seed a handful of BDCs; the real minimum (20) has its own test."""
+    monkeypatch.setattr(bdc, "MIN_TREND_BDCS", 5)
+
+
 class TestGetBdcNonaccrualTrend:
     def test_requires_at_least_5_bdcs_per_period(self, fresh_db):
         # 4 BDCs → period filtered out by HAVING.
@@ -421,3 +427,19 @@ class TestScaleOutliers:
         assert agg["2026-03-31"]["total_fv"] == pytest.approx(5000)
         assert agg["2026-03-31"]["n_bdcs"] == 5
         assert agg["2025-12-31"]["total_fv"] == pytest.approx(6000)
+
+    def test_wrong_scale_cost_does_not_drag_mark(self, fresh_db):
+        for i in range(5):
+            _seed_summary(str(i), "2024-09-30", total_fair_value=1000, total_cost_basis=1000, mark_to_cost=1.0)
+        _seed_summary("9", "2024-09-30", total_fair_value=900, total_cost_basis=46700, mark_to_cost=900 / 46700)
+        r = bdc.get_bdc_aggregate_trend()[0]
+        assert r["mark_to_cost"] == pytest.approx(1.0)
+
+
+def test_trend_default_minimum_skips_thin_periods(fresh_db, monkeypatch):
+    monkeypatch.setattr(bdc, "MIN_TREND_BDCS", 20)
+    for i in range(19):
+        _seed_summary(str(i), "2022-03-31", total_fair_value=1000)
+    for i in range(20):
+        _seed_summary(str(i), "2022-06-30", total_fair_value=1000)
+    assert [r["period"] for r in bdc.get_bdc_aggregate_trend()] == ["2022-06-30"]

@@ -313,7 +313,10 @@ def _compute_bdc_summary(
 
     # Lien shares only when most of the portfolio could be classified: a fund whose names never say
     # "first lien" but list a few warrants would otherwise read "0% first lien".
-    lien_known = bool(total_fv) and tagged_fv >= _MIN_LIEN_COVERAGE * total_fv
+    # Shares are of the holdings we read (numerator and denominator from the same rows): total_fv may
+    # be the filer's reported total, and dividing holdings amounts by it gave mixes over 100%.
+    holdings_fv = sum(h["fair_value"] or 0 for h in holdings)
+    lien_known = bool(holdings_fv) and tagged_fv >= _MIN_LIEN_COVERAGE * holdings_fv
 
     # Mark-to-cost over holdings that carry both values. Some filers omit cost on part of the book
     # (JV interests, CLO equity), and dividing all fair value by partial cost overstates the mark.
@@ -339,9 +342,9 @@ def _compute_bdc_summary(
         "nonaccrual_rate_cost": na_rate_cost,
         # When nothing classified, the BDC's lien mix is unknown (NULL),
         # not "0% in every bucket". Largest BDCs (BPCF / ARCC) hit this path.
-        "pct_first_lien": by_lien["first"] / total_fv if lien_known else None,
-        "pct_second_lien": by_lien["second"] / total_fv if lien_known else None,
-        "pct_equity": by_lien["equity"] / total_fv if lien_known else None,
+        "pct_first_lien": by_lien["first"] / holdings_fv if lien_known else None,
+        "pct_second_lien": by_lien["second"] / holdings_fv if lien_known else None,
+        "pct_equity": by_lien["equity"] / holdings_fv if lien_known else None,
         "wa_interest_rate": wa_rate,
         "mark_to_cost": (total_fv / total_cost if totals_reported and total_cost
                          else paired_fv / paired_cost if paired_cost else None),

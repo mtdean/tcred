@@ -36,6 +36,9 @@ def get_watch_list() -> list[dict]:
 # on a ~$2B book; Runway Growth $159B). One such row swamps an industry total, so trend aggregates skip
 # any fund-quarter whose fair value is over 10x that fund's own median (funds with >= 3 quarters).
 _SCALE_OUTLIER_X = 10
+# Trend charts skip periods with fewer BDCs: off-cycle fiscal dates (2021-09, 2022-03) carry ~5 funds
+# and a $10B "industry", which reads as a crash next to ~150-fund quarters.
+MIN_TREND_BDCS = 20
 
 
 def _scale_outlier_ids(conn) -> list[str]:
@@ -58,7 +61,7 @@ def get_bdc_nonaccrual_trend() -> list[dict]:
 
     Aggregates are NAV-weighted rather than simple averages so a tiny BDC with
     an outlier mark doesn't dominate the trend versus a $25bn BDC near par.
-    Filtered to periods with ≥5 BDCs so off-cycle single-BDC ddates (e.g.
+    Filtered to periods with ≥MIN_TREND_BDCS BDCs so off-cycle ddates (e.g.
     Saratoga's Feb fiscal close) don't whipsaw the mark-to-cost line.
 
     Non-accrual is averaged over the BDCs that report it (nonaccrual_rate_fv NOT NULL: about a third
@@ -103,10 +106,10 @@ def get_bdc_nonaccrual_trend() -> list[dict]:
             FROM bdc_summary
             WHERE total_fair_value > 0 AND id NOT IN (SELECT value FROM json_each(?))
             GROUP BY period
-            HAVING COUNT(DISTINCT cik) >= 5
+            HAVING COUNT(DISTINCT cik) >= ?
             ORDER BY period ASC
             """,
-            (json.dumps(_scale_outlier_ids(conn)),),
+            (json.dumps(_scale_outlier_ids(conn)), MIN_TREND_BDCS),
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -192,7 +195,7 @@ def get_bdc_aggregate_trend() -> list[dict]:
     """Per-period industry aggregates: NAV total ($), NAV-weighted WA rate,
     NAV-weighted portfolio mix (1st lien / 2nd lien / equity), mark-to-cost.
 
-    Filters to periods with at least 5 reporting BDCs so off-cycle single-BDC
+    Filters to periods with at least MIN_TREND_BDCS reporting BDCs so off-cycle
     observations (e.g. Saratoga's Feb fiscal close) don't add spikes to the chart.
     """
     with get_conn() as conn:
@@ -203,8 +206,13 @@ def get_bdc_aggregate_trend() -> list[dict]:
                 COUNT(DISTINCT cik) AS n_bdcs,
                 SUM(total_fair_value) AS total_fv,
                 SUM(total_cost_basis) AS total_cost,
-                CASE WHEN SUM(total_fair_value) > 0
-                     THEN SUM(total_fair_value) * 1.0 / SUM(total_cost_basis)
+                -- FV-weighted mean of each BDC's own plausible mark, not total FV / total cost: one
+                -- wrong-scale cost (TCW Direct Lending VIII: $46.7B cost on a $0.9B book) drags a ratio
+                -- of sums to 0.87.
+                CASE WHEN SUM(CASE WHEN mark_to_cost BETWEEN 0.3 AND 3.0 THEN total_fair_value END) > 0
+                     THEN SUM(CASE WHEN mark_to_cost BETWEEN 0.3 AND 3.0
+                                   THEN mark_to_cost * total_fair_value END) * 1.0
+                          / SUM(CASE WHEN mark_to_cost BETWEEN 0.3 AND 3.0 THEN total_fair_value END)
                      ELSE NULL END AS mark_to_cost,
                 -- WA rate: exclude BDCs with no rate data (NULL/0) from
                 -- both numerator and denominator to avoid zero-dilution.
@@ -245,10 +253,10 @@ def get_bdc_aggregate_trend() -> list[dict]:
             FROM bdc_summary
             WHERE total_fair_value > 0 AND id NOT IN (SELECT value FROM json_each(?))
             GROUP BY period
-            HAVING COUNT(DISTINCT cik) >= 5
+            HAVING COUNT(DISTINCT cik) >= ?
             ORDER BY period ASC
             """,
-            (json.dumps(_scale_outlier_ids(conn)),),
+            (json.dumps(_scale_outlier_ids(conn)), MIN_TREND_BDCS),
         ).fetchall()
     return [dict(r) for r in rows]
 

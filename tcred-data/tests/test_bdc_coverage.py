@@ -163,3 +163,10 @@ class TestReportedTotals:
             z.writestr("datasets/num.tsv", num)
         with zipfile.ZipFile(buf) as z:
             assert bdc._reported_nonaccrual(z) == {("1234567", "2026-09-30"): {"total_fv": 1000.0, "total_cost": 1100.0}}
+
+
+def test_lien_shares_use_holdings_not_reported_total():
+    hs = [_holding(fair_value=600, investment_type="First Lien"), _holding(fair_value=400, investment_type="Second Lien")]
+    out = bdc._compute_bdc_summary(hs, "X", "1", "2026-09-30", reported={"total_fv": 500.0})
+    assert out["total_fair_value"] == 500
+    assert out["pct_first_lien"] == pytest.approx(0.6) and out["pct_second_lien"] == pytest.approx(0.4)

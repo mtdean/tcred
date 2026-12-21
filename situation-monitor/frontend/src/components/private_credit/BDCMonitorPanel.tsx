@@ -255,7 +255,7 @@ export default function BDCMonitorPanel() {
                 yAxisId="right"
                 orientation="right"
                 tick={{ fill: COLORS.axis, fontSize: 10 }}
-                tickFormatter={(v) => v.toFixed(2)}
+                tickFormatter={(v) => v.toFixed(3)}
                 width={48}
                 stroke={NEUTRAL_HEX}
                 domain={['auto', 'auto']}
@@ -304,14 +304,14 @@ export default function BDCMonitorPanel() {
         <div className="mono" style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.5 }}>
           Non-accrual is the FV-weighted average over BDCs that file a non-accrual figure in XBRL (about a
           third); the rest don't disclose one in machine-readable form, so they're left out, not counted as 0%.
-          Shown for quarters where at least 5 BDCs and 15% of them report (year-end filings rarely do, so December quarters are gaps).
+          Shown for quarters where at least 5 BDCs and 15% of them report; quarters with fewer than 20 BDCs filing are left off.
         </div>
       </Panel>
 
       {/* ── Panel 1.5: Industry Aggregates (NAV / WA rate / mix) ───── */}
       <Panel
         title="Industry Aggregates"
-        subtitle="NAV-WEIGHTED · PERIODS WITH ≥5 BDCS REPORTING"
+        subtitle="NAV-WEIGHTED · QUARTERS WITH ≥20 BDCS REPORTING"
       >
         {aggregateQ.isLoading ? (
           <LoadingCursor />
