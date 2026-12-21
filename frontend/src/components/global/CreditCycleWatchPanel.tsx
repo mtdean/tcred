@@ -9,13 +9,16 @@
 
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
+} from 'recharts';
 import { getMacroViews } from '../../lib/api';
 import { COLORS } from '../../lib/colors';
 import Panel from '../shared/Panel';
 import LoadingCursor from '../shared/LoadingCursor';
 import TooltipShell from '../charts/TooltipShell';
 import DocLink from '../macro/DocLink';
+import RangeToggle from '../shared/RangeToggle';
 
 type Num = number | null;
 interface WorldCountry {
@@ -40,6 +43,8 @@ export interface CycleTriggers {
   transitions: TransitionRow[] | null;
   leads: LeadRow[] | null;
   markers_legend: Record<string, string>;
+  /** `${country}|${cycle}` → quarterly [quarter, build-up B, stress S, phase], since 2000 */
+  history?: Record<string, [string, number, number, string][]> | null;
 }
 
 const PHASE_COLOR: Record<string, string> = {
@@ -68,10 +73,101 @@ function Phase({ p }: { p: string | null }) {
   return <span style={{ fontSize: 10, padding: '1px 6px', border: `1px solid ${PHASE_COLOR[p] ?? COLORS.border}`, color: PHASE_COLOR[p] ?? COLORS.textPrimary, whiteSpace: 'nowrap' }}>{p}</span>;
 }
 
+// Phase lines of global_credit_cycle.phase (GlobalCreditCycleConfig s_hi, b_late).
+const S_HI = 0.5;
+const B_LATE = 0.75;
+const PATH_OPTIONS = ['3Y', '5Y', '10Y', 'ALL'] as const;
+type PathRange = (typeof PATH_OPTIONS)[number];
+const PATH_QUARTERS: Record<PathRange, number> = { '3Y': 12, '5Y': 20, '10Y': 40, ALL: Infinity };
+interface PathPoint { q: string; x: number; y: number; phase: string; age: number; label: boolean; last: boolean }
+
+function pathFor(rows: [string, number, number, string][] | undefined, range: PathRange): PathPoint[] {
+  if (!rows?.length) return [];
+  const kept = rows.slice(-Math.min(rows.length, PATH_QUARTERS[range] + 1));
+  const stride = range === 'ALL' ? 5 : range === '10Y' ? 2 : 1;
+  return kept.map(([q, b, s, ph], i) => {
+    const yr = Number(q.slice(0, 4));
+    const yearStart = i === 0 || q.slice(0, 4) !== kept[i - 1][0].slice(0, 4);
+    return { q, x: b, y: s, phase: ph, age: kept.length > 1 ? i / (kept.length - 1) : 1,
+      label: yearStart && (i === 0 || yr % stride === 0), last: i === kept.length - 1 };
+  });
+}
+
+function PathDot(props: { cx?: number; cy?: number; payload?: PathPoint }) {
+  const { cx, cy, payload: p } = props;
+  if (cx == null || cy == null || !p) return null;
+  const c = PHASE_COLOR[p.phase] ?? COLORS.textDim;
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r={p.last ? 5 : 2.5} fill={c} fillOpacity={0.2 + 0.8 * p.age}
+        stroke={p.last ? COLORS.textPrimary : 'none'} strokeWidth={1.25} />
+      {(p.label || p.last) && (
+        <text x={cx + 6} y={cy - 5} fontSize={9} fill={p.last ? COLORS.textPrimary : COLORS.textSecondary} fontFamily="monospace">
+          {p.last ? p.q : p.q.slice(0, 4)}
+        </text>
+      )}
+    </g>
+  );
+}
+
+function CyclePath({ title, points }: { title: string; points: PathPoint[] }) {
+  if (points.length < 2) {
+    return <div style={{ minWidth: 0 }}>{head(title)}<div className="muted" style={{ fontSize: 10 }}>No score history.</div></div>;
+  }
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const lo = (v: number) => Math.floor(v * 2) / 2;
+  const hi = (v: number) => Math.ceil(v * 2) / 2;
+  const x0 = lo(Math.min(-0.5, ...xs)), x1 = hi(Math.max(B_LATE + 0.25, ...xs));
+  const y0 = lo(Math.min(-1, ...ys)), y1 = hi(Math.max(S_HI + 0.5, ...ys));
+  const zone = (label: string, color: string, xa: number, xb: number, ya: number, yb: number, pos: 'insideTopLeft' | 'insideBottomLeft') => (
+    <ReferenceArea x1={xa} x2={xb} y1={ya} y2={yb} fill={color} fillOpacity={0.06} stroke="none" ifOverflow="hidden"
+      label={{ value: label, position: pos, fontSize: 9, fill: color, fontFamily: 'monospace' }} />
+  );
+  const now = points[points.length - 1];
+  const ticks = (a: number, b: number) => {
+    const step = b - a > 3 ? 1 : 0.5;
+    return Array.from({ length: Math.round((b - a) / step) + 1 }, (_, i) => a + i * step);
+  };
+  return (
+    <div style={{ minWidth: 0 }}>
+      {head(`${title} · now ${now.phase}`)}
+      <ResponsiveContainer width="100%" height={240}>
+        <ScatterChart margin={{ top: 8, right: 16, bottom: 14, left: 0 }}>
+          <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" />
+          {zone('downturn / repair', PHASE_COLOR.downturn, x0, x1, S_HI, y1, 'insideTopLeft')}
+          {zone('recovery', PHASE_COLOR.recovery, x0, 0, y0, S_HI, 'insideBottomLeft')}
+          {zone('expansion', PHASE_COLOR.expansion, 0, B_LATE, y0, S_HI, 'insideBottomLeft')}
+          {zone('late', PHASE_COLOR['late-cycle'], B_LATE, x1, y0, S_HI, 'insideBottomLeft')}
+          <XAxis type="number" dataKey="x" domain={[x0, x1]} ticks={ticks(x0, x1)} tick={axisTick} stroke={COLORS.border} tickFormatter={(v: number) => v.toFixed(1)}
+            label={{ value: 'build-up (B)', position: 'insideBottom', offset: -8, fontSize: 9, fill: COLORS.textSecondary }} />
+          <YAxis type="number" dataKey="y" domain={[y0, y1]} ticks={ticks(y0, y1)} tick={axisTick} stroke={COLORS.border} width={48} tickFormatter={(v: number) => v.toFixed(1)}
+            label={{ value: 'stress (S)', angle: -90, position: 'insideLeft', offset: 4, fontSize: 9, fill: COLORS.textSecondary }} />
+          <ReferenceLine y={S_HI} stroke={PHASE_COLOR.downturn} strokeDasharray="3 3" strokeOpacity={0.6} />
+          <ReferenceLine x={0} stroke={COLORS.borderBright} strokeDasharray="3 3" />
+          <ReferenceLine x={B_LATE} stroke={PHASE_COLOR['late-cycle']} strokeDasharray="3 3" strokeOpacity={0.6} />
+          <Tooltip cursor={false} content={({ active, payload }) => {
+            const p = active ? (payload?.[0]?.payload as PathPoint | undefined) : undefined;
+            return p ? (
+              <TooltipShell title={p.q}>
+                <div>build-up {signed(p.x)} · stress {signed(p.y)}</div>
+                <div style={{ color: PHASE_COLOR[p.phase] ?? COLORS.textPrimary }}>{p.phase}</div>
+              </TooltipShell>
+            ) : null;
+          }} />
+          <Scatter data={points} line={{ stroke: COLORS.textSecondary, strokeOpacity: 0.45, strokeWidth: 1.1 }}
+            shape={(props: unknown) => <PathDot {...(props as object)} />} isAnimationActive={false} />
+        </ScatterChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 export default function CreditCycleWatchPanel() {
   const { data, isLoading } = useQuery({ queryKey: ['macroViews'], queryFn: () => getMacroViews().then((r) => r.data), staleTime: 15 * 60_000 });
   const [sel, setSel] = useState<string | null>(null);
   const [leadCycle, setLeadCycle] = useState<'household' | 'corporate'>('household');
+  const [pathRange, setPathRange] = useState<PathRange>('10Y');
   const ct = (data as (typeof data & { cycle_triggers?: CycleTriggers }) | undefined)?.cycle_triggers;
   const meth = data?.methodology?.cycle_triggers;
 
@@ -188,6 +284,25 @@ export default function CreditCycleWatchPanel() {
             </div>
           )}
         </div>
+
+        {pick && ct.history && (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+              {head(`${pick.name} · path through the cycle · stress vs build-up, quarterly`)}
+              <RangeToggle options={PATH_OPTIONS} value={pathRange} onChange={setPathRange} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+              {(['corporate', 'household'] as const).map((cyc) => (
+                <CyclePath key={cyc} title={cyc} points={pathFor(ct.history?.[`${pick.country}|${cyc}`], pathRange)} />
+              ))}
+            </div>
+            <div className="muted" style={{ fontSize: 9, lineHeight: 1.5 }}>
+              Each dot is a quarter, coloured by the phase called then, faded oldest to newest; the outlined dot is now. Stress at or above {S_HI} is
+              downturn (stress rising) or repair (falling); below it, build-up sets recovery (&lt;0), expansion or late-cycle (≥{B_LATE}).
+              Click a country in the table to switch. Scores use full-history z-scores, so past positions are in-sample.
+            </div>
+          </div>
+        )}
 
         <div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
