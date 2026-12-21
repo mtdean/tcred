@@ -144,7 +144,3 @@ docs/      INDICATORS.md · ABS_SPREADS.md · OPERATIONS.md · API.md · screens
 - Some news sites block automated fetching or have no RSS; the feed-health modal lists them.
 - Display name is `<TCRED>`; folder names and the launchd labels (`com.situationmonitor.*`) are
   functional only.
-
-## License
-
-MIT © 2026 Tucker Dean (no LICENSE file is committed yet)
