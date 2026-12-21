@@ -6,8 +6,8 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from cache import db
 from data import percentiles
+from tests import seed
 
 
 NOW = "2026-05-29T12:00:00+00:00"
@@ -15,7 +15,7 @@ NOW = "2026-05-29T12:00:00+00:00"
 
 def _seed(series_id, date_value_pairs):
     for d, v in date_value_pairs:
-        db.upsert_metric({
+        seed.upsert_metric({
             "series_id": series_id, "label": series_id, "category": "x",
             "date": d, "value": v, "fetched_at": NOW,
         })
@@ -100,7 +100,7 @@ class TestPercentilesRoute:
             ((today - timedelta(days=1)).isoformat(), 2.0),
             (today.isoformat(), 3.0),
         ]:
-            db.upsert_metric({
+            seed.upsert_metric({
                 "series_id": "X", "label": "x", "category": "rates",
                 "date": d, "value": v, "fetched_at": NOW,
             })

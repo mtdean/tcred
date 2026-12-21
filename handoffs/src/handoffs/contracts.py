@@ -344,6 +344,9 @@ def validate(name: str, location: Path | None = None, **kw) -> list[str]:
     loc = Path(location) if location is not None else _path(name)
     if name == "macrobot_bundle":
         return validate_bundle_dir(loc, **kw)
+    if name == "tcred_store":
+        from handoffs.store import validate_store
+        return validate_store(loc)
     fn = _DOC_VALIDATORS.get((name, None))
     if fn is None:
         raise KeyError(f"no validator for {name!r}")

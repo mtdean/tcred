@@ -12,7 +12,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PY="${PYTHON:-python3}"
 PROJECTS=("$@")
-[ ${#PROJECTS[@]} -eq 0 ] && PROJECTS=(situation-monitor macrobot corp-credit oil-and-gas)
+[ ${#PROJECTS[@]} -eq 0 ] && PROJECTS=(tcred-data situation-monitor macrobot corp-credit oil-and-gas)
 
 "$PY" -c 'import sys; assert sys.version_info >= (3, 11), "Python 3.11+ required"'
 
@@ -22,7 +22,7 @@ for p in "${PROJECTS[@]}"; do
     situation-monitor)
       "$ROOT/situation-monitor/scripts/setup.sh" --no-prompt --dev
       ;;
-    macrobot|corp-credit|oil-and-gas)
+    tcred-data|macrobot|corp-credit|oil-and-gas)
       venv="$ROOT/$p/.venv"
       [ -x "$venv/bin/python" ] || "$PY" -m venv "$venv"
       "$venv/bin/python" -m pip install --quiet --upgrade pip
@@ -36,5 +36,5 @@ for p in "${PROJECTS[@]}"; do
   esac
 done
 
-echo "done. Scheduled jobs: see each project's README (corp-credit/oil-and-gas scripts/install_launchd.sh,"
+echo "done. Scheduled jobs: see each project's README (tcred-data/corp-credit/oil-and-gas scripts/install_launchd.sh,"
 echo "macrobot scripts/launchd/install.sh, situation-monitor scripts/install_service.sh)."

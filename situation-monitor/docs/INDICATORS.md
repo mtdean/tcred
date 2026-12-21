@@ -5,7 +5,7 @@ the raw FRED/market feeds. Each entry gives the construction, the exact public d
 source, update cadence, documented predictive value, and caveats. Verified May 2026.
 
 **Legend** — Build status of each indicator in this repo:
-- ✅ **live** — wired in (`data/indicators.py` or `config/data_sources.yaml`), pulling now
+- ✅ **live** — wired in (`tcred-data/src/tcreddata/indicators.py` or `tcred-data/config/data_sources.yaml`), pulling now
 - 🔧 **roadmap** — researched and specced below, not yet wired
 - ⚠️ **correction** — fixes a wrong series ID / formula / framing from the original notes
 
@@ -239,14 +239,14 @@ Discovered while going wide. Prioritized; all free.
 **ABS new-issue spread tracker** (`backend/data/abs_pricing.py`, shares the EDGAR job + `POST /api/abs/pricing/refresh`):
 per-tranche spreads in the `abs_pricing` table, segment-tagged across six segments (subprime/prime auto, equipment, credit card, student loan, floorplan). `GET /api/abs/pricing`, `GET /api/abs/spread-momentum`, `GET /api/abs/spread-momentum/deltas` (per segment+seniority momentum Δ vs prior deal, with rolling z-score).
 
-**New FRED series** (`config/data_sources.yaml`):
+**New FRED series** (`tcred-data/config/data_sources.yaml`):
 `T10Y3M`, `SAHMREALTIME`, `SAHMCURRENT`, `DRTSCLCC`, `STDSAUTO`, `TDSP`, `CDSP`, `MDSP`, `ANFCI`, `WEI`, `TEMPHELPS`, `JTSQUR`, `PERMIT`, `TCMDO`, `GDP`.
 
 All surface through the existing `GET /api/fred/latest` and `GET /api/fred/history/{series_id}` endpoints (categories `recession_risk`, `delinquency_flow`, `credit`).
 
 **Frontend** (`MacroPage` → `DashboardPanels.tsx`): Recession Probability panel overlays all three 12-mo probits; new Consumer Stress (CFSI), Sahm Rule, Near-Term Forward Spread, Credit Impulse, and Flow-into-Delinquency panels.
 
-**corp-credit series** (`plugins/corpcredit.py`, from the sibling `../corp-credit` warehouse; definitions live in corp-credit's `src/corpcredit/models/tcred_export.py`):
+**corp-credit series** (`tcred-data/plugins/corpcredit.py`, from the sibling `../corp-credit` warehouse; definitions live in corp-credit's `src/corpcredit/models/tcred_export.py`):
 - `CC_BDC_NONACCRUAL_REPORTED` / `_FLAGGED` — BDC non-accruals as % of fair value (SEC BDC financial-statement data sets), quarterly.
 - `CC_BDC_DEFAULT_HARD` / `_FLAGGED` — BDC hard-default rate, % / yr: HARD is implied by the non-accrual share the BDCs report (trailing 4Q); FLAGGED is the rate from position-level XBRL non-accrual flags, kept as a diagnostic — flag coverage rose from ~10 % to ~100 % of reported non-accruals in 2025H2-2026, so its 2026 jump is a disclosure change, not stress (corrected 2026-12-20).
 - `CC_FJC_CH11`, `CC_FJC_CH11_GE10M`, `CC_FJC_CH7` — business bankruptcy filings per month (Federal Judicial Center IDB).

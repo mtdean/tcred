@@ -10,7 +10,7 @@ class Handoff:
     label: str
     producer: str                  # repo directory name under the workspace
     consumers: tuple[str, ...]
-    kind: str                      # "file" | "dir"
+    kind: str                      # "file" | "dir" | "sqlite"
     env_var: str                   # overrides the location (kept from before this package existed)
     default: str                   # relative to the workspace
     max_age_days: int | None       # older than this (by the file's own generated date) is stale
@@ -23,7 +23,7 @@ HANDOFFS: tuple[Handoff, ...] = (
         name="macrobot_bundle",
         label="macrobot forecast bundle",
         producer="macrobot",
-        consumers=("situation-monitor",),
+        consumers=("tcred-data", "situation-monitor"),   # tcred-data ingests; the dashboard reads the views JSON
         kind="dir",
         env_var="MACRO_FORECASTS_DIR",
         default="macrobot/data/forecasts",
@@ -35,7 +35,7 @@ HANDOFFS: tuple[Handoff, ...] = (
         name="corpcredit_series",
         label="corp-credit series export",
         producer="corp-credit",
-        consumers=("situation-monitor",),
+        consumers=("tcred-data",),
         kind="file",
         env_var="CORPCREDIT_EXPORT",
         default="corp-credit/data/dashboard_export/tcred_series.json",
@@ -54,6 +54,18 @@ HANDOFFS: tuple[Handoff, ...] = (
         max_age_days=400,                     # the Fed publishes supervisory scenarios once a year
         schema="macro_scenario_paths/1",
         cadence="manual (scripts/export_scenarios_for_corpcredit.py), yearly with the Fed scenarios",
+    ),
+    Handoff(
+        name="tcred_store",
+        label="tcred data store (SQLite)",
+        producer="tcred-data",
+        consumers=("situation-monitor",),
+        kind="sqlite",
+        env_var="MONITOR_DB_PATH",
+        default="tcred-data/data/monitor.db",
+        max_age_days=2,
+        schema="tcred_store/1 (handoffs.store)",
+        cadence="continuous: tcred-data's scheduler (feeds hourly, FRED/markets daily, ...)",
     ),
 )
 

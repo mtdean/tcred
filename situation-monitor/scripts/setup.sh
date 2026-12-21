@@ -155,4 +155,5 @@ else
 fi
 echo "  Dashboard:             http://localhost:8000"
 echo "  Deep history (optional, slow): scripts/backfill_history.sh"
-echo "  Add your own data sources:     plugins/README.md"
+echo "  Data feeds run in tcred-data:  ../scripts/setup_all.sh tcred-data && ../tcred-data/scripts/install_launchd.sh"
+echo "  Add your own data sources:     ../tcred-data/plugins/README.md"

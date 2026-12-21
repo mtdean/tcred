@@ -22,6 +22,15 @@ def _generated_and_version(h: Handoff, loc: Path) -> tuple[date | None, str | No
     """The producer's own date stamp and schema version (falls back to file mtime for the date)."""
     f = loc / "tcred_manifest.json" if h.kind == "dir" else loc
     gen, ver = None, None
+    if h.kind == "sqlite":
+        from handoffs import store
+        last = store.last_success(loc)
+        try:
+            gen = date.fromisoformat(last[:10]) if last else None
+        except ValueError:
+            gen = None
+        ver = _store_version(loc)
+        return gen, ver
     try:
         if h.name == "macrobot_bundle":
             ver = json.loads(f.read_text()).get("tcred_schema_version")
@@ -36,6 +45,19 @@ def _generated_and_version(h: Handoff, loc: Path) -> tuple[date | None, str | No
     if gen is None and f.exists():
         gen = datetime.fromtimestamp(f.stat().st_mtime).date()
     return gen, ver
+
+
+def _store_version(loc: Path) -> str | None:
+    import sqlite3
+    try:
+        conn = sqlite3.connect(f"file:{loc}?mode=ro", uri=True, timeout=10)
+        try:
+            row = conn.execute("SELECT value FROM meta WHERE key = 'store_schema_version'").fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+    return f"tcred_store/{row[0]}" if row else None
 
 
 def status(name: str, today: date | None = None) -> dict:

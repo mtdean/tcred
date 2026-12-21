@@ -6,67 +6,16 @@ Uses fredapi library; falls back to raw requests if not installed.
 """
 
 import bisect
+
 import logging
-from datetime import date as date_cls, datetime, timedelta, timezone
+
+from datetime import date as date_cls, timedelta
+
 from typing import Optional
 
-from config import load_data_sources, settings
-from cache.db import upsert_metric
+
 
 logger = logging.getLogger(__name__)
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-def fetch_fred_series() -> int:
-    """Fetch all configured FRED series. Returns count of data points stored."""
-    if not settings.FRED_API_KEY:
-        logger.warning("FRED_API_KEY not set — skipping FRED fetch")
-        return 0
-
-    try:
-        from fredapi import Fred
-        fred = Fred(api_key=settings.FRED_API_KEY)
-    except ImportError:
-        logger.error("fredapi not installed — run: pip install fredapi")
-        return 0
-
-    cfg = load_data_sources()
-    series_list = cfg.get("fred_series", [])
-    now = _now()
-    count = 0
-
-    for s in series_list:
-        series_id = s["id"]
-        label = s["label"]
-        category = s["category"]
-
-        try:
-            data = fred.get_series(series_id, observation_start="2015-01-01")
-            data = data.dropna()
-
-            for date, value in data.items():
-                upsert_metric(
-                    {
-                        "series_id": series_id,
-                        "label": label,
-                        "category": category,
-                        "date": str(date.date()),
-                        "value": float(value),
-                        "fetched_at": now,
-                    }
-                )
-                count += 1
-
-            logger.info(f"FRED [{series_id}] — {len(data)} observations stored")
-
-        except Exception as e:
-            logger.error(f"FRED [{series_id}] error: {e}")
-
-    return count
-
 
 def get_latest_fred_values() -> list[dict]:
     """Return most recent value for each configured FRED series (from DB)."""
@@ -87,7 +36,6 @@ def get_latest_fred_values() -> list[dict]:
         ).fetchall()
     return [dict(r) for r in rows]
 
-
 def get_series_history(series_id: str, limit: int = 120) -> list[dict]:
     """Return time series for a specific FRED series."""
     from cache.db import get_conn
@@ -102,7 +50,6 @@ def get_series_history(series_id: str, limit: int = 120) -> list[dict]:
             (series_id, limit),
         ).fetchall()
     return [dict(r) for r in reversed(rows)]
-
 
 # Tenor → FRED series for the Treasury forward-curve panel.
 # Order matters: this is the x-axis order on the chart.
@@ -121,8 +68,8 @@ FORWARD_CURVE_TENORS: list[tuple[str, str]] = [
 
 # Treasury yields are daily; ~21 trading days/month.
 _OBS_6MO = 126
-_OBS_1YR = 252
 
+_OBS_1YR = 252
 
 def get_forward_curve() -> dict:
     """
@@ -187,13 +134,14 @@ def get_forward_curve() -> dict:
         "as_of": as_of,
     }
 
-
 # SOFR rates panel: 1M / 3M from FRED averages, 1Y computed from the SOFR Index.
 _SOFR_1M = "SOFR30DAYAVG"
-_SOFR_3M = "SOFR90DAYAVG"
-_SOFR_INDEX = "SOFRINDEX"
-_SOFR_DAYCOUNT = 360.0  # SOFR averages use an ACT/360 convention.
 
+_SOFR_3M = "SOFR90DAYAVG"
+
+_SOFR_INDEX = "SOFRINDEX"
+
+_SOFR_DAYCOUNT = 360.0  # SOFR averages use an ACT/360 convention.
 
 def _compounded_sofr_1y(
     idx_dates: list[str],
@@ -216,7 +164,6 @@ def _compounded_sofr_1y(
     if not start_value or days <= 0:
         return None
     return (end_value / start_value - 1.0) * (_SOFR_DAYCOUNT / days) * 100.0
-
 
 def get_sofr_rates(limit: int = 300) -> list[dict]:
     """

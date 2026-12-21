@@ -8,6 +8,7 @@ import pytest
 
 from cache import db
 from data import scorecard
+from tests import seed
 
 NOW = "2026-09-18T12:00:00+00:00"
 
@@ -58,7 +59,7 @@ class TestCompute:
 
     def test_trust_aggregate_included(self, db_conn):
         for i, period in enumerate(["2026-06-30", "2026-07-31", "2026-08-31"]):
-            db.upsert_trust_performance({
+            seed.upsert_trust_performance({
                 "accession_no": f"acc-{i}", "cik": 1,
                 "trust_name": "CHASE ISSUANCE TRUST", "segment": "credit_card",
                 "period_end": period, "filed_at": period,
@@ -77,3 +78,40 @@ class TestCompute:
         out = scorecard.compute_consumer_scorecard()
         assert out["indicators"] == []
         assert out["composite_stress"] is None
+
+
+# ─── Scorecard derived series (spread / ratio) ───────────────────────────────
+class TestScorecardDerived:
+    def _seed(self, conn, sid, pairs):
+        for d, v in pairs:
+            conn.execute(
+                "INSERT OR REPLACE INTO metrics (series_id, date, value, label, category, fetched_at) "
+                "VALUES (?, ?, ?, ?, 'x', '2026-09-18')", (sid, d, v, sid),
+            )
+        conn.commit()
+
+    def test_spread_of(self, db_conn):
+        from data import scorecard
+        self._seed(db_conn, "CCC", [("2026-09-01", 10.0), ("2026-09-02", 11.0)])
+        self._seed(db_conn, "B", [("2026-09-01", 4.0), ("2026-09-02", 4.5)])
+        spec = {"id": "X", "label": "x", "unit": "bp", "orient": +1,
+                "trend_obs": 1, "scale": 100, "spread_of": ["CCC", "B"]}
+        with db.get_conn() as conn:
+            vals = scorecard._spec_values(conn, spec)
+        assert vals == [("2026-09-01", 600.0), ("2026-09-02", 650.0)]
+
+    def test_ratio_of(self, db_conn):
+        from data import scorecard
+        self._seed(db_conn, "JBBB", [("2026-09-01", 47.0)])
+        self._seed(db_conn, "JAAA", [("2026-09-01", 50.0)])
+        spec = {"id": "R", "label": "r", "unit": "", "orient": -1,
+                "trend_obs": 1, "ratio_of": ["JBBB", "JAAA"]}
+        with db.get_conn() as conn:
+            vals = scorecard._spec_values(conn, spec)
+        assert vals == [("2026-09-01", 0.94)]
+
+    def test_smb_and_leveraged_compute(self, fresh_db):
+        from data import scorecard
+        # empty DB → empty scorecards, no crash
+        assert scorecard.compute_smb_scorecard()["indicators"] == []
+        assert scorecard.compute_leveraged_scorecard()["indicators"] == []

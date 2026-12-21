@@ -11,7 +11,8 @@ import pytest
 from cache import db
 from data import desk_engine as de
 from data import desks as dk
-from data.sources import store_series
+from tests.seed import store_series
+from tests import seed
 
 
 def _months_back(n: int) -> list[str]:
@@ -31,10 +32,10 @@ def _seed(series_id: str, category: str, values: list[float]) -> list[str]:
 
 def _article(id_, title, summary="", score=5, hours_ago=2):
     ts = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
-    db.upsert_article({"id": id_, "feed_name": "Feed", "feed_category": "macro", "title": title,
+    seed.upsert_article({"id": id_, "feed_name": "Feed", "feed_category": "macro", "title": title,
                        "snippet": summary, "url": f"https://x/{id_}", "published_at": ts,
                        "fetched_at": ts})
-    db.update_article_relevance(id_, score, "[]")
+    seed.update_article_relevance(id_, score, "[]")
 
 
 # ─── Catalog & routing ──────────────────────────────────────────────────────

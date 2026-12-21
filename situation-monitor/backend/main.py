@@ -1,6 +1,7 @@
 """
 situation-monitor/backend/main.py
 FastAPI application — serves the dashboard API and static frontend.
+Reads the store tcred-data writes; never fetches data itself.
 Run: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 """
 
@@ -34,11 +35,9 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Startup: run feed health checks and kick off background scheduler."""
+    """Startup: the dashboard's own jobs (digest, briefings, alerts, movers).
+    Data feeds are fetched by tcred-data, a separate service."""
     logger.info("Starting Situation Monitor...")
-    from data.feeds import backfill_source_types
-
-    backfill_source_types()
     await start_scheduler()
     yield
     logger.info("Shutting down...")

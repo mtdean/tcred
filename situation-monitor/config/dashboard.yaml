@@ -1,0 +1,27 @@
+# Dashboard-side configuration (analysis jobs). The data feeds' configuration (FRED series, tickers,
+# feeds, source cadences, publisher tiers) lives in tcred-data/config/; the dashboard reads the catalog
+# sections it needs from there read-only (config.load_data_sources merges both, this file wins).
+
+# Scheduled morning brief: generates the AM digest (same one as the Home
+# DIGEST panel) and pushes it to your phone via ntfy (needs NTFY_TOPIC in
+# .env; without it the digest still generates, just no push). Time is
+# server-local. Uses one small Claude call per morning.
+daily_brief:
+  enabled: true
+  hour: 7
+  minute: 5
+  push: true
+  watchlist_hits: true     # append new watchlist matches (last 24h) to the push
+  watchlist_verify: true   # Claude entity check on new matches first (few tokens)
+
+# Weekly analyst briefing: seven desks + evaluator over the full period lens
+# (~2 min, ~$1.40). Pushes only when the evaluator raises a NEW or ESCALATED
+# warn-level watch item — via the desk_new_warning rule in config/alerts.yaml
+# (quiet hours / daily cap / cooldown apply). Local time.
+weekly_briefing:
+  enabled: true
+  day_of_week: mon
+  hour: 7
+  minute: 30
+  alert_new_warnings: true
+  email: true              # email the briefing (Gmail SMTP; recipient = BRIEFING_EMAIL_TO or GMAIL_ADDRESS in .env)

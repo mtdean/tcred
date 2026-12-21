@@ -13,6 +13,7 @@ from handoffs.locate import config_dir, path, workspace
 from handoffs.registry import HANDOFFS, Handoff, get
 from handoffs.secrets import load_shared_env, shared_env_path
 from handoffs.status import status, status_all
+from handoffs import store
 from handoffs.contracts import (
     BUNDLE_SCHEMA_MAJOR,
     SCENARIO_SCHEMA,
@@ -24,6 +25,7 @@ from handoffs.contracts import (
 )
 
 __all__ = [
+    "store",
     "HANDOFFS", "Handoff", "get", "path", "workspace", "config_dir",
     "validate", "check", "check_doc", "ContractError", "status", "status_all",
     "load_shared_env", "shared_env_path",

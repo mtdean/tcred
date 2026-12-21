@@ -8,7 +8,6 @@ import hashlib
 
 import pytest
 
-from cache import db
 from data import entities
 
 NOW = "2026-09-18T12:00:00+00:00"

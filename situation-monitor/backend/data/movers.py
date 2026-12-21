@@ -171,17 +171,22 @@ def record_prints() -> int:
 # ── Series loading ───────────────────────────────────────────────────────────
 
 _cache_lock = threading.Lock()
-_cache: dict = {"at": 0.0, "data": None}
-# The scan costs ~1s, so hold it for a few minutes; the scheduler clears it
-# whenever a job lands new data (scheduler._instrument).
+_cache: dict = {"at": 0.0, "data": None, "stamp": None}
+# The scan costs ~1s, so hold it for a few minutes. tcred-data stamps
+# meta.data_changed_at whenever a job lands new rows; a moved stamp drops the
+# cache at once (the data service runs in another process, so it can't call
+# clear_cache() itself).
 _CACHE_TTL = 300.0
+DATA_CHANGED_KEY = "data_changed_at"
 
 
 def _load_all() -> dict[str, dict]:
     """{series_id: {label, category, points: [(date, value), ...] ascending}}.
     One scan of `metrics` (~160k rows), memoised (see _CACHE_TTL)."""
+    stamp = db.get_meta(DATA_CHANGED_KEY)
     with _cache_lock:
-        if _cache["data"] is not None and time.monotonic() - _cache["at"] < _CACHE_TTL:
+        if (_cache["data"] is not None and _cache["stamp"] == stamp
+                and time.monotonic() - _cache["at"] < _CACHE_TTL):
             return _cache["data"]
     out: dict[str, dict] = {}
     with db.get_conn() as conn:
@@ -197,13 +202,13 @@ def _load_all() -> dict[str, dict]:
             s["label"], s["category"] = r["label"], r["category"]
             s["points"].append((r["date"], float(r["value"])))
     with _cache_lock:
-        _cache.update(at=time.monotonic(), data=out)
+        _cache.update(at=time.monotonic(), data=out, stamp=stamp)
     return out
 
 
 def clear_cache() -> None:
     with _cache_lock:
-        _cache.update(at=0.0, data=None)
+        _cache.update(at=0.0, data=None, stamp=None)
 
 
 def _summarize(series_id: str, s: dict) -> dict:

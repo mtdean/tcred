@@ -240,12 +240,31 @@ def freshness_report() -> dict:
 
 
 def handoff_freshness() -> list[dict]:
-    """Files the sibling projects hand us (macrobot bundle, corp-credit export) plus the one we
-    only watch (macrobot → corp-credit scenarios): location, age, schema, contract problems."""
+    """What the dashboard depends on: the data service itself, the store it writes, the files the
+    sibling projects hand over (macrobot bundle, corp-credit export) and the one we only watch
+    (macrobot → corp-credit scenarios): location, age, schema, contract problems."""
     import handoffs
 
+    rows = [data_service_status()]
     try:
-        return handoffs.status_all()
+        rows += handoffs.status_all()
     except Exception as e:  # noqa: BLE001 — a broken config file must not take down the report
-        return [{"name": "handoffs", "label": "hand-off config", "status": "invalid",
-                 "problems": [f"{type(e).__name__}: {e}"]}]
+        rows.append({"name": "handoffs", "label": "hand-off config", "status": "invalid",
+                     "problems": [f"{type(e).__name__}: {e}"]})
+    return rows
+
+
+def data_service_status() -> dict:
+    """tcred-data's control API, as a hand-off row: down = no refreshes and nothing new arriving."""
+    from config import settings
+    from data.data_service import health
+
+    h = health()
+    return {
+        "name": "tcred_data_service", "label": "tcred-data service", "producer": "tcred-data",
+        "consumers": ["situation-monitor"], "path": settings.DATA_SERVICE_URL, "cadence": "always on (launchd)",
+        "schema_expected": None, "max_age_days": None, "exists": h is not None, "generated": None,
+        "age_days": None, "schema": None,
+        "problems": [] if h else ["not reachable: start it with launchctl kickstart -k gui/$(id -u)/com.tcred.data"],
+        "status": "ok" if h else "missing",
+    }

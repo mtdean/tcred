@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import pytest
 
-from cache import db
 from data import clo
+from tests import seed
 
 
 NOW = "2026-05-29T12:00:00+00:00"
@@ -22,7 +22,7 @@ NOW = "2026-05-29T12:00:00+00:00"
 
 def _seed_etf(series_id: str, points: list[tuple[str, float]]) -> None:
     for d, v in points:
-        db.upsert_metric({
+        seed.upsert_metric({
             "series_id": series_id, "label": series_id, "category": "market",
             "date": d, "value": v, "fetched_at": NOW,
         })
@@ -30,7 +30,7 @@ def _seed_etf(series_id: str, points: list[tuple[str, float]]) -> None:
 
 def _seed_edgar(accession_no: str, asset_class: str, description: str,
                 company_name: str = "X", filed_at: str = "2026-05-28") -> None:
-    db.upsert_edgar_filing({
+    seed.upsert_edgar_filing({
         "accession_no": accession_no, "company_name": company_name,
         "form_type": "424B5", "filed_at": filed_at,
         "description": description, "url": f"https://sec.gov/{accession_no}",

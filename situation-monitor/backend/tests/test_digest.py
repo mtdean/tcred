@@ -14,8 +14,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from cache import db
 from data import digest as d
+from tests import seed
 
 
 NOW = "2026-05-29T12:00:00+00:00"
@@ -30,7 +30,7 @@ def _seed_article(
     category: str = "macro",
     snippet: str = "snippet body",
 ) -> None:
-    db.upsert_article({
+    seed.upsert_article({
         "id": aid,
         "feed_name": "X Feed",
         "feed_category": category,
@@ -42,7 +42,7 @@ def _seed_article(
     })
     if score is not None:
         # update_article_relevance expects JSON-encoded tags.
-        db.update_article_relevance(aid, score, "[]")
+        seed.update_article_relevance(aid, score, "[]")
 
 
 # ─── _fetch_window ────────────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-// Charts for pluggable data sources (backend/data/sources.py). Any source that
+// Charts for pluggable data sources (tcred-data/src/tcreddata/sources.py, listed via the store's source_catalog). Any source that
 // declares a `panel` gets one here with no frontend code — its series come
 // from the shared metrics table via the same hook as the hand-built panels.
 

@@ -481,5 +481,5 @@ points: its `README.md`, `docs/HANDOFF.md` (status and open items), `docs/design
   complement to `corporate_coverage`'s QFR aggregates.
 - **Boundary.** Read its Parquet files or a read-only DuckDB connection; never import `corpcredit` and never
   write into its `data/`. Both repos export to TCRED independently: corp-credit through
-  `situation-monitor/plugins/corpcredit.py` (`CC_*` series), macrobot through `reporting/tcred.py`. The same
+  `tcred-data/plugins/corpcredit.py` (`CC_*` series), macrobot through `reporting/tcred.py`. The same
   public series (for example FRED HY OAS, SLOOS) exist in both; neither is the master copy.

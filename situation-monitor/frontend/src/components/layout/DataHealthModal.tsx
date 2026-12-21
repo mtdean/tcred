@@ -87,7 +87,7 @@ export default function DataHealthModal({ open, onOpenChange, report }: Props) {
 
           <div style={{ padding: 10 }}>
             {handoffs.length > 0 && (
-              <Section title="Hand-offs — files the sibling projects write, checked against their contracts">
+              <Section title="Hand-offs — the data service, its store and the sibling projects’ files, checked against their contracts">
                 <table className="data-table">
                   <thead>
                     <tr>

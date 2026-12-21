@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+# the store, its backups, caches and drop folders (data/kbra/presales, data/cache, ...)
+data/
+logs/

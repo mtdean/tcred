@@ -14,9 +14,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from cache import db
 from data import watchlists as wl
 from data import watchlist_verify as wv
+from tests import seed
 
 
 NOW = "2026-09-01T12:00:00+00:00"
@@ -51,12 +51,12 @@ def stub_client(monkeypatch):
 
 
 def _seed_article(id_, title, score=4):
-    db.upsert_article({
+    seed.upsert_article({
         "id": id_, "feed_name": "Feed", "feed_category": "credit",
         "title": title, "snippet": "s", "url": f"https://x/{id_}",
         "published_at": "2026-08-31T10:00:00+00:00", "fetched_at": NOW,
     })
-    db.update_article_relevance(id_, score, "[]")
+    seed.update_article_relevance(id_, score, "[]")
 
 
 def _make_watchlist(keywords=("Ares",)):

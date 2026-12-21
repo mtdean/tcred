@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 
 from cache import db
 from data import freshness
+from tests import seed
 
 
 NOW = "2026-05-29T12:00:00+00:00"
 
 
 def _seed(series_id, latest_date, value=1.0):
-    db.upsert_metric({
+    seed.upsert_metric({
         "series_id": series_id, "label": series_id, "category": "x",
         "date": latest_date, "value": value, "fetched_at": NOW,
     })

@@ -7,20 +7,21 @@ trip), and the /api/briefings/* routes.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 import pytest
 
 from cache import db
 from data import analyst, analyst_tools
+from tests import seed
 
 
 NOW = "2026-05-29T12:00:00+00:00"
 
 
 def _seed_metric(series_id, date, value, label="x", category="rates"):
-    db.upsert_metric({
+    seed.upsert_metric({
         "series_id": series_id, "label": label, "category": category,
         "date": date, "value": value, "fetched_at": NOW,
     })
@@ -74,7 +75,7 @@ class TestEdgarAndRegulatory:
     def test_edgar_recent_counts_and_groups(self, fresh_db):
         today = datetime.now(timezone.utc).date().isoformat()
         for cls in ("auto loan", "auto loan", "credit card"):
-            db.upsert_edgar_filing({
+            seed.upsert_edgar_filing({
                 "accession_no": f"a-{cls}-{today}-{cls.replace(' ', '_')}-x",
                 "company_name": "X", "form_type": "424B5",
                 "filed_at": today, "description": "", "url": "u",
@@ -161,7 +162,7 @@ class TestToolDispatch:
         assert out["observations"][0]["date"] == "2025-05-01"
 
     def test_get_abs_spread_series_all_bucket(self, fresh_db):
-        db.upsert_abs_tranche({
+        seed.upsert_abs_tranche({
             "id": "x1", "accession_no": "a1", "edgar_url": "u",
             "filing_date": "2026-05-01", "class_name": "A-2",
             "asset_class": "prime_auto_loan", "parse_confidence": "high",
@@ -176,7 +177,7 @@ class TestToolDispatch:
     def test_get_recent_filings_filters_asset_class(self, fresh_db):
         today = datetime.now(timezone.utc).date().isoformat()
         for i, cls in enumerate(("auto loan", "credit card")):
-            db.upsert_edgar_filing({
+            seed.upsert_edgar_filing({
                 "accession_no": f"acc-{i}", "company_name": "X",
                 "form_type": "424B5", "filed_at": today, "description": "",
                 "url": "u", "asset_class": cls, "issuance_type": "debt",
@@ -195,12 +196,12 @@ class TestToolDispatch:
         assert out["observations"][-1]["close"] == 510.0
 
     def test_search_articles(self, fresh_db):
-        db.upsert_article({
+        seed.upsert_article({
             "id": "a1", "feed_name": "Bloomberg", "feed_category": "macro",
             "title": "t", "snippet": "s", "url": "u",
             "published_at": "2026-05-28T10:00:00+00:00", "fetched_at": NOW,
         })
-        db.update_article_relevance("a1", 5, "[]")
+        seed.update_article_relevance("a1", 5, "[]")
         # Explicit wide window — same date-rot guard as above.
         out = analyst_tools._tool_search_articles(
             min_score=4, category="macro", days_back=3650

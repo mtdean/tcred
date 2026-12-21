@@ -1,6 +1,5 @@
 """Sanity check that the test harness wires up cleanly."""
 
-import sqlite3
 
 
 def test_db_path_is_redirected(fresh_db):

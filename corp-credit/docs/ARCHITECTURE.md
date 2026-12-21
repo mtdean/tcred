@@ -49,7 +49,7 @@ desk's loan books.
          ▼                                          ▼                                          ▼
  data/parquet/models/*.json|parquet       data/dashboard_export/*.json                 docs/*.md (generated)
  (pik_study, backtest_bdc, …)             tcred_series.json → situation-monitor        data_dictionary, source_reference,
-                                          plugins/corpcredit.py (CC_* series);           backtest, priors_evidence
+                                          tcred-data/plugins/corpcredit.py (CC_*);           backtest, priors_evidence
                                           watchlist.json (desk names, confidential)
 ```
 
@@ -180,7 +180,7 @@ These are operational. The source-specific quirks are in each card's docstring.
 `docs/HANDOFF.md` has the full "Related repositories" table.
 
 - **situation-monitor (TCRED):** the dashboard. It reads `data/dashboard_export/tcred_series.json`
-  via `plugins/corpcredit.py` (set `CORPCREDIT_EXPORT` if the repos are not siblings).
+  via `tcred-data/plugins/corpcredit.py` (set `CORPCREDIT_EXPORT` if the repos are not siblings).
 - **macro-research (macrobot):** macro and international credit-cycle work. It never imports
   corp-credit, and corp-credit never imports it.
   - **One file flows in (2026-12-20):** macrobot's `scenario_paths_for_corpcredit.json`, which

@@ -11,23 +11,24 @@ from datetime import date, datetime, timedelta, timezone
 
 from cache import db
 from data import movers
+from tests import seed
 
 NOW = datetime.now(timezone.utc)
 ISO = NOW.isoformat()
 
 
 def _article(id_, title="t", score=4, category="macro", fetched_at=None, **kw):
-    db.upsert_article({
+    seed.upsert_article({
         "id": id_, "feed_name": "Bloomberg", "feed_category": category,
         "title": title, "snippet": "s", "url": f"https://x/{id_}",
         "published_at": fetched_at or ISO, "fetched_at": fetched_at or ISO,
         "source_type": "news", **kw,
     })
-    db.update_article_relevance(id_, score, json.dumps([]))
+    seed.update_article_relevance(id_, score, json.dumps([]))
 
 
 def _metric(series_id, d, value, category="rates"):
-    db.upsert_metric({
+    seed.upsert_metric({
         "series_id": series_id, "label": series_id, "category": category,
         "date": d, "value": value, "fetched_at": ISO,
     })
@@ -158,7 +159,7 @@ class TestMovers:
         movers.clear_cache()
         today = date.today().isoformat()
         for cls, bps in (("A-2", 66.0), ("C", 160.0)):
-            db.upsert_abs_pricing_tranche({
+            seed.upsert_abs_pricing_tranche({
                 "accession_no": "acc1", "deal_name": "Carvana 2026-P4", "issuer": "Carvana",
                 "segment": "subprime_auto", "pricing_date": today, "class_name": cls,
                 "rating": None, "wal": None, "benchmark": "I-CRV", "spread_bps": bps,
@@ -213,12 +214,6 @@ class TestFreshnessAndOps:
         assert ds["abs_pricing"]["status"] == "missing"
         assert ds["kbra_presales"]["manual"] is True
 
-    def test_edgar_job_stamps_abs_keys(self, fresh_db):
-        from data import scheduler
-
-        scheduler._instrument("edgar", lambda: 3)()
-        assert db.get_meta("last_abs_pricing_refresh")
-        assert db.get_meta("last_abs_424b5_refresh")
 
     def test_trim_log_keeps_tail_on_line_boundary(self, tmp_path):
         from data.log_trim import trim_log
@@ -234,6 +229,9 @@ class TestFreshnessAndOps:
         assert all(len(ln) == 11 for ln in lines)              # no fragment
 
 
+from handoffs import store as _contract  # noqa: E402
+
+
 class TestTriageBaseline:
     def test_marks_old_backlog_read_once(self, fresh_db):
         old = (NOW - timedelta(days=30)).isoformat()
@@ -241,12 +239,12 @@ class TestTriageBaseline:
         _article("recent")
         with db.get_conn() as conn:
             conn.execute("DELETE FROM meta WHERE key = ?", (db.TRIAGE_BASELINE_KEY,))
-            db._triage_baseline(conn)
+            _contract._triage_baseline(conn)
             state = dict(conn.execute("SELECT id, is_read FROM articles").fetchall())
             assert state == {"old": 1, "recent": 0}
             # Second run is a no-op: a later-arriving old article stays unread.
             conn.execute("UPDATE articles SET is_read = 0 WHERE id = 'old'")
-            db._triage_baseline(conn)
+            _contract._triage_baseline(conn)
             assert conn.execute(
                 "SELECT is_read FROM articles WHERE id = 'old'"
             ).fetchone()[0] == 0

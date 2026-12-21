@@ -753,7 +753,7 @@ export interface KbraPresale {
   parsed_at: string | null;
 }
 
-// GET /api/sources — pluggable data sources (backend/data/sources.py).
+// GET /api/sources — pluggable data sources (tcred-data's registry, via the store's source_catalog).
 export interface SourcePanel {
   title: string;
   subtitle: string;

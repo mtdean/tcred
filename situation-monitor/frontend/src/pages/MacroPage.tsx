@@ -260,7 +260,7 @@ export default function MacroPage() {
         </Fragment>
       ))}
 
-      {/* Data-source plugins (plugins/*.py) that declare a panel. */}
+      {/* Data-source plugins (tcred-data/plugins/*.py) that declare a panel. */}
       {cat === 'all' && (
         <PluginSourcePanels header={<SectionLabel>Custom Sources</SectionLabel>} />
       )}

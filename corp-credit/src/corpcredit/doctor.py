@@ -121,7 +121,7 @@ def run(network: bool = True) -> list[dict]:
     out.append(_row("PASS" if logs else "WARN", "daily log", logs[-1].name if logs else "none yet", "check logs/update-*.log after the first 02:30 run"))
     exp = DATA / "dashboard_export" / "tcred_series.json"
     out.append(_row("PASS" if exp.exists() else "WARN", "TCRED export", str(exp.relative_to(ROOT)) if exp.exists() else "missing",
-                    "corpcredit export-tcred; copy plugins/corpcredit.py into the situation monitor; set CORPCREDIT_EXPORT if not sibling repos"))
+                    "corpcredit export-tcred; copy tcred-data/plugins/corpcredit.py into TCRED's data service; set CORPCREDIT_EXPORT if not sibling repos"))
     out.append(_row("PASS" if (DATA / "watchlist.csv").exists() else "WARN", "watchlist", "data/watchlist.csv" if (DATA / "watchlist.csv").exists() else "missing",
                     "create data/watchlist.csv (format: examples/watchlist_example.csv)"))
     return out

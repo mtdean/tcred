@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-import pytest
 
-from cache import db
 from data import issuers
+from tests import seed
 
 
 NOW = "2026-05-30T12:00:00+00:00"
@@ -28,7 +27,7 @@ def _seed_new_issue(
         "fetched_at": NOW,
     }
     row.update(overrides)
-    db.upsert_abs_tranche(row)
+    seed.upsert_abs_tranche(row)
 
 
 def _seed_edgar(accession, company_name, **overrides):
@@ -39,7 +38,7 @@ def _seed_edgar(accession, company_name, **overrides):
         "asset_class": "auto loan", "issuance_type": "debt", "fetched_at": NOW,
     }
     base.update(overrides)
-    db.upsert_edgar_filing(base)
+    seed.upsert_edgar_filing(base)
 
 
 def _seed_article(id_, title, score=4, **overrides):
@@ -52,9 +51,9 @@ def _seed_article(id_, title, score=4, **overrides):
         "fetched_at": NOW,
     }
     row.update(overrides)
-    db.upsert_article(row)
+    seed.upsert_article(row)
     if score is not None:
-        db.update_article_relevance(id_, score, "[]")
+        seed.update_article_relevance(id_, score, "[]")
 
 
 # ─── list_issuers ───────────────────────────────────────────────────────────

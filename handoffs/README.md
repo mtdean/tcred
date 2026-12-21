@@ -1,13 +1,18 @@
 # handoffs
 
 Contracts for the files the sibling projects hand each other. No project imports another; each
-writes files the others read. This package is the one place that says, for every hand-off:
+writes files (or, for tcred-data, a SQLite store) the others read. This package is the one place that says, for every hand-off:
 
 | name | producer → consumer | default location (under the workspace) | stale after | schema |
 |---|---|---|---|---|
-| `macrobot_bundle` | macrobot → situation-monitor | `macrobot/data/forecasts/` (manifest, metrics CSV, views JSON) | 4 days | `tcred_schema_version` 0.x |
-| `corpcredit_series` | corp-credit → situation-monitor | `corp-credit/data/dashboard_export/tcred_series.json` | 2 days | `tcred_series/1` |
+| `macrobot_bundle` | macrobot → tcred-data (+ the dashboard reads the views JSON) | `macrobot/data/forecasts/` (manifest, metrics CSV, views JSON) | 4 days | `tcred_schema_version` 0.x |
+| `corpcredit_series` | corp-credit → tcred-data | `corp-credit/data/dashboard_export/tcred_series.json` | 2 days | `tcred_series/1` |
+| `tcred_store` | tcred-data → situation-monitor | `tcred-data/data/monitor.db` (SQLite; env `MONITOR_DB_PATH`) | 2 days since the last successful job | `tcred_store/1` |
 | `macro_scenarios` | macrobot → corp-credit | `macrobot/data/forecasts/scenario_paths_for_corpcredit.json` | 400 days | `macro_scenario_paths/1` |
+
+The store is a database rather than a file: `handoffs.store` holds its schema, the connection
+settings both processes use, who may write which table (`DATA_TABLES` tcred-data, `APP_TABLES` the
+dashboard, `meta`/`job_runs` shared) and `validate_store`. Both sides call `store.init(path)`.
 
 Producers check what they are about to write (`check_doc`) and raise `ContractError` before writing
 anything. Consumers check what they find (`validate`) and refuse a file that breaks the contract

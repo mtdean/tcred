@@ -20,9 +20,11 @@ the same Wi-Fi (`run.sh` prints the address). `scripts/setup.sh --service` inste
 an always-on service (launchd on macOS, systemd on Linux) — see
 [Running as a service](#running-as-a-service). Re-running `setup.sh` is safe.
 
-The first launch pulls market, FRED, EDGAR and the other feeds automatically. A few
-EDGAR-derived datasets (ABS prospectuses, ABS pricing, BDC holdings) only fetch a recent
-window on schedule; `scripts/backfill_history.sh` pulls their history (30–90 min, optional).
+Data feeds are fetched by a separate service, [`../tcred-data`](../tcred-data/README.md), which writes the
+store this dashboard reads; set it up with `../scripts/setup_all.sh tcred-data` and
+`../tcred-data/scripts/install_launchd.sh`. Its first start pulls market, FRED, EDGAR and the other feeds.
+A few EDGAR-derived datasets (ABS prospectuses, ABS pricing, BDC holdings) only fetch a recent window on
+schedule; `../tcred-data/scripts/backfill_history.sh` pulls their history (30–90 min, optional).
 
 > **You provide three credentials** (all free): an **Anthropic API key**, a **FRED API key**,
 > and an **EDGAR User-Agent** string. The app runs without them, but news scoring, the AI
@@ -87,39 +89,16 @@ ANTHROPIC_API_KEY=...
 EDGAR_USER_AGENT=<TCRED>/0.1 you@email.com
 ```
 
-### Feeds — `config/feeds.yaml`
+### Data feeds — in `../tcred-data`
 
-Two lists, `news_feeds` (RSS) and `newsletter_feeds`:
+Feeds (`config/feeds.yaml`), FRED series, tickers, EDGAR keywords, refresh cadences and publisher tiers
+(`config/data_sources.yaml`), and drop-in data-source plugins (`plugins/`) all live in
+[`../tcred-data`](../tcred-data/README.md) now. This dashboard reads the catalog sections it needs from
+that config read-only, lists sources from the store's `source_catalog`, and sends REFRESH buttons to the
+data service's control API. Its own config is `config/dashboard.yaml` (morning digest, weekly briefing)
+and `config/alerts.yaml`.
 
-```yaml
-- name: "WSJ Markets"
-  url: "https://..."        # "NEEDS_URL" + needs_url: true if unknown
-  category: macro           # macro | credit | fintech | structured_finance | data_science
-  platform: rss             # rss | substack | beehiiv | custom
-  health_check: true
-```
-
-beehiiv feeds use `https://rss.beehiiv.com/feeds/<id>.xml` (find the id in page source).
-
-### Data sources — `config/data_sources.yaml`
-
-- `fred_series` — FRED series (id, label, category, frequency)
-- `market_tickers` — yfinance tickers
-- `edgar` — form types + asset-class keywords
-- `refresh_intervals` — job cadences. `**news_feeds_minutes: 0**` disables automatic
-(token-spending) news classification — see [Token usage](#token-usage).
-- `sources` — turn pluggable sources off or change their cadence, e.g.
-  `cfpb: {enabled: false}` or `trace: {every_hours: 24}`.
-
-### Adding a data source — `plugins/`
-
-Drop a Python file into `plugins/` that fetches data and declares a `SOURCE`; on the next
-restart it is scheduled, refreshable via `POST /api/jobs/run/{id}`, listed at
-`GET /api/sources`, and (if it declares a `panel`) charted on the Macro tab under
-**Custom Sources** — no scheduler, route, or frontend changes. Start from
-`plugins/_example_treasury_rates.py`; the guide is [`plugins/README.md`](plugins/README.md).
-
-### corp-credit series — `plugins/corpcredit.py`
+### corp-credit series — `../tcred-data/plugins/corpcredit.py`
 
 The sibling repo `../corp-credit` (corporate credit warehouse + loan-level loss engine) writes
 `data/dashboard_export/tcred_series.json` in its daily job (`corpcredit export-tcred`). This plugin turns it
@@ -349,25 +328,17 @@ end / status / duration / rows ingested into `job_runs`.
 ```
 backend/
   main.py             FastAPI app: API + serves built frontend (SPA fallback)
-  config.py           env + YAML loader
-  api/routes.py       all REST endpoints
-  cache/
-    db.py             SQLite schema, migrations, queries
-    monitor.db        the live database
-    backups/          nightly online-backup snapshots (rolling retention)
-    sifma_drops/      drop folder for SIFMA xlsx; parsed files moved into ./parsed/
-  data/               feeds · classifier · digest · fred · market · edgar · scheduler
-                      indicators (computed series) · hhdc (NY Fed flows)
-                      abs_pricing · abs_parser · abs_reparse (424B5 + FWP)
-                      trust_performance (10-D master-trust metrics)
-                      sources (pluggable-source registry; built-ins below declare SOURCE)
-                      manheim (UVVI) · cfpb (complaints) · finra_trace (STAR volume)
-                      sce · sba · nfib
-                      bdc · clo · h8 · kbra · regulatory · sifma
-                      analyst · analyst_tools (briefing + tool-use chat, Opus 4.7)
-                      article_dedup (semantic clustering)
-                      watchlists · issuers · percentiles · freshness · backups
-  tests/              pytest suite (~860 tests); see conftest.py for fixtures
+  config.py           env + YAML loader (dashboard.yaml over tcred-data's data_sources.yaml)
+  api/routes.py       all REST endpoints (refresh endpoints proxy to tcred-data)
+  cache/db.py         the dashboard's side of the store (reads; app tables; triage) — schema in
+                      ../handoffs (store.py); the store itself lives in ../tcred-data/data/
+  data/               read side + analysis: fred · market · edgar · bdc · abs_pricing · sifma · kbra
+                      regulatory · trust_performance · global_macro (overview) · macroforecasts
+                      desks · desk_engine · digest · analyst · analyst_tools · daily_brief
+                      briefing_email · alerts · movers · scorecard · percentiles · watchlists
+                      issuers · entities · freshness · scheduler (dashboard jobs only)
+                      data_service (client for tcred-data's control API)
+  tests/              pytest suite; see conftest.py for fixtures, seed.py for test data
 frontend/
   src/
     pages/            Home · News · Markets · Macro · ABS · Deals
@@ -376,19 +347,14 @@ frontend/
                       private_credit · regulatory · charts · shared
     lib/ styles/      API client, hooks, design tokens
   .env(.production)   VITE_API_URL (dev: localhost:8000/api · prod: /api)
-plugins/
-  README.md           how to write a data-source plugin
-  _example_*.py       template plugin (underscore = not loaded; copy to enable)
 config/
-  feeds.yaml          RSS/newsletter feeds (incl. regulatory agency feeds)
-  data_sources.yaml   FRED series, tickers, EDGAR config, ABS pricing, refresh intervals
+  dashboard.yaml      morning digest + weekly briefing schedules
+  alerts.yaml         push-alert rules
 scripts/
   setup.sh                               one-shot install on a fresh clone
   run.sh                                 manual launcher
   install_service.sh                     auto-start service (launchd / systemd)
   com.situationmonitor.server.plist.template   launchd template (filled by install_service.sh)
-  backfill_history.sh                    optional deep-history pull for a new install
-  backfill_*.py / reparse_*.py           one-shot maintenance scripts
   publish_gh_pages.sh / snapshot_api.py  static-mode (gh-pages) snapshot pipeline
 docs/
   INDICATORS.md       predictive-indicator research: formulas, sources, build status
@@ -405,8 +371,8 @@ docs/
 GET  /api/status                      health, row counts, last_news_refresh, jobs summary
 GET  /api/jobs/status                 latest scheduled-job run per job_id
 GET  /api/jobs/history                recent job-run history
-GET  /api/sources                     pluggable data sources (built-ins + plugins/) + last run
-POST /api/jobs/run/{job_id}           run a job/source now in the background; poll GET /api/jobs/run/{run_id}
+GET  /api/sources                     tcred-data's sources (from the store's source_catalog) + last run
+POST /api/jobs/run/{job_id}           run a tcred-data job/source now; poll GET /api/jobs/run/{run_id}
 
 # News + digest
 GET  /api/articles                    scored articles (min_score, category=CSV, source_type, limit, offset)

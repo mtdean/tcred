@@ -10,9 +10,9 @@ Strategy:
 
 from __future__ import annotations
 
-import pytest
 
 from cache import db
+from tests import seed
 
 
 NOW = "2026-09-01T12:00:00+00:00"
@@ -20,7 +20,7 @@ NOW = "2026-09-01T12:00:00+00:00"
 
 def _seed(aid: str, title: str, *, snippet="", content=None, score=4,
           published="2026-08-30T10:00:00+00:00"):
-    db.upsert_article({
+    seed.upsert_article({
         "id": aid,
         "feed_name": "Feed",
         "feed_category": "credit",
@@ -31,7 +31,7 @@ def _seed(aid: str, title: str, *, snippet="", content=None, score=4,
         "fetched_at": NOW,
         "content_text": content,
     })
-    db.update_article_relevance(aid, score, "[]")
+    seed.update_article_relevance(aid, score, "[]")
 
 
 class TestSearchArticlesFts:

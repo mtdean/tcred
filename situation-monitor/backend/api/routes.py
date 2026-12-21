@@ -11,6 +11,15 @@ from data.dates import utc_days_ago_str
 router = APIRouter()
 
 
+def _data(action: str, **params):
+    """Run a refresh action on tcred-data (the data service owns every fetch); same JSON as before."""
+    from data.data_service import DataServiceError, call
+    try:
+        return call(action, **params)
+    except DataServiceError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail) from e
+
+
 # ── ARTICLES / NEWS ──────────────────────────────────────────
 
 @router.get("/articles")
@@ -266,40 +275,17 @@ def list_digests(limit: int = Query(default=60, le=365)):
 
 
 @router.post("/articles/refresh")
-async def trigger_feed_refresh():
+def trigger_feed_refresh():
     """
     Manually fetch all feeds and classify the full backlog of unscored articles.
     This is the only on-demand path that spends Claude tokens (automatic
     classification is disabled — see refresh_intervals.news_feeds_minutes).
     """
-    import asyncio
-    from datetime import datetime, timezone
-    from data.feeds import fetch_all_feeds
-    from data.classifier import classify_articles
-    from data.gmail_ingest import fetch_meco_newsletters
-    from data.summarizer import summarize_articles
-    from cache.db import set_meta
-
-    n = await fetch_all_feeds()
-    n += await asyncio.to_thread(fetch_meco_newsletters)
-    scored = 0
-    for _ in range(20):  # safety cap (~1000 articles) to bound a single command
-        c = await classify_articles(batch_size=50)
-        scored += c
-        if c == 0:
-            break
-    summarized = 0
-    for _ in range(10):  # cap (~80 articles) — summaries are the pricier call
-        s = await summarize_articles()
-        summarized += s
-        if s == 0:
-            break
-    set_meta("last_news_refresh", datetime.now(timezone.utc).isoformat())
-    return {"fetched": n, "classified": scored, "summarized": summarized}
+    return _data("articles_refresh")
 
 
 @router.post("/gmail/refresh")
-async def trigger_gmail_refresh(
+def trigger_gmail_refresh(
     days_back: int = Query(default=3, ge=1, le=90),
     limit: int = Query(default=100, ge=1, le=500),
 ):
@@ -308,39 +294,16 @@ async def trigger_gmail_refresh(
     Use days_back=30+ once for the initial backfill; the hourly feeds job
     keeps it current after that. 422 when Gmail credentials aren't configured.
     """
-    import asyncio
-    from config import settings
-    from data.gmail_ingest import fetch_meco_newsletters
-
-    if not (settings.GMAIL_ADDRESS and settings.GMAIL_APP_PASSWORD):
-        raise HTTPException(
-            status_code=422,
-            detail="GMAIL_ADDRESS / GMAIL_APP_PASSWORD not set in .env",
-        )
-    try:
-        fetched = await asyncio.to_thread(
-            fetch_meco_newsletters, days_back=days_back, limit=limit
-        )
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Gmail ingest failed: {e}")
-    return {"fetched": fetched}
+    return _data("gmail_refresh", days_back=days_back, limit=limit)
 
 
 @router.post("/articles/summarize")
-async def trigger_summarize(batches: int = Query(default=5, ge=1, le=20)):
+def trigger_summarize(batches: int = Query(default=5, ge=1, le=20)):
     """
     Summarize the backlog of full-text, high-relevance articles that don't yet
     have an AI summary. Spends Claude tokens (one call per batch of 8).
     """
-    from data.summarizer import summarize_articles
-
-    summarized = 0
-    for _ in range(batches):
-        s = await summarize_articles()
-        summarized += s
-        if s == 0:
-            break
-    return {"summarized": summarized}
+    return _data("summarize", batches=batches)
 
 
 # ── MARKET DATA ──────────────────────────────────────────────
@@ -355,12 +318,7 @@ def get_market_snapshot():
 @router.post("/market/refresh")
 def trigger_market_refresh():
     """Manually pull market data (token-free yfinance fetch)."""
-    from datetime import datetime, timezone
-    from cache.db import set_meta
-    from data.market import fetch_market_data
-    n = fetch_market_data()
-    set_meta("last_market_refresh", datetime.now(timezone.utc).isoformat())
-    return {"rows": n}
+    return _data("market_refresh")
 
 
 @router.get("/market/history/{ticker}")
@@ -395,14 +353,7 @@ def get_fred_latest():
 @router.post("/fred/refresh")
 def trigger_fred_refresh():
     """Manually pull FRED series + recompute derived indicators (probits, EBP, ...)."""
-    from datetime import datetime, timezone
-    from cache.db import set_meta
-    from data.fred import fetch_fred_series
-    from data.indicators import compute_all_indicators
-    n = fetch_fred_series()
-    m = compute_all_indicators()
-    set_meta("last_fred_refresh", datetime.now(timezone.utc).isoformat())
-    return {"fred_rows": n, "indicator_rows": m}
+    return _data("fred_refresh")
 
 
 @router.get("/fred/history/{series_id}")
@@ -419,15 +370,13 @@ def trigger_indicators_refresh():
     The NY Fed probit reads T10Y3M from the DB, so this assumes a FRED fetch has
     already populated it; call POST /api/fred-style refresh first on a cold DB.
     """
-    from data.indicators import compute_all_indicators
-    return {"rows": compute_all_indicators()}
+    return _data("indicators_refresh")
 
 
 @router.post("/hhdc/refresh")
 def trigger_hhdc_refresh():
     """Pull the latest NY Fed Household Debt & Credit flow-into-delinquency rates."""
-    from data.hhdc import fetch_hhdc_transitions
-    return {"rows": fetch_hhdc_transitions()}
+    return _data("hhdc_refresh")
 
 
 @router.get("/fred/forward-curve")
@@ -489,13 +438,7 @@ def get_abs_spread_momentum_deltas():
 @router.post("/abs/pricing/refresh")
 def trigger_abs_pricing_refresh(days_back: int = Query(default=30, le=180)):
     """Discover and parse recent ABS pricing term sheets (FWP path)."""
-    from datetime import datetime, timezone
-    from data.abs_pricing import fetch_abs_pricing
-    from cache.db import set_meta
-
-    n = fetch_abs_pricing(days_back=days_back)
-    set_meta("last_abs_pricing_refresh", datetime.now(timezone.utc).isoformat())
-    return {"tranches": n}
+    return _data("abs_pricing_refresh", days_back=days_back)
 
 
 # ── MASTER-TRUST MONTHLY PERFORMANCE (10-D) ──────────────────────────────────
@@ -523,13 +466,7 @@ def get_trust_performance_latest_endpoint(segment: Optional[str] = None):
 @router.post("/trust-performance/refresh")
 def trigger_trust_performance_refresh(days_back: int = Query(default=35, le=365)):
     """Discover and parse recent 10-D distribution reports."""
-    from datetime import datetime, timezone
-    from data.trust_performance import fetch_trust_performance
-    from cache.db import set_meta
-
-    n = fetch_trust_performance(days_back=days_back)
-    set_meta("last_trust_performance_refresh", datetime.now(timezone.utc).isoformat())
-    return {"rows": n}
+    return _data("trust_performance_refresh", days_back=days_back)
 
 
 # ── 424B5 NEW-ISSUE PARSER (richer schema than FWP path) ─────────────────────
@@ -645,13 +582,7 @@ def trigger_abs_new_issues_refresh(days_back: int = Query(default=14, le=120)):
     a manual press also backfills anything the scheduler missed (EDGAR FTS 500s
     intermittently and the rerun catches stragglers).
     """
-    from datetime import datetime, timezone
-    from data.abs_parser import fetch_and_parse_abs_424b5
-    from cache.db import set_meta
-
-    n = fetch_and_parse_abs_424b5(days_back=days_back)
-    set_meta("last_abs_424b5_refresh", datetime.now(timezone.utc).isoformat())
-    return {"tranches_stored": n}
+    return _data("abs_new_issues_refresh", days_back=days_back)
 
 
 @router.get("/edgar/facets")
@@ -664,9 +595,7 @@ def get_edgar_facets():
 @router.post("/edgar/refresh")
 def trigger_edgar_refresh():
     """Manually trigger an EDGAR filing fetch."""
-    from data.edgar import fetch_abs_filings
-    n = fetch_abs_filings(days_back=3)
-    return {"inserted": n}
+    return _data("edgar_refresh")
 
 
 # ── PHASE 7: BDC PORTFOLIO MONITOR ───────────────────────────
@@ -759,12 +688,7 @@ def get_bdc_nonaccruals(limit: int = Query(default=100, le=500)):
 @router.post("/bdc/refresh")
 def trigger_bdc_refresh():
     """Download + parse SEC BDC bulk dataset. Token-free."""
-    from datetime import datetime, timezone
-    from data.bdc import fetch_bdc_data
-    from cache.db import set_meta
-    n = fetch_bdc_data()
-    set_meta("last_bdc_refresh", datetime.now(timezone.utc).isoformat())
-    return {"holdings_stored": n}
+    return _data("bdc_refresh")
 
 
 # ── PHASE 7: REGULATORY FLOW MONITOR ─────────────────────────
@@ -791,23 +715,13 @@ def trigger_regulatory_refresh(days_back: int = Query(default=7, le=60)):
 
     Claude scoring is a separate manual step — POST /regulatory/score.
     """
-    from datetime import datetime, timezone
-    from data.regulatory import fetch_regulatory_actions
-    from cache.db import set_meta
-    n = fetch_regulatory_actions(days_back=days_back)
-    set_meta("last_regulatory_refresh", datetime.now(timezone.utc).isoformat())
-    return {"actions_stored": n}
+    return _data("regulatory_refresh", days_back=days_back)
 
 
 @router.post("/regulatory/score")
 def trigger_regulatory_score(limit: int = Query(default=100, le=500)):
     """Manually score unscored regulatory actions with Claude (token-spending)."""
-    from datetime import datetime, timezone
-    from data.regulatory import score_regulatory_actions
-    from cache.db import set_meta
-    n = score_regulatory_actions(limit=limit)
-    set_meta("last_regulatory_score", datetime.now(timezone.utc).isoformat())
-    return {"actions_scored": n}
+    return _data("regulatory_score", limit=limit)
 
 
 # ── PHASE 7: FED H.8 BANK CREDIT MONITOR ─────────────────────
@@ -857,12 +771,7 @@ def get_kbra_presales(
 @router.post("/kbra/refresh")
 def trigger_kbra_refresh():
     """Process any new PDFs in data/kbra/presales/ via Claude (token-spending)."""
-    from datetime import datetime, timezone
-    from data.kbra import process_kbra_presales
-    from cache.db import set_meta
-    n = process_kbra_presales()
-    set_meta("last_kbra_refresh", datetime.now(timezone.utc).isoformat())
-    return {"presales_processed": n}
+    return _data("kbra_refresh")
 
 
 # ── SYSTEM ───────────────────────────────────────────────────
@@ -1025,10 +934,7 @@ def get_abs_issuance():
 @router.post("/abs/issuance/refresh")
 def trigger_abs_issuance_refresh():
     """Scan the SIFMA drop folder for new xlsx files; ingest + archive."""
-    from data.sifma import fetch_fred_abs_issuance, ingest_sifma_drops
-    result = ingest_sifma_drops()
-    result["fred_supplement_rows"] = fetch_fred_abs_issuance()
-    return result
+    return _data("abs_issuance_refresh")
 
 
 # ── MACRO FORECASTS (macrobot bundle) ────────────────────────
@@ -1044,8 +950,7 @@ def get_macro_forecasts_latest():
 @router.post("/macro/forecasts/refresh")
 def trigger_macro_forecasts_refresh():
     """Re-ingest the macrobot hand-off bundle (idempotent)."""
-    from data.macroforecasts import ingest_macro_forecasts
-    return ingest_macro_forecasts()
+    return _data("macro_forecasts_refresh")
 
 
 # ── ANALYST DESKS (data/desks.py, data/desk_engine.py) ─────
@@ -1248,15 +1153,13 @@ def mark_watchlist_viewed(watchlist_id: str):
 @router.get("/backups")
 def list_db_backups():
     """All SQLite snapshots currently on disk, newest first."""
-    from data.backups import list_backups
-    return {"backups": list_backups()}
+    return _data("backups_list")
 
 
 @router.post("/backups/run")
 def trigger_db_backup():
     """Take a snapshot of monitor.db now, prune the retention window."""
-    from data.backups import backup_database
-    return backup_database()
+    return _data("backup_run")
 
 
 # ── PERCENTILE / REGIME CONTEXT ──────────────────────────────
@@ -1319,19 +1222,15 @@ def get_freshness():
 
 @router.get("/sources")
 def list_sources():
-    """Pluggable data sources (built-ins + plugins/), with latest run status.
+    """Pluggable data sources (tcred-data built-ins + its plugins/), with latest run status.
 
-    Sources that declare a `panel` are charted on the Macro tab's
-    "Custom Sources" section; refresh any one via POST /api/jobs/run/{id}.
+    Read from the store's source_catalog, which tcred-data rewrites at startup. Sources that declare
+    a `panel` are charted on the Macro tab's "Custom Sources" section; refresh any one via
+    POST /api/jobs/run/{id}.
     """
-    from cache.db import get_latest_job_runs
-    from data.sources import describe_source, get_sources
+    from cache.db import get_latest_job_runs, get_source_catalog
     last = {r["job_id"]: r for r in get_latest_job_runs()}
-    return {
-        "sources": [
-            {**describe_source(s), "last_run": last.get(s.id)} for s in get_sources()
-        ]
-    }
+    return {"sources": [{**spec, "last_run": last.get(spec["id"])} for spec in get_source_catalog()]}
 
 
 @router.get("/jobs/status")
@@ -1394,25 +1293,23 @@ def alerts_evaluate():
 
 @router.post("/jobs/run/{job_id}")
 def start_manual_job(job_id: str):
-    """Kick off a data-pull job in the background; returns its run_id at once.
+    """Kick off a data-pull job on tcred-data; returns its run_id at once.
 
     Backs the REFRESH buttons / pull-to-refresh: the client polls
     GET /api/jobs/run/{run_id} until status != 'running'. Starting a job
     that is already running attaches to the in-flight run instead.
     """
-    from data.manual_jobs import MANUAL_JOBS, start_background_job
-    if job_id not in MANUAL_JOBS:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Unknown job '{job_id}'. Available: {sorted(MANUAL_JOBS)}",
-        )
-    return start_background_job(job_id)
+    from data.data_service import DataServiceError, start_job
+    try:
+        return start_job(job_id)
+    except DataServiceError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail) from e
 
 
 @router.get("/jobs/run/{run_id}")
 def get_manual_job_run(run_id: int):
-    """One job run by id — status, duration, rows ingested, error."""
-    from data.manual_jobs import get_job_run
+    """One job run by id — status, duration, rows ingested, error (read from the store)."""
+    from cache.db import get_job_run
     run = get_job_run(run_id)
     if run is None:
         raise HTTPException(status_code=404, detail=f"No job run {run_id}")

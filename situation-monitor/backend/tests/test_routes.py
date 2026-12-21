@@ -11,11 +11,11 @@ Strategy:
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 
-import pytest
 
 from cache import db
+from tests import seed
 
 
 NOW = "2026-05-29T12:00:00+00:00"
@@ -34,15 +34,15 @@ def _seed_article(
         "source_type": source_type,
     }
     row.update(overrides)
-    db.upsert_article(row)
+    seed.upsert_article(row)
     if score is not None:
-        db.update_article_relevance(id_, score, json.dumps([]))
+        seed.update_article_relevance(id_, score, json.dumps([]))
     if is_read:
         db.mark_article_read(id_)
 
 
 def _seed_metric(series_id, date, value, label="x", category="rates"):
-    db.upsert_metric({
+    seed.upsert_metric({
         "series_id": series_id, "label": label, "category": category,
         "date": date, "value": value, "fetched_at": NOW,
     })
@@ -50,7 +50,7 @@ def _seed_metric(series_id, date, value, label="x", category="rates"):
 
 def _seed_edgar(accession, asset_class="auto loan", form_type="424B5",
                 issuance_type="debt", company="Carvana Auto Receivables Trust"):
-    db.upsert_edgar_filing({
+    seed.upsert_edgar_filing({
         "accession_no": accession, "company_name": company,
         "form_type": form_type, "filed_at": "2026-05-28",
         "description": "d", "url": "https://x", "asset_class": asset_class,
@@ -123,11 +123,11 @@ class TestFeedHealthRoute:
     def test_returns_health_rows_ordered_by_live_status(
         self, api_client, fresh_db
     ):
-        db.upsert_feed_health({
+        seed.upsert_feed_health({
             "feed_name": "DeadFeed", "url": "https://d", "last_checked": NOW,
             "is_live": 0, "http_status": 500, "error_msg": "x", "needs_url": 0,
         })
-        db.upsert_feed_health({
+        seed.upsert_feed_health({
             "feed_name": "LiveFeed", "url": "https://l", "last_checked": NOW,
             "is_live": 1, "http_status": 200, "error_msg": None, "needs_url": 0,
         })
@@ -231,7 +231,7 @@ class TestEdgarRoutes:
 # ─── /api/abs/* ─────────────────────────────────────────────────────────────
 def _seed_pricing(acc, segment, date, tranches):
     for tr in tranches:
-        db.upsert_abs_pricing_tranche({
+        seed.upsert_abs_pricing_tranche({
             "accession_no": acc, "deal_name": f"deal-{acc}",
             "issuer": "issuer", "segment": segment, "pricing_date": date,
             "url": "https://x", "fetched_at": NOW, **tr,
@@ -284,7 +284,7 @@ def _seed_new_issue(id_, asset_class="prime_auto_loan", confidence="high",
         "fetched_at": NOW,
     }
     row.update(overrides)
-    db.upsert_abs_tranche(row)
+    seed.upsert_abs_tranche(row)
 
 
 class TestAbsNewIssuesRoute:
@@ -407,67 +407,6 @@ class TestStatusRoute:
         assert "jobs" in data  # observability summary present
 
 
-# ─── POST refresh routes — wiring only (data fns are mocked) ─────────────────
-class TestRefreshRouteWiring:
-    def test_indicators_refresh_returns_row_count(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        monkeypatch.setattr(
-            "data.indicators.compute_all_indicators", lambda: 42
-        )
-        resp = api_client.post("/api/indicators/refresh")
-        assert resp.status_code == 200
-        assert resp.json() == {"rows": 42}
-
-    def test_hhdc_refresh_returns_row_count(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        monkeypatch.setattr(
-            "data.hhdc.fetch_hhdc_transitions", lambda: 7
-        )
-        resp = api_client.post("/api/hhdc/refresh")
-        assert resp.status_code == 200
-        assert resp.json() == {"rows": 7}
-
-    def test_edgar_refresh_returns_inserted_count(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        monkeypatch.setattr(
-            "data.edgar.fetch_abs_filings", lambda days_back=3: 12
-        )
-        resp = api_client.post("/api/edgar/refresh")
-        assert resp.status_code == 200
-        assert resp.json() == {"inserted": 12}
-
-    def test_market_refresh_returns_row_count_and_sets_meta(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        monkeypatch.setattr("data.market.fetch_market_data", lambda: 9000)
-        resp = api_client.post("/api/market/refresh")
-        assert resp.status_code == 200
-        assert resp.json() == {"rows": 9000}
-        assert db.get_meta("last_market_refresh") is not None
-
-    def test_fred_refresh_returns_both_counts_and_sets_meta(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        monkeypatch.setattr("data.fred.fetch_fred_series", lambda: 1500)
-        monkeypatch.setattr(
-            "data.indicators.compute_all_indicators", lambda: 300
-        )
-        resp = api_client.post("/api/fred/refresh")
-        assert resp.status_code == 200
-        assert resp.json() == {"fred_rows": 1500, "indicator_rows": 300}
-        assert db.get_meta("last_fred_refresh") is not None
-
-    def test_bdc_refresh_sets_meta_marker(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        monkeypatch.setattr("data.bdc.fetch_bdc_data", lambda: 5)
-        resp = api_client.post("/api/bdc/refresh")
-        assert resp.status_code == 200
-        assert resp.json() == {"holdings_stored": 5}
-        assert db.get_meta("last_bdc_refresh") is not None
 
 
 # ─── POST /api/digest — success + bucketing + error paths ────────────────────
@@ -546,51 +485,11 @@ class TestPostDigestRoute:
         assert "anthropic exploded" in resp.json()["detail"]
 
 
-# ─── POST /api/articles/refresh — fetch + classify loop wiring ───────────────
-class TestArticlesRefreshRoute:
-    def test_classify_loop_accumulates_until_zero_and_sets_meta(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        async def fake_fetch():
-            return 17
-
-        batches = iter([5, 3, 0])
-
-        async def fake_classify(batch_size=50):
-            return next(batches)
-
-        summary_batches = iter([2, 0])
-
-        async def fake_summarize(batch_size=8, min_score=4):
-            return next(summary_batches)
-
-        monkeypatch.setattr("data.feeds.fetch_all_feeds", fake_fetch)
-        monkeypatch.setattr("data.classifier.classify_articles", fake_classify)
-        monkeypatch.setattr("data.summarizer.summarize_articles", fake_summarize)
-
-        resp = api_client.post("/api/articles/refresh")
-        assert resp.status_code == 200
-        assert resp.json() == {"fetched": 17, "classified": 8, "summarized": 2}
-        assert db.get_meta("last_news_refresh") is not None
-
-    def test_summarize_endpoint_loops_until_zero(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        batches = iter([8, 3, 0])
-
-        async def fake_summarize(batch_size=8, min_score=4):
-            return next(batches)
-
-        monkeypatch.setattr("data.summarizer.summarize_articles", fake_summarize)
-
-        resp = api_client.post("/api/articles/summarize")
-        assert resp.status_code == 200
-        assert resp.json() == {"summarized": 11}
 
 
 # ─── /api/abs/spread-series — BB_and_below / unknown-bucket branch ───────────
 def _recent_date(days_ago: int = 10) -> str:
-    from datetime import datetime, timedelta
+    from datetime import timedelta
     return (datetime.now() - timedelta(days=days_ago)).strftime("%Y-%m-%d")
 
 
@@ -715,55 +614,3 @@ class TestAbsSpreadSeriesPercentile:
         assert pct["window_days"] == 730
 
 
-# ─── More POST refresh wiring (424B5 / regulatory / KBRA) ────────────────────
-class TestMoreRefreshRouteWiring:
-    def test_abs_new_issues_refresh_passes_days_back_and_sets_meta(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        seen = {}
-
-        def fake_fetch(days_back=14):
-            seen["days_back"] = days_back
-            return 11
-
-        monkeypatch.setattr(
-            "data.abs_parser.fetch_and_parse_abs_424b5", fake_fetch
-        )
-        resp = api_client.post("/api/abs/new-issues/refresh?days_back=30")
-        assert resp.status_code == 200
-        assert resp.json() == {"tranches_stored": 11}
-        assert seen["days_back"] == 30
-        assert db.get_meta("last_abs_424b5_refresh") is not None
-
-    def test_regulatory_refresh_returns_count_and_sets_meta(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        monkeypatch.setattr(
-            "data.regulatory.fetch_regulatory_actions",
-            lambda days_back=7: 4,
-        )
-        resp = api_client.post("/api/regulatory/refresh")
-        assert resp.status_code == 200
-        assert resp.json() == {"actions_stored": 4}
-        assert db.get_meta("last_regulatory_refresh") is not None
-
-    def test_regulatory_score_returns_count_and_sets_meta(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        monkeypatch.setattr(
-            "data.regulatory.score_regulatory_actions",
-            lambda limit=100: 6,
-        )
-        resp = api_client.post("/api/regulatory/score")
-        assert resp.status_code == 200
-        assert resp.json() == {"actions_scored": 6}
-        assert db.get_meta("last_regulatory_score") is not None
-
-    def test_kbra_refresh_returns_count_and_sets_meta(
-        self, api_client, fresh_db, monkeypatch
-    ):
-        monkeypatch.setattr("data.kbra.process_kbra_presales", lambda: 2)
-        resp = api_client.post("/api/kbra/refresh")
-        assert resp.status_code == 200
-        assert resp.json() == {"presales_processed": 2}
-        assert db.get_meta("last_kbra_refresh") is not None

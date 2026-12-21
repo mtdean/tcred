@@ -3,7 +3,7 @@
 //      ratio falls — mezz selling off relative to AAA). Light secondary line
 //      for the CLOA/JBBB pair as a corroborating read.
 //   2. Recent CLO-tagged EDGAR filings, matched server-side via the
-//      asset_class_keywords list (data_sources.yaml).
+//      asset_class_keywords list (tcred-data/config/data_sources.yaml).
 //
 // Data path: GET /api/clo/spread-proxy + GET /api/clo/filings. No refresh
 // button — both endpoints sit on top of the market and EDGAR schedulers.

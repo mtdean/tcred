@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import pytest
 
 from cache import db
+from tests import seed
 
 
 NOW = "2026-05-29T12:00:00+00:00"
@@ -101,8 +102,8 @@ def test_init_db_is_idempotent(fresh_db):
 
 # ─── Articles: dedup + relevance ─────────────────────────────────────────────
 def test_upsert_article_dedupes_by_id(fresh_db):
-    db.upsert_article(_article(id_="dup", title="original"))
-    db.upsert_article(_article(id_="dup", title="REPLACED"))
+    seed.upsert_article(_article(id_="dup", title="original"))
+    seed.upsert_article(_article(id_="dup", title="REPLACED"))
     with db.get_conn() as conn:
         rows = conn.execute("SELECT title FROM articles WHERE id='dup'").fetchall()
     assert len(rows) == 1
@@ -110,14 +111,14 @@ def test_upsert_article_dedupes_by_id(fresh_db):
 
 
 def test_upsert_article_defaults_source_type(fresh_db):
-    db.upsert_article(_article())  # caller omits source_type
+    seed.upsert_article(_article())  # caller omits source_type
     with db.get_conn() as conn:
         row = conn.execute("SELECT source_type FROM articles").fetchone()
     assert row["source_type"] == "news"
 
 
 def test_mark_article_read(fresh_db):
-    db.upsert_article(_article(id_="r1"))
+    seed.upsert_article(_article(id_="r1"))
     assert db.mark_article_read("r1") == 1
     with db.get_conn() as conn:
         row = conn.execute("SELECT is_read FROM articles WHERE id='r1'").fetchone()
@@ -127,8 +128,8 @@ def test_mark_article_read(fresh_db):
 
 
 def test_update_article_relevance(fresh_db):
-    db.upsert_article(_article(id_="s1"))
-    db.update_article_relevance("s1", 5, json.dumps(["macro", "credit"]))
+    seed.upsert_article(_article(id_="s1"))
+    seed.update_article_relevance("s1", 5, json.dumps(["macro", "credit"]))
     with db.get_conn() as conn:
         row = conn.execute(
             "SELECT relevance_score, relevance_tags FROM articles WHERE id='s1'"
@@ -137,20 +138,13 @@ def test_update_article_relevance(fresh_db):
     assert json.loads(row["relevance_tags"]) == ["macro", "credit"]
 
 
-def test_get_unscored_articles_excludes_scored(fresh_db):
-    db.upsert_article(_article(id_="u1"))
-    db.upsert_article(_article(id_="u2"))
-    db.update_article_relevance("u1", 4, "[]")
-    out = db.get_unscored_articles(limit=10)
-    ids = {r["id"] for r in out}
-    assert ids == {"u2"}
 
 
 # ─── Metrics ─────────────────────────────────────────────────────────────────
 def test_upsert_metric_is_keyed_on_series_id_and_date(fresh_db):
-    db.upsert_metric(_metric(date="2026-05-28", value=4.5))
-    db.upsert_metric(_metric(date="2026-05-28", value=4.7))  # same key, new value
-    db.upsert_metric(_metric(date="2026-05-29", value=4.6))
+    seed.upsert_metric(_metric(date="2026-05-28", value=4.5))
+    seed.upsert_metric(_metric(date="2026-05-28", value=4.7))  # same key, new value
+    seed.upsert_metric(_metric(date="2026-05-29", value=4.6))
     with db.get_conn() as conn:
         rows = conn.execute(
             "SELECT date, value FROM metrics ORDER BY date"
@@ -163,8 +157,8 @@ def test_upsert_metric_is_keyed_on_series_id_and_date(fresh_db):
 
 # ─── EDGAR filings ───────────────────────────────────────────────────────────
 def test_upsert_edgar_filing_ignores_duplicates(fresh_db):
-    db.upsert_edgar_filing(_edgar(accession_no="x", company_name="A"))
-    db.upsert_edgar_filing(_edgar(accession_no="x", company_name="B"))  # ignored
+    seed.upsert_edgar_filing(_edgar(accession_no="x", company_name="A"))
+    seed.upsert_edgar_filing(_edgar(accession_no="x", company_name="B"))  # ignored
     with db.get_conn() as conn:
         rows = conn.execute("SELECT company_name FROM edgar_filings").fetchall()
     assert [r["company_name"] for r in rows] == ["A"]
@@ -173,7 +167,7 @@ def test_upsert_edgar_filing_ignores_duplicates(fresh_db):
 def test_upsert_edgar_filing_defaults_issuance_type(fresh_db):
     payload = _edgar(accession_no="y")
     payload.pop("issuance_type")
-    db.upsert_edgar_filing(payload)
+    seed.upsert_edgar_filing(payload)
     with db.get_conn() as conn:
         row = conn.execute(
             "SELECT issuance_type FROM edgar_filings WHERE accession_no='y'"
@@ -189,9 +183,9 @@ def test_upsert_abs_pricing_replaces_on_conflict(fresh_db):
         "class_name": "A-2", "rating": "AAA", "wal": 2.5, "benchmark": "I-CRV",
         "spread_bps": 80.0, "coupon": 5.10, "url": "https://x", "fetched_at": NOW,
     }
-    db.upsert_abs_pricing_tranche(base)
+    seed.upsert_abs_pricing_tranche(base)
     base["spread_bps"] = 85.0
-    db.upsert_abs_pricing_tranche(base)
+    seed.upsert_abs_pricing_tranche(base)
     with db.get_conn() as conn:
         row = conn.execute("SELECT spread_bps FROM abs_pricing").fetchone()
     assert row["spread_bps"] == 85.0
@@ -204,9 +198,9 @@ def test_upsert_abs_tranche_ignore_on_duplicate_id(fresh_db):
         "asset_class": "prime_auto_loan", "parse_confidence": "high",
         "fetched_at": NOW,
     }
-    db.upsert_abs_tranche(row)
+    seed.upsert_abs_tranche(row)
     row["class_name"] = "B"  # different tranche text but same PK id
-    db.upsert_abs_tranche(row)
+    seed.upsert_abs_tranche(row)
     with db.get_conn() as conn:
         rows = conn.execute("SELECT class_name FROM abs_new_issues").fetchall()
     assert [r["class_name"] for r in rows] == ["A-2"]
@@ -218,13 +212,13 @@ def test_get_abs_new_issues_filters_by_confidence_and_class(fresh_db):
         "filing_date": datetime.now(timezone.utc).date().isoformat(),
         "fetched_at": NOW,
     }
-    db.upsert_abs_tranche({**base, "id": "h-low", "class_name": "A",
+    seed.upsert_abs_tranche({**base, "id": "h-low", "class_name": "A",
                            "asset_class": "prime_auto_loan",
                            "parse_confidence": "low"})
-    db.upsert_abs_tranche({**base, "id": "h-med", "class_name": "B",
+    seed.upsert_abs_tranche({**base, "id": "h-med", "class_name": "B",
                            "asset_class": "prime_auto_loan",
                            "parse_confidence": "medium"})
-    db.upsert_abs_tranche({**base, "id": "h-high", "class_name": "C",
+    seed.upsert_abs_tranche({**base, "id": "h-high", "class_name": "C",
                            "asset_class": "credit_card",
                            "parse_confidence": "high"})
 
@@ -287,7 +281,7 @@ def test_upsert_feed_health_default_platform(fresh_db):
         "feed_name": "X", "url": "https://x", "last_checked": NOW,
         "is_live": 1, "http_status": 200, "error_msg": None, "needs_url": 0,
     }
-    db.upsert_feed_health(payload)
+    seed.upsert_feed_health(payload)
     with db.get_conn() as conn:
         row = conn.execute("SELECT platform FROM feed_health").fetchone()
     assert row["platform"] is None
@@ -299,10 +293,10 @@ def test_upsert_feed_health_replaces(fresh_db):
         "is_live": 1, "http_status": 200, "error_msg": None, "needs_url": 0,
         "platform": "rss",
     }
-    db.upsert_feed_health(base)
+    seed.upsert_feed_health(base)
     base["is_live"] = 0
     base["http_status"] = 500
-    db.upsert_feed_health(base)
+    seed.upsert_feed_health(base)
     with db.get_conn() as conn:
         row = conn.execute("SELECT is_live, http_status FROM feed_health").fetchone()
     assert row["is_live"] == 0 and row["http_status"] == 500

@@ -15,8 +15,8 @@ from datetime import date, timedelta
 
 import pytest
 
-from cache import db
 from data import h8
+from tests import seed
 
 
 NOW = "2026-05-29T12:00:00+00:00"
@@ -30,7 +30,7 @@ def _seed_weekly(series_id: str, values: list[float], label: str = "lbl",
     for i, v in enumerate(values):
         d = (start_d + timedelta(days=7 * i)).isoformat()
         dates.append(d)
-        db.upsert_metric({
+        seed.upsert_metric({
             "series_id": series_id, "label": label, "category": "h8_bank_credit",
             "date": d, "value": v, "fetched_at": NOW,
         })
@@ -127,11 +127,11 @@ class TestCreditImpulse:
         values = [100.0 + i for i in range(30)]
         _seed_weekly("TOTLL", values, start="2025-01-04")
         # Insert quarterly GDP values that resample picks up at QE.
-        db.upsert_metric({
+        seed.upsert_metric({
             "series_id": "GDP", "label": "gdp", "category": "macro",
             "date": "2025-03-31", "value": 1000.0, "fetched_at": NOW,
         })
-        db.upsert_metric({
+        seed.upsert_metric({
             "series_id": "GDP", "label": "gdp", "category": "macro",
             "date": "2025-06-30", "value": 1000.0, "fetched_at": NOW,
         })
@@ -158,11 +158,11 @@ class TestCreditImpulse:
         # but compute_credit_impulse only returns the last 20 rows.
         values = [100.0 + i * 0.1 for i in range(30 * 13)]  # ~30 qtrs
         _seed_weekly("TOTLL", values, start="2018-01-05")
-        db.upsert_metric({
+        seed.upsert_metric({
             "series_id": "GDP", "label": "gdp", "category": "macro",
             "date": "2018-03-31", "value": 1000.0, "fetched_at": NOW,
         })
-        db.upsert_metric({
+        seed.upsert_metric({
             "series_id": "GDP", "label": "gdp", "category": "macro",
             "date": "2025-12-31", "value": 1000.0, "fetched_at": NOW,
         })

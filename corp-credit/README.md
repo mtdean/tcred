@@ -87,7 +87,7 @@ re-fit with `calibrate.calibrate_severe_to_dfast`), `depression` (0.5 sd beyond 
 ## Dashboards
 
 Charts live in the situation monitor (TCRED, `../situation-monitor`): `corpcredit export-tcred` writes
-`data/dashboard_export/tcred_series.json` and TCRED's `plugins/corpcredit.py` turns it into Macro-tab panels (BDC non-accruals, business
+`data/dashboard_export/tcred_series.json` and TCRED's data service (`tcred-data/plugins/corpcredit.py`) turns it into Macro-tab panels (BDC non-accruals, business
 bankruptcies, WARN, SNC, Z.1 holders, private-credit default rate (implied by reported non-accruals, with the coverage-biased flag-based rate alongside), credit-cycle factor incl. `z_private` and `z_mm`, cov-lite
 share), shown under "Custom Sources" at the bottom of Macro. Seven series also feed TCRED's scorecards (`backend/data/scorecard.py`): BDC
 non-accruals, ch 11 ≥ $10M filings, the cycle factor, the BDC hard default rate and the middle-market factor in Leveraged; business ch 7

@@ -12,8 +12,8 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 
-from cache import db
 from data import analyst_tools as at
+from tests import seed
 
 
 NOW = datetime.now(timezone.utc).isoformat()
@@ -28,7 +28,7 @@ def _days_ago_iso(n: int) -> str:
 
 
 def _seed_metric(series_id, date, value, label="lbl", category="rates"):
-    db.upsert_metric({
+    seed.upsert_metric({
         "series_id": series_id, "label": label, "category": category,
         "date": date, "value": value, "fetched_at": NOW,
     })
@@ -43,12 +43,12 @@ def _seed_tranche(id_, asset_class="prime_auto_loan", confidence="high",
         "class_name": "A-2", "fetched_at": NOW,
     }
     row.update(overrides)
-    db.upsert_abs_tranche(row)
+    seed.upsert_abs_tranche(row)
 
 
 def _seed_filing(accession, filed_at=None, asset_class="auto loan",
                  form_type="424B5"):
-    db.upsert_edgar_filing({
+    seed.upsert_edgar_filing({
         "accession_no": accession, "company_name": "Trust",
         "form_type": form_type, "filed_at": filed_at or _days_ago_date(5),
         "description": "d", "url": "https://x", "asset_class": asset_class,
@@ -57,14 +57,14 @@ def _seed_filing(accession, filed_at=None, asset_class="auto loan",
 
 
 def _seed_article(id_, score=5, category="macro", published_days_ago=2):
-    db.upsert_article({
+    seed.upsert_article({
         "id": id_, "feed_name": "Bloomberg", "feed_category": category,
         "title": f"title-{id_}", "snippet": "s", "url": f"https://x/{id_}",
         "published_at": _days_ago_iso(published_days_ago), "fetched_at": NOW,
         "source_type": "news",
     })
     if score is not None:
-        db.update_article_relevance(id_, score, json.dumps([]))
+        seed.update_article_relevance(id_, score, json.dumps([]))
 
 
 # ─── _tool_get_indicator_history ─────────────────────────────────────────────

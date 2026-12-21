@@ -3,7 +3,7 @@
 `corpcredit export-tcred` writes data/dashboard_export/tcred_series.json (run by the daily job after the sources update):
   {"schema": "tcred_series/1", "generated": ..., "panels": [{"title", "subtitle", "unit": "plain"|"pct", "decimals", "frequency": "daily"|"monthly"|"quarterly",
                                  "series": [{"id", "label", "points": [[YYYY-MM-DD, value], ...]}]}]}
-TCRED's plugin (situation-monitor/plugins/corpcredit.py) upserts every series with `store_series` and declares one Macro-tab panel per
+TCRED's plugin (tcred-data/plugins/corpcredit.py) upserts every series with `store_series` and declares one Macro-tab panel per
 entry. Series ids are prefixed `CC_` so they never collide with TCRED's own. Dates follow TCRED's rules: monthly = 1st of the month,
 quarterly = first day of the quarter, annual series use 1 January and the 'quarterly' frequency (TCRED has no annual frequency).
 To add a series: append to PANELS (SQL returning period, value) — nothing changes on the TCRED side.

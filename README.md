@@ -6,15 +6,16 @@ project imports another; they hand each other files, and `handoffs/` defines tho
 
 | folder | what it is | venv | scheduled job |
 |---|---|---|---|
-| [`situation-monitor/`](situation-monitor/README.md) | TCRED: FastAPI + React dashboard (news, FRED, markets, EDGAR ABS, desks, Global tab) | `situation-monitor/backend/.venv` | always-on server; gh-pages publish |
+| [`tcred-data/`](tcred-data/README.md) | TCRED's data service: every feed (FRED, markets, EDGAR/ABS, BDC, global, news + newsletters, plugins), enrichment, derived indicators → the SQLite store | `tcred-data/.venv` | always-on (`com.tcred.data`) |
+| [`situation-monitor/`](situation-monitor/README.md) | TCRED dashboard: FastAPI + React over the store (desks, digest, briefings, alerts, Global tab); never fetches | `situation-monitor/backend/.venv` | always-on server; gh-pages publish |
 | [`macrobot/`](macrobot/README.md) | quant-macro research bot: forecasts, regime, scenarios, cross-country models | `macrobot/.venv` | weekdays 07:00 |
 | [`corp-credit/`](corp-credit/README.md) | corporate-credit warehouse (Parquet + DuckDB) and loan-level loss engine | `corp-credit/.venv` | daily 02:30 |
 | [`oil-and-gas/`](oil-and-gas/README.md) | public oil & gas data from every state regulator, BSEE, FracFocus and EIA, for well-level underwriting | `oil-and-gas/.venv` | monthly, 5th 02:30 |
 | [`handoffs/`](handoffs/README.md) | contracts for the files the projects hand each other (stdlib only) | installed into the others | — |
 
 ```
-macrobot ──tcred bundle──────────────▶ situation-monitor
-macrobot ──scenario paths──▶ corp-credit ──tcred_series.json──▶ situation-monitor
+macrobot ──tcred bundle──────────────────────────────▶ tcred-data ──store (SQLite)──▶ situation-monitor
+macrobot ──scenario paths──▶ corp-credit ──tcred_series.json──▶ tcred-data
 ```
 
 ## Setup
@@ -33,7 +34,9 @@ loan tapes and watchlists are git-ignored.
 ## Tests
 
 ```bash
-situation-monitor/backend/.venv/bin/python -m pytest -q situation-monitor/backend/tests handoffs/tests
+(cd tcred-data && .venv/bin/python -m pytest -q)
+(cd situation-monitor/backend && .venv/bin/python -m pytest -q)
+situation-monitor/backend/.venv/bin/python -m pytest -q handoffs/tests
 macrobot/.venv/bin/python -m pytest -q macrobot/tests
 corp-credit/.venv/bin/python -m pytest -q corp-credit/tests
 oil-and-gas/.venv/bin/python -m pytest -q oil-and-gas/tests

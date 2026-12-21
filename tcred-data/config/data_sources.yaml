@@ -1,0 +1,877 @@
+# ============================================================
+# SITUATION MONITOR — DATA SOURCE CONFIGURATION
+# ============================================================
+
+# ── FRED (Federal Reserve Economic Data) ────────────────────
+# Free API — get key at https://fred.stlouisfed.org/docs/api/
+# Set env var: FRED_API_KEY
+fred_series:
+
+  # Consumer Credit & Delinquencies
+  - id: "DRCCLACBS"
+    label: "Credit Card Delinquency Rate (90+ days)"
+    category: consumer_credit
+    frequency: quarterly
+
+  - id: "DRSFRMACBS"
+    label: "Single-Family Mortgage Delinquency Rate"
+    category: consumer_credit
+    frequency: quarterly
+
+  # FRED has no auto-loan bank delinquency series; use all-consumer-loans instead.
+  - id: "DRCLACBS"
+    label: "Consumer Loan Delinquency Rate"
+    category: consumer_credit
+    frequency: quarterly
+
+  - id: "DRCCLOBS"
+    label: "Consumer Loan Delinquency Rate"
+    category: consumer_credit
+    frequency: quarterly
+
+  # Charge-offs
+  - id: "CORCCACBS"
+    label: "Credit Card Net Charge-Off Rate"
+    category: consumer_credit
+    frequency: quarterly
+
+  - id: "CORALACBS"
+    label: "All Loans Net Charge-Off Rate"
+    category: consumer_credit
+    frequency: quarterly
+
+  # Consumer Credit Outstanding
+  - id: "TOTALSL"
+    label: "Total Consumer Credit Outstanding"
+    category: consumer_credit
+    frequency: monthly
+
+  - id: "REVOLSL"
+    label: "Revolving Credit Outstanding"
+    category: consumer_credit
+    frequency: monthly
+
+  - id: "NONREVSL"
+    label: "Non-Revolving Credit Outstanding"
+    category: consumer_credit
+    frequency: monthly
+
+  # Rates
+  - id: "FEDFUNDS"
+    label: "Federal Funds Rate"
+    category: rates
+    frequency: monthly
+
+  - id: "DGS10"
+    label: "10-Year Treasury Yield"
+    category: rates
+    frequency: daily
+
+  - id: "DGS2"
+    label: "2-Year Treasury Yield"
+    category: rates
+    frequency: daily
+
+  - id: "T10Y2Y"
+    label: "10Y-2Y Treasury Spread"
+    category: rates
+    frequency: daily
+
+  # 10y-3m term spread — the NY Fed recession-probit input (more reliable than
+  # 2s10s per Estrella-Mishkin). Drives the computed NYFED_RECESSION_PROB series.
+  - id: "T10Y3M"
+    label: "10Y-3M Treasury Spread"
+    category: rates
+    frequency: daily
+
+  # Treasury yield curve tenors (forward-curve panel: today / 6mo / 1yr)
+  - id: "DTB3"
+    label: "3-Month Treasury Bill"
+    category: rates
+    frequency: daily
+
+  - id: "DTB6"
+    label: "6-Month Treasury Bill"
+    category: rates
+    frequency: daily
+
+  - id: "DGS1"
+    label: "1-Year Treasury Yield"
+    category: rates
+    frequency: daily
+
+  - id: "DGS3"
+    label: "3-Year Treasury Yield"
+    category: rates
+    frequency: daily
+
+  - id: "DGS5"
+    label: "5-Year Treasury Yield"
+    category: rates
+    frequency: daily
+
+  - id: "DGS7"
+    label: "7-Year Treasury Yield"
+    category: rates
+    frequency: daily
+
+  - id: "DGS20"
+    label: "20-Year Treasury Yield"
+    category: rates
+    frequency: daily
+
+  - id: "DGS30"
+    label: "30-Year Treasury Yield"
+    category: rates
+    frequency: daily
+
+  # SOFR (term averages + index for computing a trailing 1yr rate)
+  - id: "SOFR30DAYAVG"
+    label: "30-Day Average SOFR (1M)"
+    category: rates
+    frequency: daily
+
+  - id: "SOFR90DAYAVG"
+    label: "90-Day Average SOFR (3M)"
+    category: rates
+    frequency: daily
+
+  - id: "SOFRINDEX"
+    label: "SOFR Index"
+    category: rates
+    frequency: daily
+
+  - id: "BAMLH0A0HYM2"
+    label: "HY OAS (ICE BofA)"
+    category: spreads
+    frequency: daily
+
+  # HY ratings tiers — the BB/B/CCC decomposition behind the master index.
+  # Tier bases (CCC−B, B−BB) are the classic late-cycle decompression signal
+  # and contextualize the JBBB/JAAA CLO proxy (broad vs idiosyncratic widening).
+  - id: "BAMLH0A1HYBB"
+    label: "HY BB OAS (ICE BofA)"
+    category: spreads
+    frequency: daily
+
+  - id: "BAMLH0A2HYB"
+    label: "HY B OAS (ICE BofA)"
+    category: spreads
+    frequency: daily
+
+  - id: "BAMLH0A3HYC"
+    label: "HY CCC & Lower OAS (ICE BofA)"
+    category: spreads
+    frequency: daily
+
+  - id: "BAMLC0A0CM"
+    label: "IG OAS (ICE BofA)"
+    category: spreads
+    frequency: daily
+
+  - id: "BAMLH0A0HYM2EY"
+    label: "HY Effective Yield"
+    category: spreads
+    frequency: daily
+
+  # Macro
+  - id: "UNRATE"
+    label: "Unemployment Rate"
+    category: macro
+    frequency: monthly
+
+  - id: "U6RATE"
+    label: "U-6 Underemployment Rate"
+    category: labor
+    frequency: monthly
+
+  # Consumer cashflow: the squeeze side of the delinquency story.
+  - id: "PSAVERT"
+    label: "Personal Saving Rate"
+    category: consumer_credit
+    frequency: monthly
+
+  - id: "DSPIC96"
+    label: "Real Disposable Personal Income"
+    category: consumer_credit
+    frequency: monthly
+
+  - id: "CPIAUCSL"
+    label: "CPI (All Urban)"
+    category: macro
+    frequency: monthly
+
+  - id: "CPILFESL"
+    label: "Core CPI (ex Food & Energy)"
+    category: macro
+    frequency: monthly
+
+  - id: "GDPC1"
+    label: "Real GDP"
+    category: macro
+    frequency: quarterly
+
+  - id: "UMCSENT"
+    label: "University of Michigan Consumer Sentiment"
+    category: macro
+    frequency: monthly
+
+  # ── FRED "Favorite Economic Dashboard" views (dashboard 9706) ──────
+  # Activity / recession
+  - id: "CFNAI"
+    label: "Chicago Fed National Activity Index"
+    category: activity
+    frequency: monthly
+  - id: "CFNAIMA3"
+    label: "CFNAI (3-Month Moving Avg)"
+    category: activity
+    frequency: monthly
+  - id: "RECPROUSM156N"
+    label: "Smoothed Recession Probability"
+    category: activity
+    frequency: monthly
+
+  # Financial stress / conditions
+  - id: "STLFSI4"
+    label: "St. Louis Fed Financial Stress Index"
+    category: financial_conditions
+    frequency: weekly
+  - id: "NFCI"
+    label: "Chicago Fed Financial Conditions Index"
+    category: financial_conditions
+    frequency: weekly
+
+  # Inflation expectations
+  - id: "T5YIE"
+    label: "5Y Breakeven Inflation"
+    category: inflation
+    frequency: daily
+  - id: "T5YIFR"
+    label: "5Y5Y Forward Inflation Expectation"
+    category: inflation
+    frequency: daily
+  - id: "MICH"
+    label: "UMich Inflation Expectation"
+    category: inflation
+    frequency: monthly
+  - id: "PCETRIM12M159SFRBDAL"
+    label: "Trimmed Mean PCE Inflation"
+    category: inflation
+    frequency: monthly
+
+  # Bank lending standards (SLOOS) + business credit.
+  # Net % of banks tightening standards. Leads the delinquency curves by ~4
+  # quarters (see the Fed's "Predicting Credit Card Delinquency Rates" model).
+  # NOTE: credit-card tightening is DRTSCLCC (DRTSCLNC/STDSCREDIT do not exist).
+  - id: "DRTSCILM"
+    label: "Banks Tightening C&I Standards, Large/Mid (Net %)"
+    category: lending
+    frequency: quarterly
+  - id: "DRTSCIS"
+    label: "Banks Tightening C&I Standards, Small Firms (Net %)"
+    category: lending
+    frequency: quarterly
+  - id: "DRTSCLCC"
+    label: "Banks Tightening Credit Card Standards (Net %)"
+    category: lending
+    frequency: quarterly
+  - id: "STDSAUTO"
+    label: "Banks Tightening Auto Loan Standards (Net %)"
+    category: lending
+    frequency: quarterly
+  # Loan DEMAND side of SLOOS (net % reporting stronger demand). Tightening
+  # standards plus falling demand together is the classic contraction signal.
+  - id: "DRSDCILM"
+    label: "Stronger C&I Loan Demand, Large/Mid Firms (Net %)"
+    category: lending
+    frequency: quarterly
+  - id: "DRSDCIS"
+    label: "Stronger C&I Loan Demand, Small Firms (Net %)"
+    category: lending
+    frequency: quarterly
+  - id: "DEMCC"
+    label: "Stronger Credit Card Loan Demand (Net %)"
+    category: lending
+    frequency: quarterly
+  - id: "DEMAUTO"
+    label: "Stronger Auto Loan Demand (Net %)"
+    category: lending
+    frequency: quarterly
+  # Fed G.19 terms of credit. Finance-company terms publish with a ~5-month
+  # lag and bank rates are mid-quarter samples (hence monthly_lagged);
+  # stretching maturities is the auto-affordability tell.
+  - id: "RIELPCFANNM"
+    label: "New Car Loan Rate, Finance Companies"
+    category: lending
+    frequency: monthly_lagged
+  - id: "RIFLPBCIANM72NM"
+    label: "New Car Loan Rate, Banks (72-Month)"
+    category: lending
+    frequency: monthly_lagged
+  - id: "DTCTLVENMNM"
+    label: "New Car Loan Maturity, Finance Companies (Months)"
+    category: lending
+    frequency: monthly_lagged
+  - id: "DTCTLVENANM"
+    label: "New Car Amount Financed, Finance Companies ($)"
+    category: lending
+    frequency: monthly_lagged
+  - id: "DRBLACBS"
+    label: "Business Loan Delinquency Rate"
+    category: consumer_credit
+    frequency: quarterly
+  - id: "DRCRELEXFACBS"
+    label: "CRE Loan Delinquency Rate (ex-Farmland)"
+    category: consumer_credit
+    frequency: quarterly
+
+  # Household Debt Service Ratios (% of disposable income). Methodology break in
+  # 2024-Q2: the Board switched to a credit-bureau-based measure — treat pre/post
+  # vintages as not directly comparable. Watch CDSP (consumer ex-mortgage); the
+  # mortgage DSR (MDSP) is distorted by the locked-in sub-3% mortgage stock.
+  # DSRs publish ~2 quarters after period close (Q1 lands late June), so the
+  # observation date runs up to ~270 days behind — hence quarterly_lagged.
+  - id: "TDSP"
+    label: "Household Debt Service Ratio (Total)"
+    category: consumer_credit
+    frequency: quarterly_lagged
+  - id: "CDSP"
+    label: "Consumer Debt Service Ratio (ex-Mortgage)"
+    category: consumer_credit
+    frequency: quarterly_lagged
+  - id: "MDSP"
+    label: "Mortgage Debt Service Ratio"
+    category: consumer_credit
+    frequency: quarterly_lagged
+
+  # ── Recession / leading indicators ───────────────────────────────
+  # Sahm Rule: triggers at +0.50pp. SAHMREALTIME uses real-time unemployment
+  # vintages (honest for backtests); SAHMCURRENT uses latest-revised data.
+  - id: "SAHMREALTIME"
+    label: "Sahm Rule Recession Indicator (Real-Time)"
+    category: recession_risk
+    frequency: monthly
+  - id: "SAHMCURRENT"
+    label: "Sahm Rule Recession Indicator (Current)"
+    category: recession_risk
+    frequency: monthly
+
+  # Adjusted NFCI — financial conditions relative to the economy (the more
+  # genuinely *leading* variant of NFCI). Positive = tighter than the macro warrants.
+  - id: "ANFCI"
+    label: "Adjusted Chicago Fed Financial Conditions Index"
+    category: financial_conditions
+    frequency: weekly
+
+  # Weekly Economic Index (Lewis-Mertens-Stock) — weekly GDP-equivalent nowcast.
+  - id: "WEI"
+    label: "Weekly Economic Index (GDP-equivalent %)"
+    category: activity
+    frequency: weekly
+
+  # Early-cycle real-economy leads.
+  - id: "TEMPHELPS"
+    label: "Temporary Help Services Employment"
+    category: labor
+    frequency: monthly
+  - id: "JTSQUR"
+    label: "JOLTS Quits Rate"
+    category: labor
+    frequency: monthly
+  # Weekly jobless claims — the highest-frequency labor lead available.
+  - id: "ICSA"
+    label: "Initial Jobless Claims (Weekly)"
+    category: labor
+    frequency: weekly
+  - id: "CCSA"
+    label: "Continuing Jobless Claims (Weekly)"
+    category: labor
+    frequency: weekly
+  - id: "PERMIT"
+    label: "Building Permits (SAAR)"
+    category: housing
+    frequency: monthly
+  - id: "MORTGAGE30US"
+    label: "30-Year Fixed Mortgage Rate (Freddie Mac)"
+    category: housing
+    frequency: weekly
+
+  # Credit Impulse inputs: total nonfinancial debt (Z.1) over nominal GDP.
+  # TCMDO is the economy-wide credit stock (TOTALSL is consumer-only).
+  - id: "TCMDO"
+    label: "Total Nonfinancial Debt (Z.1)"
+    category: credit
+    frequency: quarterly
+  - id: "GDP"
+    label: "Nominal GDP (SAAR)"
+    category: macro
+    frequency: quarterly
+
+  # Growth tracker (used as YoY)
+  - id: "PCECC96"
+    label: "Real Personal Consumption (Quarterly)"
+    category: growth
+    frequency: quarterly
+  - id: "INDPRO"
+    label: "Industrial Production Index"
+    category: growth
+    frequency: monthly
+  - id: "PAYEMS"
+    label: "Nonfarm Payrolls"
+    category: growth
+    frequency: monthly
+
+  # ── Liquidity plumbing ────────────────────────────────────────────
+  # Funding-stress context for spread moves: ON RRP drain, reserve scarcity,
+  # TGA rebuilds, and where SOFR sits vs the IORB floor.
+  - id: "RRPONTSYD"
+    label: "ON RRP Usage (Overnight Reverse Repo)"
+    category: liquidity
+    frequency: daily
+  - id: "WRESBAL"
+    label: "Bank Reserve Balances at Fed"
+    category: liquidity
+    frequency: weekly
+  - id: "WTREGEN"
+    label: "Treasury General Account Balance"
+    category: liquidity
+    frequency: weekly
+  - id: "IORB"
+    label: "Interest on Reserve Balances"
+    category: liquidity
+    frequency: daily
+
+  # Markets / FX
+  - id: "SP500"
+    label: "S&P 500"
+    category: markets
+    frequency: daily
+  - id: "DTWEXBGS"
+    label: "Nominal Broad U.S. Dollar Index"
+    category: fx
+    frequency: daily
+
+  # ── Fed H.8 — Weekly Bank Credit (Phase 7) ───────────────────────
+  # Published every Friday 4:15pm ET for the prior Wednesday. Drives the
+  # H8CreditPanel on the Macro tab; raw series go through the existing FRED
+  # fetcher, derived metrics (WoW, YoY, 4w MA, credit impulse) are computed
+  # on-demand in data/h8.py.
+  - id: "TOTLL"
+    label: "Total Bank Loans & Leases"
+    category: h8_bank_credit
+    frequency: weekly
+  # NB: the friendly FRED ids CONSUMER/REALLN are the MONTHLY H.8 aggregates —
+  # the weekly SA counterparts are the *W027SBOG ids (and TOTCI for C&I).
+  - id: "CLSACBW027SBOG"
+    label: "Consumer Loans (All Banks)"
+    category: h8_bank_credit
+    frequency: weekly
+  - id: "CCLACBW027SBOG"
+    label: "Credit Card Loans (All Banks)"
+    category: h8_bank_credit
+    frequency: weekly
+  - id: "TOTCI"
+    label: "C&I Loans (All Banks)"
+    category: h8_bank_credit
+    frequency: weekly
+  - id: "RELACBW027SBOG"
+    label: "Real Estate Loans (All Banks)"
+    category: h8_bank_credit
+    frequency: weekly
+  - id: "DPSACBW027SBOG"
+    label: "Total Deposits (All Banks)"
+    category: h8_bank_credit
+    frequency: weekly
+  # Bank loans to nonbank lenders (private credit funds, BDCs, nonbank
+  # mortgage/consumer lenders) — the bank leverage line into private credit.
+  - id: "LNFACBW027SBOG"
+    label: "Loans to Nondepository Financial Institutions (All Banks)"
+    category: h8_bank_credit
+    frequency: weekly
+
+# ── MARKET DATA (via yfinance) ───────────────────────────────
+market_tickers:
+
+  # Credit ETFs (proxies for spread environment)
+  - ticker: "HYG"
+    label: "iShares HY Corp Bond ETF"
+    category: credit_etf
+
+  - ticker: "LQD"
+    label: "iShares IG Corp Bond ETF"
+    category: credit_etf
+
+  - ticker: "BKLN"
+    label: "Invesco Senior Loan ETF"
+    category: credit_etf
+
+  - ticker: "JNK"
+    label: "SPDR HY Bond ETF"
+    category: credit_etf
+
+  - ticker: "SRLN"
+    label: "SPDR Blackstone Senior Loan ETF"
+    category: credit_etf
+
+  # ABS / Structured Finance Proxies
+  - ticker: "MBB"
+    label: "iShares MBS ETF"
+    category: structured_etf
+
+  - ticker: "CMBS"
+    label: "iShares CMBS ETF"
+    category: structured_etf
+
+  # Macro
+  - ticker: "^VIX"
+    label: "VIX (Volatility Index)"
+    category: macro
+
+  # Rates vol — drives MBS/ABS spread behavior; complements equity vol (VIX).
+  - ticker: "^MOVE"
+    label: "MOVE (Rates Volatility Index)"
+    category: macro
+
+  - ticker: "^TNX"
+    label: "10Y Treasury Yield"
+    category: rates
+
+  - ticker: "^TYX"
+    label: "30Y Treasury Yield"
+    category: rates
+
+  - ticker: "SPY"
+    label: "S&P 500 ETF"
+    category: macro
+
+  # Consumer / Fintech Proxies
+  - ticker: "SYF"
+    label: "Synchrony Financial"
+    category: consumer_credit_proxy
+
+  - ticker: "COF"
+    label: "Capital One"
+    category: consumer_credit_proxy
+
+  - ticker: "AXP"
+    label: "American Express"
+    category: consumer_credit_proxy
+
+  # DFS removed — Capital One closed the Discover Financial acquisition.
+
+  # Subprime auto + private-label cards
+  - ticker: "ALLY"
+    label: "Ally Financial"
+    category: consumer_credit_proxy
+
+  - ticker: "CACC"
+    label: "Credit Acceptance"
+    category: consumer_credit_proxy
+
+  - ticker: "BFH"
+    label: "Bread Financial"
+    category: consumer_credit_proxy
+
+  # Subprime personal / installment
+  - ticker: "OMF"
+    label: "OneMain Holdings"
+    category: consumer_credit_proxy
+
+  - ticker: "ENVA"
+    label: "Enova International"
+    category: consumer_credit_proxy
+
+  - ticker: "WRLD"
+    label: "World Acceptance"
+    category: consumer_credit_proxy
+
+  # Fintech / BNPL
+  # LC (LendingClub) removed Nov 2026 — acquired by Happen Bank, delisted.
+  - ticker: "UPST"
+    label: "Upstart Holdings"
+    category: consumer_credit_proxy
+
+  - ticker: "AFRM"
+    label: "Affirm"
+    category: consumer_credit_proxy
+
+  - ticker: "SOFI"
+    label: "SoFi Technologies"
+    category: consumer_credit_proxy
+
+  # Universal banks — major consumer-credit exposure (cards, auto, mortgage)
+  - ticker: "JPM"
+    label: "JPMorgan Chase"
+    category: consumer_credit_proxy
+
+  - ticker: "BAC"
+    label: "Bank of America"
+    category: consumer_credit_proxy
+
+  - ticker: "C"
+    label: "Citigroup"
+    category: consumer_credit_proxy
+
+  - ticker: "GS"
+    label: "Goldman Sachs"
+    category: consumer_credit_proxy
+
+  - ticker: "PNC"
+    label: "PNC Financial"
+    category: consumer_credit_proxy
+
+  # Student loans
+  - ticker: "SLM"
+    label: "SLM (Sallie Mae)"
+    category: consumer_credit_proxy
+
+  - ticker: "NAVI"
+    label: "Navient"
+    category: consumer_credit_proxy
+
+  - ticker: "NNI"
+    label: "Nelnet"
+    category: consumer_credit_proxy
+
+  # ── CLO ETF Proxies (Phase 7 — CLO Stress Monitor) ────────────────
+  # JBBB vs JAAA price ratio is a real-time CLO mezz-vs-AAA spread proxy that
+  # moves before trustee reports publish. BKLN is the leveraged-loan collateral
+  # proxy (most CLO assets are senior secured loans).
+  - ticker: "JAAA"
+    label: "Janus Henderson AAA CLO ETF"
+    category: clo_proxy
+
+  - ticker: "CLOA"
+    label: "BlackRock AAA CLO ETF"
+    category: clo_proxy
+
+  - ticker: "JBBB"
+    label: "Janus Henderson B-BB CLO ETF"
+    category: clo_proxy
+
+  - ticker: "CLOZ"
+    label: "Panagram BBB-B CLO ETF"
+    category: clo_proxy
+
+# ── SEC EDGAR ────────────────────────────────────────────────
+# Free API — https://data.sec.gov
+# No key required; must set User-Agent header (see backend config)
+edgar:
+  # Form types to monitor for ABS issuance activity
+  form_types:
+    - "ABS-15G"      # Asset-backed securitizer rep/warranty report
+    - "ABS-EE"       # ABS asset data file (Reg AB II)
+    - "8-K"          # Current reports (often announce new deals)
+    - "S-3"          # Shelf registration (precursor to ABS issuance)
+    - "424B5"        # Prospectus supplement (actual deal pricing)
+
+  # Asset classes to filter on by keyword in filing text
+  asset_class_keywords:
+    - "equipment finance"
+    - "equipment lease"
+    - "esoteric"
+    - "consumer loan"
+    - "auto loan"
+    - "marketplace lending"
+    - "personal loan"
+    - "solar"
+    - "royalty"
+    - "data center"
+    - "whole business"
+    - "aircraft"
+    - "container"
+    # Phase 7 — CLO surveillance
+    - "collateralized loan obligation"
+    - "CLO"
+    - "broadly syndicated"
+    - "middle market CLO"
+
+  # Known ABS issuers CIKs to monitor directly (add more as discovered)
+  # Find at: https://efts.sec.gov/LATEST/search-index?q=%22asset-backed%22&dateRange=custom
+  monitored_ciks: []  # populate over time
+
+# ── ABS NEW-ISSUE SPREAD MOMENTUM ────────────────────────────
+# Discovers ABS pricing term sheets (FWP) on EDGAR and parses per-tranche
+# new-issue spreads. Keywords match deal/trust names; the pricing sheet itself
+# is then reached via the trust's filing history. Token-free (regex parse).
+abs_pricing:
+  discovery_keywords:
+    - "auto receivables"
+    - "auto owner trust"
+    - "auto lease"
+    - "equipment finance"
+    - "dealer floorplan"
+    - "floorplan"
+    - "credit card"
+    - "card funding"
+    - "master trust"
+    - "student loan"
+
+# ── MASTER-TRUST MONTHLY PERFORMANCE (10-D) ──────────────────
+# Credit-card master trusts file 10-Ds monthly (~15th) whose EX-99 distribution
+# report carries portfolio delinquency / charge-off / payment-rate figures —
+# consumer-credit performance ~2 quarters ahead of the quarterly FRED series.
+# Token-free regex parse (data/trust_performance.py).
+trust_performance:
+  # Queries are grouped by segment; every hit found via a segment's queries is
+  # stored with that segment tag. Auto deal trusts are discrete vintages
+  # (Trust 2024-A ≈ 2024 originations), so their cumulative_net_loss_rate +
+  # pool_factor rows accrue into true vintage curves.
+  segments:
+    credit_card:
+      - "credit card"
+      - "card issuance"
+    auto:
+      - "auto receivables trust"
+      - "auto owner trust"
+      - "drive auto receivables"          # Santander subprime (SDART/DRIVE)
+      - "exeter automobile receivables"   # deep subprime
+      - "westlake automobile receivables" # subprime
+      - "carmax auto owner trust"
+      - "world omni auto receivables"
+      - "gm financial consumer automobile"
+      - "americredit automobile receivables"  # GMF subprime (AMCAR)
+
+# ── Phase 7 — BDC Portfolio Monitor ──────────────────────────
+# SEC publishes a free monthly bulk dataset of BDC XBRL Schedule of Investments
+# (SOI) at https://www.sec.gov/data-research/sec-markets-data/bdc-data-sets.
+# We ingest the ZIP, parse SOI.tsv, and roll up per-BDC summary metrics. The
+# watch list is informational — the parser stores all BDCs in the dataset and
+# the watch list determines the default sort/highlight order in the UI.
+bdc:
+  data_index_url: "https://www.sec.gov/data-research/sec-markets-data/bdc-data-sets"
+  # Major BDCs by AUM. CIKs verified via EDGAR company search; PHASE7.md placeholder
+  # list had duplicates so this is curated fresh.
+  watch_list:
+    - { cik: "0001287750", ticker: "ARCC", name: "Ares Capital Corp" }
+    - { cik: "0001655888", ticker: "OBDC", name: "Blue Owl Capital Corp" }
+    - { cik: "0001422183", ticker: "FSK",  name: "FS KKR Capital Corp" }
+    - { cik: "0001476765", ticker: "GBDC", name: "Golub Capital BDC" }
+    - { cik: "0001280776", ticker: "HTGC", name: "Hercules Capital" }
+    - { cik: "0001287032", ticker: "PSEC", name: "Prospect Capital Corp" }
+    - { cik: "0001396440", ticker: "MAIN", name: "Main Street Capital" }
+    - { cik: "0001508655", ticker: "TSLX", name: "Sixth Street Specialty Lending" }
+    - { cik: "0001580345", ticker: "TPVG", name: "TriplePoint Venture Growth" }
+    - { cik: "0001786108", ticker: "TRIN", name: "Trinity Capital" }
+    - { cik: "0001655050", ticker: "BCSF", name: "Bain Capital Specialty Finance" }
+    - { cik: "0001544206", ticker: "CGBD", name: "Carlyle Secured Lending" }
+    - { cik: "0001414932", ticker: "OCSL", name: "Oaktree Specialty Lending" }
+    - { cik: "0001278752", ticker: "MFIC", name: "MidCap Financial Investment Corp" }
+    - { cik: "0001609280", ticker: "CCAP", name: "Crescent Capital BDC" }
+    - { cik: "0001379785", ticker: "BBDC", name: "Barings BDC" }
+    - { cik: "0001377936", ticker: "SAR",  name: "Saratoga Investment" }
+    - { cik: "0001345126", ticker: "GAIN", name: "Gladstone Investment" }
+    - { cik: "0001736035", ticker: "BXSL", name: "Blackstone Secured Lending" }
+    - { cik: "0001807427", ticker: "OBDE", name: "Blue Owl Capital Corp III" }
+
+# ── Phase 7 — Regulatory Flow Monitor ────────────────────────
+# Federal Register API: free, no key. Filterable by agency slug + type.
+# Agency RSS feeds: free, no key. Press releases lead Federal Register publication
+# by 1-2 days for major actions. Claude scoring is MANUAL (button), not scheduled.
+regulatory:
+  federal_register_api: "https://www.federalregister.gov/api/v1/documents.json"
+  fr_agencies:
+    - { slug: "consumer-financial-protection-bureau",  short: "CFPB" }
+    - { slug: "comptroller-of-the-currency",           short: "OCC" }
+    - { slug: "federal-deposit-insurance-corporation", short: "FDIC" }
+    - { slug: "federal-reserve-system",                short: "Fed" }
+    - { slug: "securities-and-exchange-commission",    short: "SEC" }
+  agency_rss:
+    CFPB: "https://www.consumerfinance.gov/about-us/newsroom/feed/"
+    OCC:  "https://occ.gov/rss/occ-news-issuances.xml"
+    FDIC: "https://www.fdic.gov/news/press-releases/rss.xml"
+    Fed:  "https://www.federalreserve.gov/feeds/press_all.xml"
+    SEC:  "https://www.sec.gov/news/pressreleases.rss"
+
+# ── Phase 7 — KBRA Presale Parser ────────────────────────────
+# Manual ingest workflow: user downloads presale PDFs to data/kbra/presales/,
+# button on the KBRA sub-tab triggers PDF → text → Claude → structured row.
+# (Auto-parsing would call Claude for every dropped PDF without consent.)
+kbra:
+  presale_dir: "data/kbra/presales"
+
+# ── SIFMA ────────────────────────────────────────────────────
+# Manual download — no public API; scrape the stats pages
+# or download Excel files. Data updated monthly/quarterly.
+sifma:
+  abs_stats_url: "https://www.sifma.org/research/statistics/us-asset-backed-securities-statistics"
+  fixed_income_url: "https://www.sifma.org/research/statistics/us-fixed-income-securities-statistics"
+  # Refresh: monthly (data lags ~3-4 weeks)
+  refresh_frequency: monthly
+
+# ── PUBLISHER QUALITY TIERS ──────────────────────────────────
+# Applied to the real publisher behind Google News aggregator entries
+# (captured into articles.publisher at fetch time). Matching is
+# case-insensitive substring; junk wins over trusted so "X via PR Newswire"
+# lands in junk. Publishers matching neither list are 'unknown' and rank
+# between the two. Effects:
+#   - dedup picks trusted publishers as the primary story card
+#   - watchlist matches sort trusted-first and flag junk
+#   - drop_junk_at_ingest: true skips junk articles entirely at fetch time
+publisher_tiers:
+  drop_junk_at_ingest: false
+  trusted:
+    - WSJ
+    - Wall Street Journal
+    - Bloomberg
+    - Financial Times
+    - Reuters
+    - Barron's
+    - MarketWatch
+    - CNBC
+    - New York Times
+    - The Economist
+    - Asset Securitization Report
+    - American Banker
+    - Auto Finance News
+    - Law360
+    - GlobalCapital
+    - Global Capital
+    - Structured Credit Investor
+    - ABF Journal
+    - Alternative Credit Investor
+    - HousingWire
+    - Morningstar
+    - S&P Global
+    - Fitch Ratings
+    - Moody's
+    - KBRA
+    - Axios
+    - Yahoo Finance
+    - J.P. Morgan
+  junk:
+    # Press-release wires + stock-promo aggregators. These "break" news only
+    # because they syndicate PRs instantly.
+    - PR Newswire
+    - Business Wire
+    - GlobeNewswire
+    - EIN Presswire
+    - openPR
+    - ACCESSWIRE
+    - Newsfile
+    - Stock Titan
+    - StockTitan
+    - Pulse 2.0
+    - citybiz
+    - connectmoney
+    - MarketBeat
+    - TipRanks
+    - Simply Wall St
+    - Zacks
+    - Insider Monkey
+
+# ── REFRESH SCHEDULE ─────────────────────────────────────────
+refresh_intervals:
+  market_data_minutes: 15       # yfinance tickers (token-free)
+  fred_data_hours: 6            # FRED (token-free)
+  news_feeds_minutes: 60        # News fetch+classify — the ONLY token-spending job.
+                                # 60 = auto-refresh hourly. Set 0 to disable and go
+                                # back to on-demand-only via the dashboard's REFRESH button.
+  edgar_filings_hours: 4        # EDGAR new filings (token-free)
+
+# Pluggable data sources (tcreddata/sources.py + plugins/*.py). Each runs
+# on its own declared cadence; override per install here without touching
+# code. Ids: `tcred-data jobs` or the dashboard's GET /api/sources. Built-ins: manheim, cfpb, trace, sce, sba, nfib.
+sources: {}
+#   cfpb: {enabled: false}       # turn a source off
+#   trace: {every_hours: 24}     # change its cadence

@@ -476,7 +476,7 @@ function TierBadge({ a }: { a: WatchlistArticleMatch }) {
     return (
       <span
         className="mono"
-        title="Press-release wire / stock-promo aggregator (publisher_tiers in data_sources.yaml)"
+        title="Press-release wire / stock-promo aggregator (publisher_tiers in tcred-data/config/data_sources.yaml)"
         style={{ color: 'var(--warning)', fontSize: 9, marginLeft: 6 }}
       >
         [LOW-CRED]

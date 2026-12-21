@@ -30,8 +30,7 @@ else:
                 "  │                                                               │",
                 "  │      cp .env.example .env                                     │",
                 "  │      # then edit .env and set:                                │",
-                "  │      #   FRED_API_KEY        (free: fred.stlouisfed.org)       │",
-                "  │      #   ANTHROPIC_API_KEY   (console.anthropic.com)           │",
+                          "  │      #   ANTHROPIC_API_KEY   (console.anthropic.com)           │",
                 "  │      #   EDGAR_USER_AGENT    (e.g. <TCRED>/0.1 you@email.com)  │",
                 "  └─────────────────────────────────────────────────────────────┘",
                 "",
@@ -40,25 +39,29 @@ else:
         file=sys.stderr,
     )
 
-# Keys shared with the sibling projects (FRED, EIA, SEC user agent) live once in
+# Keys shared across the monorepo (FRED, SEC user agent, Anthropic, Gmail) live once in
 # ~/.config/tcred/shared.env; .env above wins for anything set in both.
-import handoffs  # repo-local package: pip install -e handoffs
+import handoffs  # monorepo package: pip install -e ../handoffs
 
 handoffs.load_shared_env()
 
 CONFIG_DIR = PROJECT_ROOT / "config"
+# The data service's config (tcred-data/config): the dashboard reads its catalog sections (FRED series
+# labels/cadences, market tickers, publisher tiers) read-only. TCRED_DATA_CONFIG_DIR overrides.
+DATA_CONFIG_DIR = Path(os.getenv("TCRED_DATA_CONFIG_DIR") or handoffs.workspace() / "tcred-data" / "config")
 
 
-@lru_cache(maxsize=None)
-def load_feeds() -> dict:
-    with open(CONFIG_DIR / "feeds.yaml") as f:
-        return yaml.safe_load(f)
+def _yaml(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    with open(path) as f:
+        return yaml.safe_load(f) or {}
 
 
 @lru_cache(maxsize=None)
 def load_data_sources() -> dict:
-    with open(CONFIG_DIR / "data_sources.yaml") as f:
-        return yaml.safe_load(f)
+    """The data service's data_sources.yaml overlaid with this dashboard's own dashboard.yaml."""
+    return {**_yaml(DATA_CONFIG_DIR / "data_sources.yaml"), **_yaml(CONFIG_DIR / "dashboard.yaml")}
 
 
 class Settings:
@@ -88,11 +91,11 @@ class Settings:
     NTFY_SERVER: str = os.getenv("NTFY_SERVER", "https://ntfy.sh")
 
     CACHE_DIR: Path = Path(__file__).parent / "cache" / "store"
-    # MONITOR_DB_PATH lets tests (and one-off scripts) redirect persistence to a
-    # throwaway file without monkey-patching the real cache.
-    DB_PATH: Path = Path(
-        os.getenv("MONITOR_DB_PATH") or (Path(__file__).parent / "cache" / "monitor.db")
-    )
+    # The store tcred-data writes (the `tcred_store` hand-off): MONITOR_DB_PATH, else
+    # ~/.config/tcred/handoffs.toml, else <monorepo>/tcred-data/data/monitor.db.
+    DB_PATH: Path = handoffs.path("tcred_store")
+    # tcred-data's control API (REFRESH buttons, refresh endpoints). Localhost only.
+    DATA_SERVICE_URL: str = os.getenv("TCRED_DATA_URL", "http://127.0.0.1:8001")
 
     def __post_init__(self):
         self.CACHE_DIR.mkdir(parents=True, exist_ok=True)

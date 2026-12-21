@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 
 import pytest
 
 from cache import db
 from data import watchlists as wl
+from tests import seed
 
 
 NOW = "2026-05-29T12:00:00+00:00"
@@ -20,14 +20,14 @@ def _seed_article(id_, title, snippet="x", category="macro", score=4, **override
         "published_at": "2026-05-28T10:00:00+00:00", "fetched_at": NOW,
     }
     row.update(overrides)
-    db.upsert_article(row)
+    seed.upsert_article(row)
     if score is not None:
-        db.update_article_relevance(id_, score, "[]")
+        seed.update_article_relevance(id_, score, "[]")
 
 
 def _seed_edgar(accession, company_name, asset_class="auto loan",
                 form_type="424B5", description=""):
-    db.upsert_edgar_filing({
+    seed.upsert_edgar_filing({
         "accession_no": accession, "company_name": company_name,
         "form_type": form_type, "filed_at": "2026-05-28",
         "description": description, "url": "https://x",

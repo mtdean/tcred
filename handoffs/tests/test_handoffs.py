@@ -216,3 +216,45 @@ def test_load_shared_env(tmp_path, monkeypatch):
     assert set_now == ["FRED_API_KEY"] and os.environ["FRED_API_KEY"] == "abc"
     assert os.environ["EIA_API_KEY"] == "already"          # never overrides
     assert "OTHER_SECRET" not in os.environ                 # only keys asked for
+
+
+# ── the tcred store (SQLite hand-off) ───────────────────────────────────────
+def test_store_init_meets_contract_and_is_idempotent(tmp_path):
+    from handoffs import store
+    p = tmp_path / "m.db"
+    store.init(p)
+    store.init(p)
+    assert store.validate_store(p) == []
+
+
+def test_store_validator_catches_missing_column_and_major_bump(tmp_path):
+    import sqlite3
+    from handoffs import store
+    p = tmp_path / "m.db"
+    store.init(p)
+    conn = sqlite3.connect(p)
+    conn.execute("ALTER TABLE metrics DROP COLUMN label")
+    conn.execute("UPDATE meta SET value = '2.0' WHERE key = ?", (store.VERSION_KEY,))
+    conn.commit()
+    conn.close()
+    problems = store.validate_store(p)
+    assert any("metrics: missing columns label" in x for x in problems)
+    assert any("store schema 2.0" in x for x in problems)
+    assert store.validate_store(tmp_path / "nope.db") == [f"missing {tmp_path / 'nope.db'}"]
+
+
+def test_store_status_uses_last_successful_job(tmp_path, monkeypatch):
+    import sqlite3
+    from datetime import date
+    from handoffs import status, store
+    p = tmp_path / "m.db"
+    store.init(p)
+    monkeypatch.setenv("MONITOR_DB_PATH", str(p))
+    conn = sqlite3.connect(p)
+    conn.execute("INSERT INTO job_runs (job_id, started_at, ended_at, status) VALUES "
+                 "('fred', '2026-12-10T00:00:00Z', '2026-12-10T00:01:00Z', 'success')")
+    conn.commit()
+    conn.close()
+    st = status("tcred_store", today=date(2026, 12, 20))
+    assert st["schema"] == f"tcred_store/{store.STORE_SCHEMA_VERSION}"
+    assert st["age_days"] == 10 and st["status"] == "stale"      # max 2 days

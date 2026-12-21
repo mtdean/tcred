@@ -31,7 +31,7 @@ the **desk's names** (`data/watchlist.csv`, if one was started). `docs/HANDOFF.m
 6. Core restore only: `.venv/bin/corpcredit update` once and let it finish (hours; N-PORT is the long pole).
 7. Daily job: `zsh scripts/install_launchd.sh` (macOS; elsewhere run `scripts/update.sh` from cron / Task Scheduler at 02:30). It runs
    only while the machine is awake — an always-on box is better.
-8. Situation monitor: copy `situation-monitor/plugins/corpcredit.py` and the scorecard edit in `backend/data/scorecard.py`; set
+8. Situation monitor: copy `tcred-data/plugins/corpcredit.py` and the scorecard edit in `backend/data/scorecard.py`; set
    `CORPCREDIT_EXPORT` in its `.env` if the repos are not siblings; restart it.
 9. Watchlist: put the desk's obligors in `data/watchlist.csv`; run `corpcredit lookup "<name>"` for each and pin the right `entity_id`.
 10. First real tape: export → map (copy `config/tape_map.example.json`) → `corpcredit tape check` → fix → `corpcredit tape import` →
