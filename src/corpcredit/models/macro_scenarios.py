@@ -45,8 +45,14 @@ OUT_DIR = DATA / "scenarios"
 
 
 def default_input() -> Path:
-    env = os.environ.get("MACROBOT_SCENARIOS")
-    return Path(env) if env else ROOT.parent / "macro-research" / "data" / "forecasts" / "scenario_paths_for_corpcredit.json"
+    """$MACROBOT_SCENARIOS, else the `handoffs` package's location (~/.config/tcred/handoffs.toml or the
+    sibling macro-research checkout), else the sibling default when that package isn't installed."""
+    try:
+        import handoffs
+        return handoffs.path("macro_scenarios")
+    except ImportError:
+        env = os.environ.get("MACROBOT_SCENARIOS")
+        return Path(env) if env else ROOT.parent / "macro-research" / "data" / "forecasts" / "scenario_paths_for_corpcredit.json"
 
 
 def _quarterly(con, series_id: str) -> pd.Series:
@@ -131,6 +137,11 @@ def run(con, input_path: Path | None = None, out_dir: Path | None = None) -> dic
     doc = json.loads(Path(src).read_text())
     if doc.get("schema") != SCHEMA:
         raise ValueError(f"{src}: schema {doc.get('schema')!r}, expected {SCHEMA!r}")
+    try:   # full contract (situation-monitor/handoffs): lengths match quarters, numbers finite, units cover
+        import handoffs
+        handoffs.check_doc("macro_scenarios", None, doc)
+    except ImportError:
+        pass
     m = fit_mapping(con)
     pj = PARQUET / "models" / "systematic_factor_projection.json"
     phi = float(json.loads(pj.read_text())["phi_quarterly"]) if pj.exists() else 0.8

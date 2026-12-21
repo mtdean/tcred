@@ -31,10 +31,21 @@ def load_dotenv(path: Path | None = None) -> None:
         os.environ.setdefault(k, v)
 
 
+def shared_env_path() -> Path:
+    """Keys shared across the projects live once, outside every repo: $CORPCREDIT_SHARED_ENV, else
+    $TCRED_SHARED_ENV, else ~/.config/tcred/shared.env (same location as situation-monitor's
+    `handoffs.shared_env_path`)."""
+    env = os.environ.get("CORPCREDIT_SHARED_ENV") or os.environ.get("TCRED_SHARED_ENV")
+    if env:
+        return Path(env).expanduser()
+    cfg = os.environ.get("TCRED_CONFIG_DIR") or Path.home() / ".config" / "tcred"
+    return Path(cfg).expanduser() / "shared.env"
+
+
 def load_shared_dotenv(path: Path | None = None) -> None:
-    """Fallback for keys missing from ./.env: the sibling situation-monitor repo's .env
-    (override with CORPCREDIT_SHARED_ENV). Only KNOWN_KEYS are imported, and never overridden."""
-    path = path or Path(os.environ.get("CORPCREDIT_SHARED_ENV", ROOT.parent / "situation-monitor" / ".env"))
+    """Fallback for keys missing from ./.env: the shared env file (see shared_env_path).
+    Only KNOWN_KEYS are imported, and never overridden."""
+    path = path or shared_env_path()
     for k, v in _parse_dotenv(path).items():
         if k in KNOWN_KEYS and v:
             os.environ.setdefault(k, v)

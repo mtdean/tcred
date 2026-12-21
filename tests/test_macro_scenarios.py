@@ -31,3 +31,19 @@ def test_schema_is_checked(tmp_path):
     bad.write_text('{"schema": "other/1", "scenarios": []}')
     with pytest.raises(ValueError):
         M.run(None, bad, tmp_path)
+
+
+def test_full_contract_is_checked_on_read(tmp_path):
+    handoffs = pytest.importorskip("handoffs")
+    import json
+    bad = tmp_path / "x.json"
+    sc = {**SC, "variables": {**SC["variables"], "bbb_spread": [2.0, 4.0]}}   # 2 values for 4 quarters
+    bad.write_text(json.dumps({"schema": M.SCHEMA, "generated": "2026-12-20", "source": "macrobot", "scenarios": [sc]}))
+    with pytest.raises(handoffs.ContractError, match="values for 4 quarters"):
+        M.run(None, bad, tmp_path)
+
+
+def test_default_input_comes_from_handoffs(monkeypatch, tmp_path):
+    handoffs = pytest.importorskip("handoffs")
+    monkeypatch.setenv("MACROBOT_SCENARIOS", str(tmp_path / "s.json"))
+    assert M.default_input() == handoffs.path("macro_scenarios") == tmp_path / "s.json"

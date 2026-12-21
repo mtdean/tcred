@@ -1,7 +1,7 @@
 """Series export for the situation monitor (TCRED, ../situation-monitor): one JSON file the TCRED plugin ingests.
 
 `corpcredit export-tcred` writes data/dashboard_export/tcred_series.json (run by the daily job after the sources update):
-  {"generated": ..., "panels": [{"title", "subtitle", "unit": "plain"|"pct", "decimals", "frequency": "daily"|"monthly"|"quarterly",
+  {"schema": "tcred_series/1", "generated": ..., "panels": [{"title", "subtitle", "unit": "plain"|"pct", "decimals", "frequency": "daily"|"monthly"|"quarterly",
                                  "series": [{"id", "label", "points": [[YYYY-MM-DD, value], ...]}]}]}
 TCRED's plugin (situation-monitor/plugins/corpcredit.py) upserts every series with `store_series` and declares one Macro-tab panel per
 entry. Series ids are prefixed `CC_` so they never collide with TCRED's own. Dates follow TCRED's rules: monthly = 1st of the month,
@@ -19,6 +19,7 @@ import pandas as pd
 from ..paths import DATA
 
 OUT = DATA / "dashboard_export" / "tcred_series.json"
+SCHEMA = "tcred_series/1"   # bump with the contract in situation-monitor/handoffs (handoffs.SERIES_SCHEMA)
 
 # (title, subtitle, unit, decimals, frequency, [(series id, label, sql -> (period, value))])
 PANELS = [
@@ -79,6 +80,21 @@ def build(con, out: Path = OUT) -> Path:
             ss.append({"id": sid, "label": label, "points": [[p.strftime("%Y-%m-%d"), round(float(v), 6)] for p, v in zip(df["period"], df["value"])]})
         if ss:
             panels.append({"title": title, "subtitle": sub, "unit": unit, "decimals": dec, "frequency": freq, "series": ss})
+    doc = {"schema": SCHEMA, "generated": str(date.today()), "source": "corp-credit", "panels": panels}
+    _check_contract(doc)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"generated": str(date.today()), "source": "corp-credit", "panels": panels}))
+    out.write_text(json.dumps(doc))
     return out
+
+
+def _check_contract(doc: dict) -> None:
+    """Raise handoffs.ContractError if TCRED's reader would refuse the file (mid-period dates, a
+    non-CC_ id, a duplicate series...). The contract lives in situation-monitor/handoffs; without
+    that package installed (pip install -e ../situation-monitor/handoffs) the check is skipped."""
+    try:
+        import handoffs
+    except ImportError:
+        import warnings
+        warnings.warn("handoffs not installed: TCRED export written without a contract check", stacklevel=3)
+        return
+    handoffs.check_doc("corpcredit_series", None, doc)

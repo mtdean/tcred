@@ -34,7 +34,7 @@ corpcredit export-dashboard | dashboard   # older JSON datasets / self-contained
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-cp .env.example .env            # FRED_API_KEY, SEC_USER_AGENT (falls back to ../situation-monitor/.env), COURTLISTENER_TOKEN
+cp .env.example .env            # FRED_API_KEY, SEC_USER_AGENT (falls back to ~/.config/tcred/shared.env), COURTLISTENER_TOKEN
 .venv/bin/corpcredit update
 .venv/bin/pytest -q
 zsh scripts/install_launchd.sh  # daily 02:30 job (ETF / CLO archive, FRED, 8-K events, WARN, CourtListener cases; all sources on the 5th)

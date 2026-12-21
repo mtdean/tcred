@@ -133,6 +133,14 @@ CourtListener API token: provided 2026-12-18, in `.env` (not in git) — move it
 | `macro-research` (`macrobot`) | quant-macro research bot; stays on the user's Mac. Since 2026-12-20 it also holds the **international** corporate + household credit-cycle work: 7 public sources (BIS, IMF FSI, OECD, ECB, Eurostat, UK Insolvency Service, BoJ Tankan) + crisis databases (JST, ESRB, Laeven-Valencia), a cycle-phase model, panel local projections, a global vs local factor model and a JST crisis logit | Reads nothing from corp-credit and never imports it. Its US-free international view complements corp-credit's US private-credit reading (`z_private` / `z_mm`). Handover docs there: `docs/INTERNATIONAL_ARCHITECTURE.md`, `docs/INTERNATIONAL_SOURCES.md`; health check `scripts/check_intl_sources.py` |
 | `situation-monitor` (TCRED) | the user's dashboard; downstream of both | corp-credit → `plugins/corpcredit.py` (`CC_*` series); macrobot → `data/forecasts/tcred_views.json` (key `global_credit_cycle`, no TCRED panel built yet) |
 
+**Hand-off contracts (2026-12-20).** The files exchanged with TCRED and macrobot are checked by the stdlib-only
+`handoffs` package in `../situation-monitor/handoffs` (`.venv/bin/pip install -e ../situation-monitor/handoffs`):
+`corpcredit export-tcred` raises `handoffs.ContractError` before writing if TCRED would refuse the file (schema
+`tcred_series/1`; mid-period dates, non-`CC_` ids, duplicates), and `corpcredit macro-scenarios` checks macrobot's file
+on read. Locations resolve through `handoffs.path` (env var, else `~/.config/tcred/handoffs.toml`, else sibling
+repos), so on the work computer a `handoffs.toml` with `workspace = "..."` replaces per-path env vars. Shared keys
+(FRED, SEC user agent) now fall back to `~/.config/tcred/shared.env`, no longer to situation-monitor's `.env`.
+
 If the work agent is asked about non-US credit cycles, that work lives in `macro-research`, not
 here; do not rebuild it in corp-credit.
 
