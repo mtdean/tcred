@@ -22,6 +22,7 @@ import type { MacroViews } from '../../lib/types';
 import Panel from '../shared/Panel';
 import TooltipShell from '../charts/TooltipShell';
 import DocLink from './DocLink';
+import { stressSpending, type HouseholdScenario } from '../../lib/householdScenario';
 
 type Group = 'discretionary' | 'essential' | 'mixed';
 export interface SpendingSensitivity {
@@ -65,7 +66,7 @@ function GroupTile({ s, stress }: { s: SpendingSensitivity; stress?: SpendingStr
   );
 }
 
-export default function SpendingSplitPanel({ views }: { views: MacroViews }) {
+export default function SpendingSplitPanel({ views, scenario }: { views: MacroViews; scenario?: HouseholdScenario }) {
   const cs = views.consumer_spending;
   const meth = views.methodology?.consumer_spending;
   if (!cs || !cs.sensitivities.length) {
@@ -76,7 +77,8 @@ export default function SpendingSplitPanel({ views }: { views: MacroViews }) {
     );
   }
   const groups = cs.sensitivities.filter((s) => s.is_group);
-  const stressBy = new Map(cs.stress.map((s) => [s.key, s]));
+  const stressRows = scenario ? stressSpending(cs.sensitivities, scenario.shock) : cs.stress;
+  const stressBy = new Map(stressRows.map((s) => [s.key, s]));
   const cats = cs.sensitivities.filter((s) => !s.is_group).sort((a, b) => a.beta_u - b.beta_u);
   const share = cs.essential_share.map((p) => ({ date: p.date, pct: p.value * 100 }));
   const last = share.at(-1);

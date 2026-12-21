@@ -231,6 +231,9 @@ export interface StressResult {
   consumer: Record<string, { delta: number; stressed: number | null }>;
   metros: Record<string, Record<string, number>>;
   linked: LinkedResult | null;
+  /** The household drivers this scenario implies (same values the linked models use): unemployment
+   *  after the Fed's reaction, real wages after the inflation effect, home and used-car prices. */
+  household: { unrate_pp: number; real_wage_pct: number; home_price_pct: number; used_car_pct: number };
   deltas: Record<string, number>;
   stance: {
     stance: string; score: number;
@@ -502,12 +505,15 @@ export function stressResponse(
 
   // 9) linked models: the same drivers the scenario library uses; collateral
   //    prices are the ABF driver moves left in `reg`
-  const linked = kit.linked ? linkedResponse(kit.linked, {
-    unrate_pp: dU, sloos: x.sloos, ebitda_pct: dEbitda,
-    tbill_pp: (pol.tbill_per_policy ?? 1) * dPolicy / 100,
+  const household = {
+    unrate_pp: dU,
     real_wage_pct: (pol.real_wage_per_core_pp ?? 0) * x.core_pce_pp + (x.real_wage_pct ?? 0),
     home_price_pct: reg.p_hpi ?? (x.hpi_pct ?? 0),
     used_car_pct: reg.p_car ?? (x.car_pct ?? 0),
+  };
+  const linked = kit.linked ? linkedResponse(kit.linked, {
+    ...household, sloos: x.sloos, ebitda_pct: dEbitda,
+    tbill_pp: (pol.tbill_per_policy ?? 1) * dPolicy / 100,
     cre_price_pct: reg.p_cre ?? (x.cre_price_pct ?? 0),
   }) : null;
 
@@ -517,6 +523,7 @@ export function stressResponse(
     consumer: consumerOut,
     metros: metroOut,
     linked,
+    household,
     deltas: {
       d_policy_bp: dPolicy, d_2y_bp: d2y, d_10y_bp: d10y, d_slope_bp: dSlope, d_unrate_pp: dU,
       d_baa_pp: dBaa, d_hy_oas_pp: dHy, d_ig_oas_pp: dIg, d_corp_loss_pp: dCorp,

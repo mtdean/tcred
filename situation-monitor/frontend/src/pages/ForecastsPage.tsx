@@ -18,6 +18,7 @@ import {
 } from 'recharts';
 import { getMacroViews } from '../lib/api';
 import { horizonLabel, horizonTicks } from '../lib/utils';
+import { describeShock, householdScenarios, type HouseholdScenario } from '../lib/householdScenario';
 import { COLORS } from '../lib/colors';
 import type {
   MacroViewConcept,
@@ -340,6 +341,41 @@ function RegimeTiles({ views }: { views: MacroViews }) {
   );
 }
 
+// ── household squeeze scenario picker ─────────────────────────
+
+function HouseholdScenarioBar({ scenarios, value, onChange }: {
+  scenarios: HouseholdScenario[]; value: HouseholdScenario; onChange: (key: string) => void;
+}) {
+  const fixed = scenarios.filter((s) => !s.key.startsWith('lab:'));
+  const lab = scenarios.filter((s) => s.key.startsWith('lab:'));
+  return (
+    <Panel title="Scenario" subtitle="the shock both panels below apply · 4-quarter moves">
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 14px' }}>
+        <select value={value.key} onChange={(e) => onChange(e.target.value)}
+          style={{ background: COLORS.bgPanel, color: COLORS.textPrimary, border: `1px solid ${COLORS.borderBright}`,
+            fontFamily: 'inherit', fontSize: 11, padding: '3px 6px' }}>
+          <optgroup label="Severity">
+            {fixed.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+          </optgroup>
+          {lab.length > 0 && (
+            <optgroup label="Stress Lab presets">
+              {lab.map((s) => <option key={s.key} value={s.key}>{s.label.replace('Stress Lab: ', '')}</option>)}
+            </optgroup>
+          )}
+        </select>
+        <span className="mono" style={{ fontSize: 11, color: COLORS.accent }}>{describeShock(value.shock)}</span>
+        {value.key.startsWith('lab:') && (
+          <a href={`?view=stress&preset=${value.key.slice(4)}`} style={{ fontSize: 10, color: COLORS.textSecondary }}>open in Stress Lab →</a>
+        )}
+      </div>
+      <div className="muted" style={{ fontSize: 10, marginTop: 4 }}>
+        {value.note}. Effects are linear in each driver, from today&apos;s level, one year out; products whose
+        link to the economy isn&apos;t reliable stay at today&apos;s level.
+      </div>
+    </Panel>
+  );
+}
+
 // ── forecast skill scorecard ──────────────────────────────────
 
 const VERDICT_META: Record<string, { label: string; color: string }> = {
@@ -430,6 +466,13 @@ export default function ForecastsPage() {
   );
 
   const view = VIEWS.some((v) => v.key === params.get('view')) ? params.get('view')! : 'overview';
+  // Household Squeeze scenario (?squeeze=): fixed severities plus each Stress Lab preset run through
+  // the Stress Lab engine. Only built when that tab is open (each preset is a full engine run).
+  const squeezeOptions = view === 'household'
+    ? householdScenarios(data.stress_kit, data.consumer_delinquency?.stress_shock)
+    : [];
+  const squeeze = squeezeOptions.find((s) => s.key === params.get('squeeze'))
+    ?? squeezeOptions.find((s) => s.key === 'moderate')!;
 
   return (
     <Tabs.Root value={view} onValueChange={(v) => setParams({ view: v }, { replace: true })} className="stack">
@@ -475,8 +518,11 @@ export default function ForecastsPage() {
 
       {/* Which loans break and which purchases get cut when jobs and budgets tighten. */}
       <Tabs.Content value="household" className="stack">
-        <ProductDelinquencyPanel views={data} />
-        <SpendingSplitPanel views={data} />
+        <HouseholdScenarioBar scenarios={squeezeOptions} value={squeeze} onChange={(k) => {
+          const next = new URLSearchParams(params); next.set('squeeze', k); setParams(next, { replace: true });
+        }} />
+        <ProductDelinquencyPanel views={data} scenario={squeeze} />
+        <SpendingSplitPanel views={data} scenario={squeeze} />
       </Tabs.Content>
 
       {/* What the Fed and company managements are saying (FOMC, speeches, Beige Book, earnings). */}

@@ -18,11 +18,13 @@ import type { MacroViews } from '../../lib/types';
 import Panel from '../shared/Panel';
 import TooltipShell from '../charts/TooltipShell';
 import DocLink from './DocLink';
+import { describeShock, stressDelinquency, type HouseholdScenario, type HouseholdShock } from '../../lib/householdScenario';
 
 export interface DelinquencySensitivity {
   product: string; stage: 'early' | 'serious'; label: string; n: number; r2: number;
   mean_flow: number; level: number; beta_d_u: number; t_d_u: number;
   beta_d_rw: number | null; t_d_rw: number | null; rel_u_pct: number | null;
+  beta_d_hpi?: number | null; beta_d_car?: number | null; usable?: boolean;
 }
 export interface DelinquencyStress {
   product: string; stage: 'early' | 'serious'; label: string; level: number; usable?: boolean;
@@ -86,7 +88,11 @@ function OrderingStrip({ rows }: { rows: DelinquencyOrdering[] }) {
   );
 }
 
-export default function ProductDelinquencyPanel({ views }: { views: MacroViews }) {
+export default function ProductDelinquencyPanel({ views, scenario }: {
+  views: MacroViews;
+  /** Shock to apply instead of the model's published default (the tab's scenario picker). */
+  scenario?: HouseholdScenario;
+}) {
   const cd = views.consumer_delinquency;
   const meth = views.methodology?.consumer_delinquency;
   if (!cd || !cd.sensitivities.length) {
@@ -99,14 +105,16 @@ export default function ProductDelinquencyPanel({ views }: { views: MacroViews }
   const serious = cd.sensitivities
     .filter((s) => s.stage === 'serious' && s.rel_u_pct != null)
     .sort((a, b) => (b.rel_u_pct ?? 0) - (a.rel_u_pct ?? 0));
-  const stress = cd.stress.filter((s) => s.stage === 'serious' && s.usable !== false)
+  const stressRows = scenario ? stressDelinquency(cd.sensitivities, scenario.shock) : cd.stress;
+  const stress = stressRows.filter((s) => s.stage === 'serious' && s.usable !== false)
     .sort((a, b) => (b.change_rel_pct ?? 0) - (a.change_rel_pct ?? 0));
   const ordering = cd.ordering.filter((o) => o.stage === 'serious')
     .sort((a, b) => (a.first_above ?? '9999').localeCompare(b.first_above ?? '9999'));
   const top = stress[0];
   const card = cd.sensitivities.find((s) => s.product === 'card' && s.stage === 'serious');
   const mort = cd.sensitivities.find((s) => s.product === 'mortgage' && s.stage === 'serious');
-  const shock = cd.stress_shock;
+  const sh = scenario?.shock ?? (cd.stress_shock as Partial<HouseholdShock>);
+  const shockText = describeShock({ d_u: sh.d_u ?? 0, d_rw: sh.d_rw ?? 0, d_hpi: sh.d_hpi ?? 0, d_car: sh.d_car ?? 0 });
 
   return (
     <Panel title="Delinquency by Product" subtitle={<>Which household loans break first and most when jobs and budgets tighten <DocLink m={meth} /></>}>
@@ -127,7 +135,7 @@ export default function ProductDelinquencyPanel({ views }: { views: MacroViews }
               {head('Hit hardest under stress')}
               <div style={{ fontSize: 22, fontWeight: 700, color: COLORS.negative }}>{top.label}</div>
               <div className="muted" style={{ fontSize: 10 }}>
-                90+ flow {top.level.toFixed(2)}% → {top.stressed.toFixed(2)}% ({signed(top.change_rel_pct ?? 0, 0, '%')}) under unemployment {signed(shock.d_u ?? 0, 0, 'pp')}, real wages {signed(shock.d_rw ?? 0, 0, '%')}, home and used-car prices {signed(shock.d_hpi ?? 0, 0, '%')}
+                90+ flow {top.level.toFixed(2)}% → {top.stressed.toFixed(2)}% ({signed(top.change_rel_pct ?? 0, 0, '%')}) under {scenario?.label ?? 'the stress'}: {shockText}
               </div>
             </div>
           )}
@@ -191,7 +199,7 @@ export default function ProductDelinquencyPanel({ views }: { views: MacroViews }
             </BarChart>
           </ResponsiveContainer>
           <div className="muted" style={{ fontSize: 9 }}>
-            <span style={{ color: COLORS.chartSecondary }}>■</span> now · <span style={{ color: COLORS.negative }}>■</span> stressed (unemployment {signed(shock.d_u ?? 0, 0, 'pp')}, real wages {signed(shock.d_rw ?? 0, 0, '%')}, home and used-car prices {signed(shock.d_hpi ?? 0, 0, '%')})
+            <span style={{ color: COLORS.chartSecondary }}>■</span> now · <span style={{ color: COLORS.negative }}>■</span> stressed ({shockText})
           </div>
         </div>
 
