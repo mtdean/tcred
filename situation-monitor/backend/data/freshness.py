@@ -51,6 +51,10 @@ from config import load_data_sources
 
 _THRESHOLDS = {
     "daily":     {"stale": 5,   "dead": 14},
+    # Daily observations published once a week (`release: weekly` in the series config), e.g. the H.10
+    # dollar index: Monday afternoon's release covers through the prior Friday, so a Monday morning
+    # read is normally 10 days old (11 after a Monday holiday).
+    "daily_weekly_release": {"stale": 12, "dead": 21},
     "weekly":    {"stale": 21,  "dead": 35},
     "monthly":   {"stale": 100, "dead": 150},
     "monthly_lagged": {"stale": 200, "dead": 290},
@@ -91,6 +95,7 @@ def fred_series_freshness() -> list[dict]:
     for s in cfg.get("fred_series", []):
         series_id = s["id"]
         frequency = (s.get("frequency") or "monthly").lower()
+        cadence = f"{frequency}_weekly_release" if s.get("release") == "weekly" else frequency
         latest = _latest_date(series_id)
         if latest is None:
             out.append({
@@ -115,7 +120,7 @@ def fred_series_freshness() -> list[dict]:
             "frequency": frequency,
             "latest_date": latest,
             "days_since": days_since,
-            "status": _status_for(days_since, frequency) if days_since is not None else "missing",
+            "status": _status_for(days_since, cadence) if days_since is not None else "missing",
         })
     return out
 

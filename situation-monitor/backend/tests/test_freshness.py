@@ -72,6 +72,15 @@ class TestFredSeriesFreshness:
         assert rows["DGS10"]["status"] == "stale"
         assert rows["DGS2"]["status"] == "dead"
 
+    def test_weekly_release_daily_series_gets_its_lag(self, fresh_db):
+        # The H.10 dollar index publishes once a week: 10 days old on a Monday morning is normal.
+        today = freshness._today()
+        _seed("DTWEXBGS", (today - timedelta(days=10)).isoformat())
+        _seed("DGS10", (today - timedelta(days=10)).isoformat())
+        rows = {r["series_id"]: r for r in freshness.fred_series_freshness()}
+        assert rows["DTWEXBGS"]["status"] == "fresh"
+        assert rows["DGS10"]["status"] == "stale"
+
 
 class TestSummarize:
     def test_counts_each_status(self):

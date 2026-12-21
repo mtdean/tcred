@@ -450,6 +450,7 @@ fred_series:
     label: "Nominal Broad U.S. Dollar Index"
     category: fx
     frequency: daily
+    release: weekly   # Fed H.10: published Mondays through the prior Friday (freshness allows ~10 days)
 
   # ── Fed H.8 — Weekly Bank Credit (Phase 7) ───────────────────────
   # Published every Friday 4:15pm ET for the prior Wednesday. Drives the
