@@ -20,6 +20,7 @@ import type { MacroViews, SpreadOutlookIndex } from '../../lib/types';
 import Panel from '../shared/Panel';
 import TooltipShell from '../charts/TooltipShell';
 import DocLink from './DocLink';
+import { horizonLabel, horizonTicks } from '../../lib/utils';
 
 const bpOf = (pct: number | null | undefined) => (pct == null ? '—' : `${Math.round(pct * 100)}bp`);
 const prob = (p: number | null | undefined) => (p == null ? '—' : `${Math.round(p * 100)}%`);
@@ -45,7 +46,7 @@ function IndexFan({ name, idx, color, showValuation = true }: {
   name: string; idx: SpreadOutlookIndex; color: string; showValuation?: boolean;
 }) {
   const rows = idx.path.map((p) => ({
-    h: p.h === 0 ? 'now' : `+${p.h}m`,
+    h: p.h,
     outer: p.p05 != null && p.p95 != null ? [p.p05 * 100, p.p95 * 100] : [p.median * 100, p.median * 100],
     inner: p.p16 != null && p.p84 != null ? [p.p16 * 100, p.p84 * 100] : [p.median * 100, p.median * 100],
     median: p.median * 100,
@@ -73,16 +74,19 @@ function IndexFan({ name, idx, color, showValuation = true }: {
         )}
       </div>
       <ResponsiveContainer width="100%" height={210}>
-        <ComposedChart data={rows} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
+        <ComposedChart data={rows} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={COLORS.border} vertical={false} />
-          <XAxis dataKey="h" tick={{ fill: COLORS.axis, fontSize: 10 }} stroke={COLORS.axis} />
+          {/* The four rating fans sit four to a row: label every quarter there, every month on the two index fans. */}
+          <XAxis dataKey="h" type="number" domain={[0, 'dataMax']} interval={0}
+            ticks={horizonTicks(rows.map((r) => r.h), showValuation ? 13 : 5)} tickFormatter={horizonLabel}
+            tick={{ fill: COLORS.axis, fontSize: 10 }} stroke={COLORS.axis} />
           <YAxis tick={{ fill: COLORS.axis, fontSize: 10 }} stroke={COLORS.axis} width={44}
             tickFormatter={(v) => `${Math.round(v)}`} domain={['auto', 'auto']} />
           <Tooltip content={({ active, payload, label }) => {
             if (!active || !payload?.length) return null;
             const r = payload[0].payload as (typeof rows)[number];
             return (
-              <TooltipShell title={label}>
+              <TooltipShell title={horizonLabel(Number(label))}>
                 <div style={{ color }}>median {Math.round(r.median)}bp</div>
                 <div style={{ color: COLORS.textSecondary }}>68%: {Math.round(r.inner[0])} – {Math.round(r.inner[1])}bp</div>
                 <div style={{ color: COLORS.textSecondary }}>90%: {Math.round(r.outer[0])} – {Math.round(r.outer[1])}bp</div>

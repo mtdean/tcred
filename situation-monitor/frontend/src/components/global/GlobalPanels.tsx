@@ -27,7 +27,7 @@ import {
   ZAxis,
 } from 'recharts';
 import { COLORS } from '../../lib/colors';
-import { fmtDate } from '../../lib/utils';
+import { fmtDate, yearTicks } from '../../lib/utils';
 import type {
   GlobalCell,
   GlobalCountry,
@@ -140,6 +140,7 @@ export function GlobalHeatmap({
   groups,
   showPhase = false,
   footnote,
+  minCells = 1,
 }: {
   data: GlobalOverview;
   countries: GlobalCountry[];
@@ -149,6 +150,8 @@ export function GlobalHeatmap({
   groups: HeatmapGroup[];
   showPhase?: boolean;
   footnote: string;
+  /** Countries with fewer measures than this in the panel are listed below the table, not as rows. */
+  minCells?: number;
 }) {
   const heatMetrics = groups.flatMap((g) => data.metrics.filter((m) => m.heat && m.group === g.key));
   const starts = new Set<number>();
@@ -158,7 +161,9 @@ export function GlobalHeatmap({
     offset += data.metrics.filter((m) => m.heat && m.group === g.key).length;
   }
   // Only countries with at least one cell in this panel's measures.
-  const rows = countries.filter((c) => heatMetrics.some((m) => c.cells[m.key]));
+  const nCells = (c: GlobalCountry) => heatMetrics.filter((m) => c.cells[m.key]).length;
+  const rows = countries.filter((c) => nCells(c) >= minCells);
+  const thin = countries.filter((c) => nCells(c) > 0 && nCells(c) < minCells);
   const regions = [...new Set(rows.map((c) => c.region))];
   const groupStart = { borderLeft: '1px solid var(--border-bright)' };
   const fixedCols = 1 + (showPhase ? 1 : 0) + groups.length;
@@ -302,6 +307,22 @@ export function GlobalHeatmap({
           </tbody>
         </table>
       </div>
+      {thin.length > 0 && (
+        <div className="mono" style={{ fontSize: 10, marginTop: 6, color: 'var(--text-secondary)' }}>
+          Thin coverage (fewer than {minCells} measures here):{' '}
+          {thin.map((c, i) => (
+            <span key={c.code}>
+              {i > 0 && ' · '}
+              <button type="button" onClick={() => onSelect(c.code)}
+                style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit',
+                  color: c.code === selected ? 'var(--text-accent)' : 'var(--text-primary)' }}>
+                {c.name}
+              </button>
+              <span className="dim"> ({nCells(c)})</span>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="mono dim" style={{ fontSize: 10, marginTop: 8, lineHeight: 1.5 }}>{footnote}</div>
     </Panel>
   );
@@ -315,6 +336,8 @@ interface ClockPoint {
   x: number;
   y: number;
   date: string | null;
+  /** Draw the code label (false when it would sit on top of another label). */
+  label?: boolean;
 }
 
 interface TrailPoint {
@@ -383,9 +406,12 @@ function ClockDot(props: {
   return (
     <g style={{ cursor: 'pointer' }} opacity={dimOthers && !isSel ? 0.3 : 1} onClick={() => onSelect(payload.code)}>
       <circle cx={cx} cy={cy} r={isSel ? 6 : 4} fill={color} stroke={isSel ? COLORS.textPrimary : 'none'} strokeWidth={1.5} />
-      <text x={cx + 7} y={cy + 3} fontSize={10} fill={isSel ? COLORS.textPrimary : COLORS.textSecondary} fontFamily="monospace">
-        {payload.code}
-      </text>
+      <title>{payload.name}</title>
+      {(payload.label !== false || isSel) && (
+        <text x={cx + 7} y={cy + 3} fontSize={10} fill={isSel ? COLORS.textPrimary : COLORS.textSecondary} fontFamily="monospace">
+          {payload.code}
+        </text>
+      )}
     </g>
   );
 }
@@ -426,6 +452,18 @@ export function CycleClock({
   const yAxis = niceAxis(Math.max(2, ...points.map((p) => Math.abs(p.y)), ...trail.map((p) => Math.abs(p.y))) * 1.1);
   const maxX = xAxis.max;
   const maxY = yAxis.max;
+  // Label collisions: the selected country first, then outliers inward; a label is dropped when an
+  // already-labelled point sits within ~4% of the x range and ~5% of the y range (hover shows the name).
+  {
+    const order = [...points].sort((a, b) =>
+      (b.code === selected ? 1 : 0) - (a.code === selected ? 1 : 0)
+      || Math.hypot(b.x / maxX, b.y / maxY) - Math.hypot(a.x / maxX, a.y / maxY));
+    const placed: ClockPoint[] = [];
+    for (const p of order) {
+      p.label = !placed.some((q) => Math.abs(q.x - p.x) < 0.08 * maxX && Math.abs(q.y - p.y) < 0.1 * maxY);
+      if (p.label) placed.push(p);
+    }
+  }
   // Quadrant labels, pinned inside the plot corners (left side clears the axis).
   const corner = (right: boolean, y: number, phase: GlobalPhase) => (
     <text x={right ? '100%' : 40} dx={right ? -28 : 0} y={y} fontSize={9} fill={COLORS.textDim} fontFamily="monospace" textAnchor={right ? 'end' : 'start'} letterSpacing="0.08em">
@@ -830,7 +868,7 @@ export function SecuritisationPanel({ data }: { data: GlobalOverview }) {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={totalRows} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
                   <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" />
-                  <XAxis dataKey="date" tickFormatter={(v: string) => v.slice(0, 4)} minTickGap={30} {...axis} />
+                  <XAxis dataKey="date" ticks={yearTicks(totalRows.map((r) => String(r.date)))} interval={0} tickFormatter={(v: string) => v.slice(0, 4)} {...axis} />
                   <YAxis width={40} {...axis} />
                   <Tooltip content={<SecTooltip unit={total[0].unit} />} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
                   {total.map((s) => (

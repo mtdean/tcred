@@ -5,6 +5,7 @@
 // driver in default_cycle_soft. Shows the index history, the latest release's
 // dominant stress terms, and verbatim quotes so the read is auditable.
 
+import { yearTicks } from '../../lib/utils';
 import {
   CartesianGrid,
   Line,
@@ -149,7 +150,7 @@ function FilingsSection({ rows, views }: { rows: FilingsDistressPoint[]; views: 
         <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" />
           <XAxis dataKey="date" tick={{ fill: COLORS.textSecondary, fontSize: 10 }} stroke={COLORS.border}
-            tickFormatter={(d: string) => d.slice(0, 4)} minTickGap={40} />
+            ticks={yearTicks(rows.map((r) => r.date))} interval={0} tickFormatter={(d: string) => d.slice(0, 4)} />
           <YAxis tick={{ fill: COLORS.textSecondary, fontSize: 10 }} stroke={COLORS.border} width={36} />
           <ReferenceLine y={0} stroke={COLORS.borderBright} />
           <Tooltip content={({ active, payload, label }) =>

@@ -163,6 +163,10 @@ function CyclePath({ title, points }: { title: string; points: PathPoint[] }) {
   );
 }
 
+const WATCH_HEAD_PX = 26;
+const WATCH_ROW_PX = 23;
+const WATCH_VISIBLE_ROWS = 20;
+
 export default function CreditCycleWatchPanel() {
   const { data, isLoading } = useQuery({ queryKey: ['macroViews'], queryFn: () => getMacroViews().then((r) => r.data), staleTime: 15 * 60_000 });
   const [sel, setSel] = useState<string | null>(null);
@@ -217,10 +221,13 @@ export default function CreditCycleWatchPanel() {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 16 }}>
-          <div style={{ overflowX: 'auto', maxHeight: 520, overflowY: 'auto', border: `1px solid ${COLORS.border}` }}>
+          <div>
+          {/* Fixed row and header heights, and a box that holds a whole number of rows, so the last
+              visible row is never cut in half. */}
+          <div style={{ overflowX: 'auto', maxHeight: WATCH_HEAD_PX + WATCH_ROW_PX * WATCH_VISIBLE_ROWS + 2, overflowY: 'auto', border: `1px solid ${COLORS.border}` }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10, minWidth: 620 }}>
               <thead style={{ position: 'sticky', top: 0, background: COLORS.bgPanel }}>
-                <tr className="muted" style={{ textAlign: 'left' }}>
+                <tr className="muted" style={{ textAlign: 'left', height: WATCH_HEAD_PX }}>
                   {['Country', 'Corporate', 'Household', 'Watch', 'Markers', 'Nearest risk', 'Odds 4q'].map((h) => (
                     <th key={h} style={{ padding: '5px 6px', fontWeight: 400, fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', borderBottom: `1px solid ${COLORS.border}` }}>{h}</th>
                   ))}
@@ -228,7 +235,7 @@ export default function CreditCycleWatchPanel() {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.country} onClick={() => setSel(r.country)} style={{ cursor: 'pointer', background: r.country === pick?.country ? COLORS.borderBright : undefined }}>
+                  <tr key={r.country} onClick={() => setSel(r.country)} style={{ height: WATCH_ROW_PX, cursor: 'pointer', background: r.country === pick?.country ? COLORS.borderBright : undefined }}>
                     <td style={{ padding: '4px 6px', color: COLORS.textPrimary, whiteSpace: 'nowrap' }}>{r.name}</td>
                     <td style={{ padding: '4px 6px' }}><Phase p={r.corp_phase} /></td>
                     <td style={{ padding: '4px 6px' }}><Phase p={r.hh_phase} /></td>
@@ -245,6 +252,12 @@ export default function CreditCycleWatchPanel() {
                 ))}
               </tbody>
             </table>
+          </div>
+          {rows.length > WATCH_VISIBLE_ROWS && (
+            <div className="muted" style={{ fontSize: 9, marginTop: 3 }}>
+              {rows.length} economies · scroll the table for the other {rows.length - WATCH_VISIBLE_ROWS}
+            </div>
+          )}
           </div>
 
           {pick && (
@@ -313,22 +326,33 @@ export default function CreditCycleWatchPanel() {
                   background: leadCycle === c ? COLORS.borderBright : 'transparent', color: leadCycle === c ? COLORS.accent : COLORS.textSecondary }}>{c}</button>
             ))}
           </div>
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={leadData} margin={{ top: 4, right: 10, bottom: 0, left: 0 }}>
-              <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" />
-              <XAxis dataKey="k" tick={axisTick} stroke={COLORS.border} />
-              <YAxis tick={axisTick} stroke={COLORS.border} width={40} tickFormatter={(v: number) => v.toFixed(1)} />
-              <ReferenceLine y={0} stroke={COLORS.borderBright} />
-              <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
-                <TooltipShell title={String(label)}>
-                  {payload.map((p) => <div key={String(p.dataKey)} style={{ color: p.color }}>{String(p.dataKey)}: {signed(Number(p.value))}</div>)}
-                </TooltipShell>
-              ) : null} />
-              {leadLines.map((l, i) => <Line key={l.label} dataKey={l.label} stroke={LINE_COLORS[i]} dot={false} strokeWidth={1.5} isAnimationActive={false} connectNulls />)}
-            </LineChart>
-          </ResponsiveContainer>
+          {/* One small chart per indicator on its own scale: on a shared axis the onset spike in one series
+              flattens the 2-3 year lead patterns of the others. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10 }}>
+            {leadLines.map((l, i) => (
+              <div key={l.label} style={{ border: `1px solid ${COLORS.border}`, padding: '4px 6px 0' }}>
+                <div className="mono" style={{ fontSize: 9, color: LINE_COLORS[i % LINE_COLORS.length] }}>{l.label}</div>
+                <ResponsiveContainer width="100%" height={92}>
+                  <LineChart data={leadData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+                    <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" vertical={false} />
+                    <XAxis dataKey="k" tick={axisTick} stroke={COLORS.border} interval={3} />
+                    <YAxis tick={axisTick} stroke={COLORS.border} width={30} tickCount={3} domain={['auto', 'auto']}
+                      tickFormatter={(v: number) => v.toFixed(1)} />
+                    <ReferenceLine y={0} stroke={COLORS.borderBright} />
+                    <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
+                      <TooltipShell title={String(label)}>
+                        <div style={{ color: LINE_COLORS[i % LINE_COLORS.length] }}>{l.label}: {signed(Number(payload[0].value))}</div>
+                      </TooltipShell>
+                    ) : null} />
+                    <Line dataKey={l.label} stroke={LINE_COLORS[i % LINE_COLORS.length]} dot={false} strokeWidth={1.5}
+                      isAnimationActive={false} connectNulls />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            ))}
+          </div>
           <div className="muted" style={{ fontSize: 9, lineHeight: 1.5 }}>
-            {leadLines.map((l, i) => <span key={l.label} style={{ marginRight: 10 }}><span style={{ color: LINE_COLORS[i] }}>━</span> {l.label}</span>)}
+            Mean z-score by quarter before the onset of past downturns (x axis: quarters before onset).
             <br />Credit growth and house prices peak 2-3 years ahead and fade; house prices turn negative about 3 quarters ahead; debt service climbs through the final year; NPLs, unemployment and bankruptcies are calmest 4-6 quarters ahead, then turn up; banks tighten at the onset.
           </div>
         </div>

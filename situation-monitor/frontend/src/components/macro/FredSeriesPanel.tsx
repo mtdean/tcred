@@ -29,6 +29,8 @@ interface Props {
   // Optional gray bands (e.g. NBER recessions) drawn behind the series. Clipped
   // to the visible range so the recharts ReferenceArea endpoints stay on-domain.
   shadedIntervals?: ShadedInterval[];
+  /** Plot at real dates with straight segments and dots (irregular series, e.g. per-run history). */
+  timeAxis?: boolean;
 }
 
 export default function FredSeriesPanel({
@@ -42,6 +44,7 @@ export default function FredSeriesPanel({
   decimals = 1,
   unit = 'pct',
   shadedIntervals,
+  timeAxis = false,
 }: Props) {
   const [range, setRange] = useState(defaultRange);
   const { rows, isLoading, isError } = useFredSeries(series, limit);
@@ -93,6 +96,7 @@ export default function FredSeriesPanel({
           height={height}
           valueFormatter={fmt}
           shadedIntervals={visibleIntervals}
+          timeAxis={timeAxis}
         />
       )}
     </Panel>

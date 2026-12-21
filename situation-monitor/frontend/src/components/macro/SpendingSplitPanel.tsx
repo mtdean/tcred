@@ -2,6 +2,7 @@
 // responds to job loss and a real-wage squeeze (macrobot's `consumer_spending`:
 // BEA personal consumption by type of product, 15 categories, 1966+).
 
+import { yearTicks } from '../../lib/utils';
 import {
   Bar,
   BarChart,
@@ -160,7 +161,7 @@ export default function SpendingSplitPanel({ views }: { views: MacroViews }) {
               <ResponsiveContainer width="100%" height={130}>
                 <LineChart data={share} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
                   <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" />
-                  <XAxis dataKey="date" tick={axisTick} stroke={COLORS.border} tickFormatter={(d: string) => d.slice(0, 4)} minTickGap={40} />
+                  <XAxis dataKey="date" tick={axisTick} stroke={COLORS.border} ticks={yearTicks(share.map((r) => r.date))} interval={0} tickFormatter={(d: string) => d.slice(0, 4)} />
                   <YAxis tick={axisTick} stroke={COLORS.border} width={40} domain={['auto', 'auto']} tickFormatter={(v: number) => `${v.toFixed(0)}%`} />
                   <Tooltip content={({ active, payload, label }) =>
                     active && payload?.length ? (

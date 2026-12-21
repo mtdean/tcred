@@ -3,6 +3,7 @@
 // with a fair-value reference line, the default/loss cycle, and vol (MOVE proxy).
 // Fed by macrobot's credit_spread / default_cycle / volatility models.
 
+import { horizonLabel, horizonTicks } from '../../lib/utils';
 import { Fragment } from 'react';
 import {
   Area,
@@ -171,7 +172,7 @@ function PathTooltip({ active, payload, label, decimals = 2 }: {
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <TooltipShell title={String(label)}>
+    <TooltipShell title={typeof label === 'number' ? horizonLabel(label) : String(label)}>
       {payload
         .filter((p) => p.name !== 'BAND' && p.value != null && !Array.isArray(p.value))
         .map((p) => (
@@ -194,17 +195,27 @@ export function CreditPathChart({
   unitLabel?: string;
 }) {
   if (!concept || concept.path.length < 2) return null;
+  // Horizons sit at their month (now, +1m, +3m, +12m are not evenly spaced in time).
   const rows = concept.path.map((p) => ({
-    h: p.h_m === 0 ? 'now' : `+${p.h_m}m`,
+    h: p.h_m,
     band: p.lo != null && p.hi != null ? [p.lo, p.hi] : undefined,
     FORECAST: p.ensemble,
   }));
   return (
     <Panel title={concept.label} subtitle={unitLabel ?? concept.unit}>
       <ResponsiveContainer width="100%" height={190}>
-        <ComposedChart data={rows} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
+        <ComposedChart data={rows} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={COLORS.border} vertical={false} />
-          <XAxis dataKey="h" tick={{ fill: COLORS.axis, fontSize: 10 }} stroke={COLORS.axis} />
+          <XAxis
+            dataKey="h"
+            type="number"
+            domain={[0, 'dataMax']}
+            ticks={horizonTicks(rows.map((r) => r.h))}
+            interval={0}
+            tickFormatter={horizonLabel}
+            tick={{ fill: COLORS.axis, fontSize: 10 }}
+            stroke={COLORS.axis}
+          />
           <YAxis
             tick={{ fill: COLORS.axis, fontSize: 10 }}
             tickFormatter={(v) => v.toFixed(decimals === 0 ? 0 : 1)}
@@ -568,6 +579,7 @@ export default function CreditForecastsPanel({ views, section }: {
           ]}
           ranges={HISTORY_RANGES}
           defaultRange="MAX"
+          timeAxis
           decimals={2}
         />
         <FredSeriesPanel
@@ -579,6 +591,7 @@ export default function CreditForecastsPanel({ views, section }: {
           ]}
           ranges={HISTORY_RANGES}
           defaultRange="MAX"
+          timeAxis
           decimals={2}
           unit="plain"
         />
@@ -590,6 +603,7 @@ export default function CreditForecastsPanel({ views, section }: {
           ]}
           ranges={HISTORY_RANGES}
           defaultRange="MAX"
+          timeAxis
           decimals={1}
           unit="plain"
         />
@@ -602,6 +616,7 @@ export default function CreditForecastsPanel({ views, section }: {
           ]}
           ranges={HISTORY_RANGES}
           defaultRange="MAX"
+          timeAxis
           decimals={2}
           unit="plain"
         />

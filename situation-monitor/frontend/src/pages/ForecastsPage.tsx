@@ -17,6 +17,7 @@ import {
   YAxis,
 } from 'recharts';
 import { getMacroViews } from '../lib/api';
+import { horizonLabel, horizonTicks } from '../lib/utils';
 import { COLORS } from '../lib/colors';
 import type {
   MacroViewConcept,
@@ -77,7 +78,7 @@ function ChartTooltip({
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <TooltipShell title={String(label)}>
+    <TooltipShell title={typeof label === 'number' ? horizonLabel(label) : String(label)}>
       {payload
         .filter((p) => p.name !== 'BAND' && p.value != null)
         .map((p) => (
@@ -166,8 +167,9 @@ function FanChart({ concept }: { concept: MacroViewConcept }) {
   const modelIds = Array.from(
     new Set(concept.path.flatMap((p) => Object.keys(p.members))),
   );
+  // Horizons at their month (paths mix monthly and quarterly steps).
   const rows = concept.path.map((p) => ({
-    h: p.h_m === 0 ? 'now' : `+${p.h_m}m`,
+    h: p.h_m,
     band: p.lo != null && p.hi != null ? [p.lo, p.hi] : undefined,
     ENSEMBLE: p.ensemble,
     ...Object.fromEntries(modelIds.map((m) => [meta(m).name, p.members[m]])),
@@ -192,9 +194,18 @@ function FanChart({ concept }: { concept: MacroViewConcept }) {
       subtitle={subtitle}
     >
       <ResponsiveContainer width="100%" height={190}>
-        <ComposedChart data={rows} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
+        <ComposedChart data={rows} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={COLORS.border} vertical={false} />
-          <XAxis dataKey="h" tick={{ fill: COLORS.axis, fontSize: 10 }} stroke={COLORS.axis} />
+          <XAxis
+            dataKey="h"
+            type="number"
+            domain={[0, 'dataMax']}
+            ticks={horizonTicks(rows.map((r) => r.h))}
+            interval={0}
+            tickFormatter={horizonLabel}
+            tick={{ fill: COLORS.axis, fontSize: 10 }}
+            stroke={COLORS.axis}
+          />
           <YAxis
             tick={{ fill: COLORS.axis, fontSize: 10 }}
             tickFormatter={(v) => v.toFixed(1)}
@@ -235,6 +246,12 @@ function FanChart({ concept }: { concept: MacroViewConcept }) {
           />
         </ComposedChart>
       </ResponsiveContainer>
+      <div className="mono" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: 9, color: 'var(--text-secondary)', marginTop: 4 }}>
+        <span><span style={{ color: COLORS.accent }}>━</span> ENSEMBLE</span>
+        {modelIds.map((m) => (
+          <span key={m}><span style={{ color: meta(m).color }}>┄</span> {meta(m).name}</span>
+        ))}
+      </div>
     </Panel>
   );
 }
@@ -340,8 +357,9 @@ function ForecastSkillPanel({ views }: { views: MacroViews }) {
       title="Forecast Skill (backtested)"
       subtitle="best model vs its naive benchmark — which forecasts to trust · lower RMSE = better"
     >
-      <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr auto auto auto', gap: '4px 14px',
-        fontSize: 11, alignItems: 'center' }}>
+      {/* Fixed-width columns so each name sits next to its numbers instead of across a full-width row. */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 220px) minmax(150px, 220px) 64px 64px 56px',
+        gap: '4px 18px', fontSize: 11, alignItems: 'center', maxWidth: 760 }}>
         {['Forecast', 'Best model', 'RMSE', 'vs naive', ''].map((h, i) => (
           <span key={h} className="muted" style={{ fontSize: 9, letterSpacing: '0.1em',
             textTransform: 'uppercase', textAlign: i >= 2 ? 'right' : 'left' }}>{h}</span>
@@ -436,9 +454,6 @@ export default function ForecastsPage() {
       </Tabs.Content>
 
       <Tabs.Content value="rates" className="stack">
-        <div className="muted" style={{ fontSize: 10, letterSpacing: '0.1em' }}>
-          dashed = individual models · solid = inverse-MSE-weighted ensemble
-        </div>
         <PolicyPathPanel views={data} />
         {(data.forward_curve?.length ?? 0) > 0 && (
           <ForwardCurvePanel segments={data.forward_curve!} />
@@ -491,6 +506,7 @@ export default function ForecastsPage() {
           ]}
           ranges={[{ label: '3M', years: 0.25 }, { label: '1Y', years: 1 }, { label: 'MAX', years: null }]}
           defaultRange="MAX"
+          timeAxis
           decimals={2}
         />
         <FredSeriesPanel
@@ -502,6 +518,7 @@ export default function ForecastsPage() {
           ]}
           ranges={[{ label: '3M', years: 0.25 }, { label: '1Y', years: 1 }, { label: 'MAX', years: null }]}
           defaultRange="MAX"
+          timeAxis
           decimals={2}
         />
         <FredSeriesPanel
@@ -513,6 +530,7 @@ export default function ForecastsPage() {
           ]}
           ranges={[{ label: '3M', years: 0.25 }, { label: '1Y', years: 1 }, { label: 'MAX', years: null }]}
           defaultRange="MAX"
+          timeAxis
           decimals={2}
           unit="plain"
         />
@@ -526,6 +544,7 @@ export default function ForecastsPage() {
           ]}
           ranges={[{ label: '3M', years: 0.25 }, { label: '1Y', years: 1 }, { label: 'MAX', years: null }]}
           defaultRange="MAX"
+          timeAxis
           decimals={2}
         />
       </div>

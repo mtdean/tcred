@@ -83,10 +83,18 @@ function Slider({ spec, value, onChange }: {
         <span style={{ color: moved ? COLORS.textPrimary : COLORS.textSecondary }}>{spec.label}</span>
         <span style={{ color: moved ? COLORS.accent : COLORS.textDim, fontVariantNumeric: 'tabular-nums' }}>{shown}</span>
       </div>
-      <input type="range" min={spec.min} max={spec.max} step={spec.step} value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onDoubleClick={() => onChange(spec.default)}
-        style={{ width: '100%', accentColor: COLORS.accent }} />
+      {/* Ranges are lopsided (e.g. -1pp to +3pp), so the knob at "no shock" sits in a different place on
+          each slider: a tick marks that baseline, and the slider stays grey until it is moved off it. */}
+      <div style={{ position: 'relative' }}>
+        <input type="range" min={spec.min} max={spec.max} step={spec.step} value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          onDoubleClick={() => onChange(spec.default)}
+          style={{ width: '100%', accentColor: moved ? COLORS.accent : COLORS.textDim }} />
+        <span aria-hidden style={{
+          position: 'absolute', top: 0, bottom: 4, width: 1, background: COLORS.textSecondary, pointerEvents: 'none',
+          left: `calc(8px + (100% - 16px) * ${(spec.default - spec.min) / (spec.max - spec.min || 1)})`,
+        }} />
+      </div>
       {MOVES[spec.key] && <div className="muted" style={{ fontSize: 9, marginTop: -2 }}>moves {MOVES[spec.key]}</div>}
     </label>
   );
@@ -134,7 +142,7 @@ function PathChart({ title, h, base, stressed, band, stressedBand, color, fmt }:
         </span>
       </div>
       <ResponsiveContainer width="100%" height={150}>
-        <ComposedChart data={rows} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
+        <ComposedChart data={rows} margin={{ top: 6, right: 18, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={COLORS.border} vertical={false} />
           <XAxis dataKey="h" tick={{ fill: COLORS.axis, fontSize: 9 }} stroke={COLORS.axis} interval={2} />
           <YAxis tick={{ fill: COLORS.axis, fontSize: 9 }} stroke={COLORS.axis} width={44}

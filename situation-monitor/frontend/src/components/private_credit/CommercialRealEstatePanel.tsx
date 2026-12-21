@@ -5,6 +5,7 @@
 // standards (SLOOS), which leads both prices and delinquency.
 
 import { useQuery } from '@tanstack/react-query';
+import { yearTicks } from '../../lib/utils';
 import {
   Area,
   CartesianGrid,
@@ -127,7 +128,7 @@ export default function CommercialRealEstatePanel() {
               <ResponsiveContainer width="100%" height={200}>
                 <LineChart data={cre.history} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
                   <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" />
-                  <XAxis dataKey="quarter" tick={axisTick} stroke={COLORS.border} tickFormatter={(d: string) => d.slice(0, 4)} minTickGap={40} />
+                  <XAxis dataKey="quarter" tick={axisTick} stroke={COLORS.border} ticks={yearTicks(cre.history.map((r) => r.quarter))} interval={0} tickFormatter={(d: string) => d.slice(0, 4)} />
                   <YAxis tick={axisTick} stroke={COLORS.border} width={32} tickFormatter={(v: number) => `${v}%`} />
                   <Tooltip content={({ active, payload, label }) =>
                     active && payload?.length ? (
@@ -155,7 +156,7 @@ export default function CommercialRealEstatePanel() {
             <ResponsiveContainer width="100%" height={180}>
               <LineChart data={cre.history} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
                 <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" />
-                <XAxis dataKey="quarter" tick={axisTick} stroke={COLORS.border} tickFormatter={(d: string) => d.slice(0, 4)} minTickGap={40} />
+                <XAxis dataKey="quarter" tick={axisTick} stroke={COLORS.border} ticks={yearTicks(cre.history.map((r) => r.quarter))} interval={0} tickFormatter={(d: string) => d.slice(0, 4)} />
                 <YAxis tick={axisTick} stroke={COLORS.border} width={32} />
                 <ReferenceLine y={0} stroke={COLORS.borderBright} />
                 <Tooltip content={({ active, payload, label }) =>

@@ -6,6 +6,7 @@
 // of a T-bill move each class passes into its interest bill within a year.
 
 import { useQuery } from '@tanstack/react-query';
+import { yearTicks } from '../../lib/utils';
 import {
   Bar,
   BarChart,
@@ -188,7 +189,7 @@ export default function CoverageBySizePanel() {
             <ResponsiveContainer width="100%" height={180}>
               <LineChart data={hist} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
                 <CartesianGrid stroke={COLORS.border} strokeDasharray="2 4" />
-                <XAxis dataKey="quarter" tick={axisTick} stroke={COLORS.border} tickFormatter={(d: string) => d.slice(0, 4)} minTickGap={40} />
+                <XAxis dataKey="quarter" tick={axisTick} stroke={COLORS.border} ticks={yearTicks(hist.map((r) => r.quarter))} interval={0} tickFormatter={(d: string) => d.slice(0, 4)} />
                 <YAxis tick={axisTick} stroke={COLORS.border} width={32} tickFormatter={(v: number) => `${v}x`} domain={['auto', 'auto']} />
                 <ReferenceLine y={cc.weak_icr} stroke={COLORS.negative} strokeDasharray="4 3" />
                 <Tooltip content={({ active, payload, label }) =>

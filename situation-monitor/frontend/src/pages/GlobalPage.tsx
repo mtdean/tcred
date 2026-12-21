@@ -100,6 +100,7 @@ export default function GlobalPage() {
           { key: 'conditions', title: 'LENDING CONDITIONS · BANK SURVEYS, FINANCIAL STRESS', composite: 'TIGHTENING' },
           { key: 'quality', title: 'CREDIT QUALITY · BAD LOANS, INSOLVENCIES', composite: 'DISTRESS' },
         ]}
+        minCells={2}
         footnote="Coverage varies by country — each cell is that country's own series, so compare heat, not levels (US NPL cells are bank delinquency rates; euro-area NPL ratios cover significant institutions). Lending standards are net % of banks tightening; insolvencies are y/y changes."
       />
       <SecuritisationPanel data={data} />

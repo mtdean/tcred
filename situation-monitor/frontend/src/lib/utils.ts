@@ -195,3 +195,25 @@ export function seriesReference(
   if (doc) return { url: doc, title: `${seriesId} — data source, calculation & how to read it` };
   return null;
 }
+
+/**
+ * X-axis ticks for a quarterly or monthly category axis labelled by year: the first point of each
+ * year (thinned to at most `maxTicks`). Labelling every point by year repeats each year 4-12 times.
+ * Use with `interval={0}` and a `d.slice(0, 4)` tick formatter.
+ */
+export function yearTicks(values: string[], maxTicks = 12): string[] {
+  const firsts = values.filter((v, i) => i === 0 || v.slice(0, 4) !== values[i - 1].slice(0, 4));
+  const step = Math.max(1, Math.ceil(firsts.length / maxTicks));
+  return firsts.filter((_, i) => i % step === 0);
+}
+
+/** Label for a forecast horizon in months: 0 → "now", 12 → "+12m". */
+export const horizonLabel = (m: number) => (m === 0 ? 'now' : `+${m}m`);
+
+/** Ticks for a numeric month axis: every horizon on the path, thinned to at most ~13 labels, last kept. */
+export function horizonTicks(hs: number[], maxTicks = 13): number[] {
+  const step = Math.max(1, Math.ceil(hs.length / maxTicks));
+  const picked = hs.filter((_, i) => i % step === 0);
+  const last = hs[hs.length - 1];
+  return picked[picked.length - 1] === last ? picked : [...picked, last];
+}
