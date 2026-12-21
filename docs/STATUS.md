@@ -89,6 +89,11 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 
 ## 4. Recent changes (2026-12-15 to 2026-12-20)
 
+- **Credit-cycle views reconciled** (2026-12-20). TCRED's Global-tab "phase" was the BIS gap
+  quadrant only; macrobot's `global_credit_cycle` phase (stress-aware) is now the cycle phase in
+  both, and TCRED's quadrant is relabelled as the credit-gap clock. Build-up agrees in 17 of 18
+  overlapping economies; the differences were realised stress and labels.
+  `docs/cycle_views_reconciliation.md`.
 - **Cycle triggers** (2026-12-20). `synthesis/cycle_triggers.py` + `scripts/run_cycle_triggers.py`
   (daily): for 47 economies, the gap to each phase change in the `global_credit_cycle` rule, the
   single-indicator move (native units) that would trigger it, historical odds, the transition

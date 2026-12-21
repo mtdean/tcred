@@ -212,3 +212,6 @@ downturn onsets, and five pre-downturn markers. Outputs: `data/forecasts/cycle_t
 generated `docs/cycle_triggers.md`, TCRED block `cycle_triggers` (Global tab, Credit Cycle Watch).
 It reads the models; it does not change them.
 
+TCRED's Global-tab heatmap shows this model's corporate / household phase as the cycle phase;
+its own BIS gap quadrant is the "credit-gap clock" (`docs/cycle_views_reconciliation.md`).
+
