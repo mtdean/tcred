@@ -40,6 +40,12 @@ else:
         file=sys.stderr,
     )
 
+# Keys shared with the sibling projects (FRED, EIA, SEC user agent) live once in
+# ~/.config/tcred/shared.env; .env above wins for anything set in both.
+import handoffs  # repo-local package: pip install -e handoffs
+
+handoffs.load_shared_env()
+
 CONFIG_DIR = PROJECT_ROOT / "config"
 
 

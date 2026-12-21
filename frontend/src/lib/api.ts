@@ -423,12 +423,32 @@ export interface FreshnessJob {
   error: string | null;
 }
 
+// A file a sibling project hands over (macrobot bundle, corp-credit export, …),
+// checked against its contract in the repo-local `handoffs` package.
+export interface HandoffStatus {
+  name: string;
+  label: string;
+  producer?: string;
+  consumers?: string[];
+  path?: string;
+  cadence?: string;
+  schema_expected?: string;
+  max_age_days?: number | null;
+  exists?: boolean;
+  generated?: string | null;
+  age_days?: number | null;
+  schema?: string | null;
+  problems: string[];
+  status: 'ok' | 'stale' | 'invalid' | 'missing';
+}
+
 export interface FreshnessReport {
   as_of: string;
   series: FreshnessSeries[];
   summary: { fresh: number; stale: number; dead: number; missing: number };
   // Absent on snapshots published before dataset freshness existed.
   datasets?: DatasetFreshness[];
+  handoffs?: HandoffStatus[];
   jobs: FreshnessJob[];
 }
 

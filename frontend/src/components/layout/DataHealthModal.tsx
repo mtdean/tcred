@@ -1,7 +1,8 @@
 // "Can I trust what I'm looking at?" — opened from the StatusBar DATA chip.
-// Three sections: datasets (table-level freshness measured from the data
-// itself and from job_runs), series whose next release looks overdue, and
-// the latest run of every scheduled job.
+// Four sections: hand-offs from the sibling projects (checked against their
+// contracts), datasets (table-level freshness measured from the data itself
+// and from job_runs), series whose next release looks overdue, and the latest
+// run of every scheduled job.
 
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
@@ -16,6 +17,8 @@ interface Props {
 
 const STATUS_COLOR: Record<string, string> = {
   fresh: 'var(--positive)',
+  ok: 'var(--positive)',
+  invalid: 'var(--negative)',
   success: 'var(--positive)',
   stale: 'var(--warning)',
   running: 'var(--neutral)',
@@ -45,6 +48,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function DataHealthModal({ open, onOpenChange, report }: Props) {
   const datasets = report?.datasets ?? [];
+  const handoffs = report?.handoffs ?? [];
   const overdue = (report?.series ?? []).filter((s) => s.status !== 'fresh');
   const jobs = [...(report?.jobs ?? [])].sort(
     (a, b) => Number(b.status === 'error') - Number(a.status === 'error') || a.job_id.localeCompare(b.job_id),
@@ -82,6 +86,51 @@ export default function DataHealthModal({ open, onOpenChange, report }: Props) {
           </Dialog.Title>
 
           <div style={{ padding: 10 }}>
+            {handoffs.length > 0 && (
+              <Section title="Hand-offs — files the sibling projects write, checked against their contracts">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Hand-off</th>
+                      <th>From → to</th>
+                      <th>Generated</th>
+                      <th>Schema</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {handoffs.map((h) => (
+                      <tr key={h.name}>
+                        <td style={{ whiteSpace: 'normal' }}>
+                          {h.label}
+                          {h.path && <div className="dim mono" style={{ fontSize: 10 }}>{h.path}</div>}
+                          {h.problems.slice(0, 4).map((p) => (
+                            <div key={p} style={{ fontSize: 10, color: 'var(--negative)' }}>! {p}</div>
+                          ))}
+                          {h.problems.length > 4 && (
+                            <div className="muted" style={{ fontSize: 10 }}>… {h.problems.length - 4} more</div>
+                          )}
+                        </td>
+                        <td className="muted">
+                          {h.producer} → {(h.consumers ?? []).join(', ')}
+                        </td>
+                        <td className="mono">
+                          {h.generated ?? '—'}
+                          {h.age_days != null && (
+                            <span className="dim">
+                              {' '}· {h.age_days}d{h.max_age_days != null ? ` / ${h.max_age_days}d` : ''}
+                            </span>
+                          )}
+                        </td>
+                        <td className="mono muted">{h.schema ?? '—'}</td>
+                        <td title={h.cadence}><Status value={h.status} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Section>
+            )}
+
             {datasets.length > 0 && (
               <Section title="Datasets — newest record & last successful pull">
                 <table className="data-table">

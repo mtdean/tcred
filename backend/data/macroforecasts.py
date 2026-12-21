@@ -9,14 +9,16 @@ every `run_synthesis`:
                        forward-curve segments, regime evidence
   tcred_manifest.json  schema version + series catalog
 
-This loader reads the bundle in place (default `~/macro-research/data/forecasts`,
-override with MACRO_FORECASTS_DIR) and upserts rows into the shared `metrics`
+This loader reads the bundle in place (location from the `handoffs` package:
+MACRO_FORECASTS_DIR, else ~/.config/tcred/handoffs.toml, else
+~/macro-research/data/forecasts) and upserts rows into the shared `metrics`
 table under categories macro_forecasts / macro_curve / macro_regime. The bundle
 snapshots one value per series per run date, so repeated ingests accumulate
 history (INSERT OR REPLACE on (series_id, date) keeps re-ingestion idempotent).
 
-Supported bundle schema: tcred_schema_version 0.2.x — a major-version bump on
-the macrobot side is logged and skipped rather than mis-parsed.
+The contract (schema major, columns, catalog) lives in `handoffs.contracts`; a
+bundle that breaks it is logged and skipped rather than half-ingested, and shows
+as INVALID in the DATA health modal.
 """
 
 from __future__ import annotations
@@ -24,19 +26,14 @@ from __future__ import annotations
 import csv
 import json
 import logging
-import os
 from datetime import datetime, timezone
-from pathlib import Path
-
+import handoffs
 from cache import db
 
 logger = logging.getLogger(__name__)
 
-BUNDLE_DIR = Path(
-    os.getenv("MACRO_FORECASTS_DIR")
-    or (Path.home() / "macro-research" / "data" / "forecasts")
-)
-SUPPORTED_SCHEMA_MAJOR = "0"
+BUNDLE_DIR = handoffs.path("macrobot_bundle")
+SUPPORTED_SCHEMA_MAJOR = handoffs.BUNDLE_SCHEMA_MAJOR
 
 _MACRO_CATEGORIES = ("macro_forecasts", "macro_curve", "macro_regime")
 
@@ -44,23 +41,15 @@ _MACRO_CATEGORIES = ("macro_forecasts", "macro_curve", "macro_regime")
 def ingest_macro_forecasts() -> dict:
     """Scan the bundle dir and upsert all metric rows. Returns counts."""
     metrics_path = BUNDLE_DIR / "tcred_metrics.csv"
-    manifest_path = BUNDLE_DIR / "tcred_manifest.json"
     if not metrics_path.exists():
         logger.info("macroforecasts: no bundle at %s — skipping", metrics_path)
         return {"records": 0, "skipped": "no bundle"}
 
-    if manifest_path.exists():
-        try:
-            version = json.loads(manifest_path.read_text()).get(
-                "tcred_schema_version", "?")
-            if version.split(".")[0] != SUPPORTED_SCHEMA_MAJOR:
-                logger.warning(
-                    "macroforecasts: bundle schema %s unsupported (want %s.x) — skipping",
-                    version, SUPPORTED_SCHEMA_MAJOR,
-                )
-                return {"records": 0, "skipped": f"schema {version}"}
-        except (json.JSONDecodeError, OSError) as e:
-            logger.warning("macroforecasts: unreadable manifest (%s) — continuing", e)
+    problems = handoffs.validate("macrobot_bundle", BUNDLE_DIR, parts=("manifest", "metrics"))
+    if problems:
+        logger.error("macroforecasts: bundle at %s breaks the contract — skipping: %s",
+                     BUNDLE_DIR, "; ".join(problems[:5]))
+        return {"records": 0, "skipped": f"invalid bundle: {problems[0]}"}
 
     fetched_at = datetime.now(timezone.utc).isoformat()
     n = 0

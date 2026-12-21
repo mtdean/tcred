@@ -10,25 +10,30 @@ Z.1 holders of corporate loans, the corp-credit credit-cycle factor (bank-based 
 and the middle-market blend of the two), and the covenant-lite share of credit agreements.
 Seven CC_* series also feed the Leveraged / SMB scorecards (backend/data/scorecard.py).
 
-Path: CORPCREDIT_EXPORT in .env, else ../corp-credit/data/dashboard_export/tcred_series.json next to this repo.
+Path: from the `handoffs` package — CORPCREDIT_EXPORT, else ~/.config/tcred/handoffs.toml, else
+~/corp-credit/data/dashboard_export/tcred_series.json. The file is checked against `handoffs.contracts`
+(schema tcred_series/1) on every read; a file that breaks it is refused, not half-ingested.
 Panels are read when the server starts; restart after corp-credit adds a panel (new points need no restart).
 Series definitions live in corp-credit (src/corpcredit/models/tcred_export.py) — edit them there, not here.
 """
 
 import json
-import os
 import re
-from pathlib import Path
 
+import handoffs
 from data.sources import Panel, Series, Source, store_series
 
-EXPORT = Path(os.getenv("CORPCREDIT_EXPORT") or Path(__file__).resolve().parents[2] / "corp-credit" / "data" / "dashboard_export" / "tcred_series.json")
+EXPORT = handoffs.path("corpcredit_series")
 
 
 def _load() -> dict:
     if not EXPORT.exists():
         raise FileNotFoundError(f"corp-credit export not found at {EXPORT}: run `corpcredit export-tcred` there or set CORPCREDIT_EXPORT")
-    return json.loads(EXPORT.read_text())
+    doc = json.loads(EXPORT.read_text())
+    problems = handoffs.contracts.validate_series_doc(doc)
+    if problems:
+        raise handoffs.ContractError("corpcredit_series", problems)
+    return doc
 
 
 def _fetcher(title: str):
@@ -45,10 +50,12 @@ def _fetcher(title: str):
 def _sources() -> list:
     try:
         doc = _load()
-    except (FileNotFoundError, json.JSONDecodeError) as e:
+    except (FileNotFoundError, json.JSONDecodeError, handoffs.ContractError) as e:
+        reason = str(e)   # `e` is unbound once the except block ends; the closure needs a copy
+
         def missing() -> int:
-            raise RuntimeError(str(e))
-        return [Source(id="corpcredit", label="Corp-credit (export missing)", fetch=missing, every_hours=24, description=str(e))]
+            raise RuntimeError(reason)
+        return [Source(id="corpcredit", label="Corp-credit (export unavailable)", fetch=missing, every_hours=24, description=reason)]
     out = []
     for p in doc.get("panels", []):
         sid = "cc_" + re.sub(r"[^a-z0-9]+", "_", p["title"].lower()).strip("_")[:37]

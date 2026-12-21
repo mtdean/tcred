@@ -55,8 +55,12 @@ export default function StatusBar() {
   // BDC…) roll up into one badge; the modal has the breakdown.
   const s = freshness?.summary;
   const staleDatasets = (freshness?.datasets ?? []).filter((d) => d.status === 'stale').length;
-  const stale = (s?.stale ?? 0) + (s?.missing ?? 0) + staleDatasets;
-  const dead = s?.dead ?? 0;
+  // Sibling-project hand-offs: a broken or missing file counts as dead, an old one as stale.
+  const handoffs = freshness?.handoffs ?? [];
+  const brokenHandoffs = handoffs.filter((h) => h.status === 'invalid' || h.status === 'missing').length;
+  const staleHandoffs = handoffs.filter((h) => h.status === 'stale').length;
+  const stale = (s?.stale ?? 0) + (s?.missing ?? 0) + staleDatasets + staleHandoffs;
+  const dead = (s?.dead ?? 0) + brokenHandoffs;
   // Color the data badge by the worst current status (dead > stale > clean).
   const dataDotClass = dead > 0 ? 'dot-dead' : stale > 0 ? 'dot-warn' : 'dot-live';
   const dataLabel =

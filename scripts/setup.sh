@@ -62,6 +62,8 @@ fi
 VENV_PY="$BACKEND_DIR/.venv/bin/python"
 "$VENV_PY" -m pip install --quiet --upgrade pip
 "$VENV_PY" -m pip install --quiet -r "$BACKEND_DIR/requirements.txt"
+# Hand-off contracts shared with macro-research and corp-credit (they install it from here too).
+"$VENV_PY" -m pip install --quiet -e "$PROJECT_ROOT/handoffs"
 if [ "$WANT_DEV" = 1 ]; then
     "$VENV_PY" -m pip install --quiet -r "$BACKEND_DIR/requirements-dev.txt"
 fi

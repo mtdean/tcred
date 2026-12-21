@@ -234,5 +234,18 @@ def freshness_report() -> dict:
         "series": series,
         "summary": _summarize(series),
         "datasets": dataset_freshness(),
+        "handoffs": handoff_freshness(),
         "jobs": job_freshness(),
     }
+
+
+def handoff_freshness() -> list[dict]:
+    """Files the sibling projects hand us (macrobot bundle, corp-credit export) plus the one we
+    only watch (macrobot → corp-credit scenarios): location, age, schema, contract problems."""
+    import handoffs
+
+    try:
+        return handoffs.status_all()
+    except Exception as e:  # noqa: BLE001 — a broken config file must not take down the report
+        return [{"name": "handoffs", "label": "hand-off config", "status": "invalid",
+                 "problems": [f"{type(e).__name__}: {e}"]}]
