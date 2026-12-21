@@ -89,20 +89,20 @@ daily refresh) runs them. Each writes artifacts to `data/forecasts/` (names in Â
 
 1. **Clone and install**
    ```bash
-   git clone <repo> macro-research && cd macro-research
+   git clone <repo> tcred && cd tcred/macrobot        # macrobot is one folder of the tcred monorepo
    python3 -m venv .venv && source .venv/bin/activate
    pip install -e '.[dev,text]'          # text = torch, transformers, anthropic, pypdf
    ```
    torch is about 2 GB with dependencies. Behind a proxy: set `HTTPS_PROXY` and, if the proxy
    re-signs TLS, `REQUESTS_CA_BUNDLE` / `PIP_CERT` to the firm's CA file.
-2. **Create `.env`** in the repo root (git-ignored; never commit it):
+2. **Create `.env`** in `macrobot/` (git-ignored; never commit it):
    ```bash
    FRED_API_KEY=...                       # required (free, fred.stlouisfed.org)
    EDGAR_USER_AGENT="yourfirm research you@yourfirm.com"   # required for SEC (fair-access rule)
    # optional:
    ANTHROPIC_API_KEY=...                  # Haiku layer; leave unset if not allowed
    MACROBOT_LLM=off                       # force the Haiku layer off even if a key is set
-   MACROBOT_FINBERT_PATH=/path/to/macro-research/models/finbert   # offline FinBERT
+   MACROBOT_FINBERT_PATH=/path/to/tcred/macrobot/models/finbert   # offline FinBERT
    ```
 3. **Bring the caches and the model** (skips about 3 hours of downloads, works without
    Hugging Face). On this machine:
