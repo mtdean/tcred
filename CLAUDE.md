@@ -109,6 +109,14 @@ point, interval, vintage, run_ts}). Treat that schema as a stable API; version i
 changes. (TCRED internals were not available when this was written — confirm the exact
 schema with the user before wiring it up.)
 
+The hand-off contracts (TCRED bundle and the corp-credit scenario file) live in the
+stdlib-only `handoffs` package at `../situation-monitor/handoffs` (since 2026-12-20). It is
+installed editable into `venv/` (`venv/bin/pip install -e ../situation-monitor/handoffs`).
+`export_tcred_bundle` and `scenario_export.export` run their output through it and raise
+`handoffs.ContractError` before writing anything if TCRED or corp-credit would refuse the
+file. Additive keys are free; removing or retyping a checked key means bumping the schema
+there together with this export. `python -m handoffs` shows every hand-off's status.
+
 ## 8. Pointers
 
 - **Current state & next steps → `docs/STATUS.md`** (read at session start)

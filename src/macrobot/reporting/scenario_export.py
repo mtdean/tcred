@@ -66,6 +66,11 @@ def fed_paths(year: int = 2026, cache_dir: Path | None = None) -> list[dict]:
 def export(path: Path | None = None, year: int = 2026) -> Path:
     doc = {"schema": SCHEMA, "generated": str(date.today()), "source": "macrobot",
            "scenarios": fed_paths(year)}
+    try:   # contract shared with corp-credit (situation-monitor/handoffs)
+        import handoffs
+        handoffs.check_doc("macro_scenarios", None, doc)
+    except ImportError:
+        pass
     out = path or SETTINGS.forecast_dir / "scenario_paths_for_corpcredit.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, indent=1))

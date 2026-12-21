@@ -1457,6 +1457,24 @@ def tcred_views_payload(
     return payload
 
 
+def _check_contract(manifest: dict, rows: list[dict], views: dict) -> None:
+    """Raise handoffs.ContractError if the bundle would break TCRED's reader.
+
+    Skipped with a warning when the `handoffs` package isn't installed
+    (pip install -e ../situation-monitor/handoffs)."""
+    try:
+        import handoffs
+    except ImportError:
+        import warnings
+        warnings.warn("handoffs not installed: TCRED bundle written without a contract check",
+                      stacklevel=3)
+        return
+    handoffs.check_doc("macrobot_bundle", "manifest", manifest)
+    handoffs.check_doc("macrobot_bundle", "views", views)
+    handoffs.check_doc("macrobot_bundle", "metrics", rows,
+                       catalog={s["series_id"] for s in manifest["series"]})
+
+
 def export_tcred_bundle(
     store: ForecastStore,
     out_dir: Path,
@@ -1465,34 +1483,36 @@ def export_tcred_bundle(
     calibration: pd.DataFrame | None = None,
     asof: _date | None = None,
 ) -> dict[str, Path]:
-    """Write the full v0.2.0 hand-off bundle; returns {artifact_name: path}."""
+    """Write the full v0.2.0 hand-off bundle; returns {artifact_name: path}.
+
+    Every part is checked against the hand-off contract (`handoffs` package, in
+    situation-monitor/handoffs) before anything is written, so a breaking change
+    fails here, not as an empty panel in TCRED."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    facts_path = export_for_tcred(store, out_dir / "tcred_export.parquet")
-
     rows = tcred_metric_rows(store, metrics=metrics, asof=asof)
-    flat = pd.DataFrame(rows, columns=["series_id", "label", "category", "date", "value"])
-    metrics_path = out_dir / "tcred_metrics.csv"
-    flat.to_csv(metrics_path, index=False)
-
-    views_path = out_dir / "tcred_views.json"
-    views_path.write_text(json.dumps(
-        tcred_views_payload(store, metrics=metrics, calibration=calibration,
-                            asof=asof), indent=2))
-
+    views = tcred_views_payload(store, metrics=metrics, calibration=calibration, asof=asof)
     manifest = {
         "tcred_schema_version": TCRED_SCHEMA_VERSION,
         "artifacts": {
-            "facts": facts_path.name,
-            "metrics": metrics_path.name,
-            "views": views_path.name,
+            "facts": "tcred_export.parquet",
+            "metrics": "tcred_metrics.csv",
+            "views": "tcred_views.json",
         },
         "series": [
             {"series_id": r["series_id"], "label": r["label"], "category": r["category"]}
             for r in rows
         ],
     }
+    _check_contract(manifest, rows, views)
+
+    facts_path = export_for_tcred(store, out_dir / "tcred_export.parquet")
+    flat = pd.DataFrame(rows, columns=["series_id", "label", "category", "date", "value"])
+    metrics_path = out_dir / "tcred_metrics.csv"
+    flat.to_csv(metrics_path, index=False)
+    views_path = out_dir / "tcred_views.json"
+    views_path.write_text(json.dumps(views, indent=2))
     manifest_path = out_dir / "tcred_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2))
     return {"facts": facts_path, "metrics": metrics_path, "views": views_path,

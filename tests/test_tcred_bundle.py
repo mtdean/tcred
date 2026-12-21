@@ -104,3 +104,24 @@ def test_single_member_concept_keeps_its_own_band(tmp_path) -> None:
     assert h12["lo"] == pytest.approx(3.10)
     assert h12["hi"] == pytest.approx(4.10)
     assert h12["ensemble"] == pytest.approx(3.60)
+
+
+# ── hand-off contract (situation-monitor/handoffs) ────────────────────────
+
+def test_bundle_meets_handoff_contract(store: ForecastStore, tmp_path) -> None:
+    handoffs = pytest.importorskip("handoffs")
+    d = tmp_path / "bundle"
+    export_tcred_bundle(store, d, asof=date(2026, 6, 10))
+    assert handoffs.validate("macrobot_bundle", d) == []
+
+
+def test_contract_break_raises_before_writing(store: ForecastStore, tmp_path, monkeypatch) -> None:
+    handoffs = pytest.importorskip("handoffs")
+    import macrobot.reporting.tcred as T
+
+    real = T.tcred_views_payload
+    monkeypatch.setattr(T, "tcred_views_payload", lambda *a, **k: {**real(*a, **k), "regime": []})
+    d = tmp_path / "bundle"
+    with pytest.raises(handoffs.ContractError, match="regime"):
+        export_tcred_bundle(store, d, asof=date(2026, 6, 10))
+    assert not (d / "tcred_manifest.json").exists()
