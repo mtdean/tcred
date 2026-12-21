@@ -40,6 +40,11 @@ def get_bdc_nonaccrual_trend() -> list[dict]:
     Filtered to periods with ≥5 BDCs so off-cycle single-BDC ddates (e.g.
     Saratoga's Feb fiscal close) don't whipsaw the mark-to-cost line.
 
+    Non-accrual is averaged over the BDCs that report it (nonaccrual_rate_fv NOT NULL: about a third
+    file a usable figure; the rest are unknown, not zero) and needs ≥5 reporters, else NULL.
+    `n_nonaccrual` says how many reported. Mark-to-cost is the FV-weighted mean of each BDC's own mark
+    (computed over holdings that carry both values), not total FV / total cost.
+
     The WA-rate aggregate excludes BDCs with wa_interest_rate = 0/NULL from
     both numerator and denominator; many of the largest BDCs aggregate at
     issuer level and don't tag tranche rates, which would otherwise dilute
@@ -54,11 +59,16 @@ def get_bdc_nonaccrual_trend() -> list[dict]:
                 SUM(nonaccrual_fv)                                           AS total_nonaccrual_fv,
                 SUM(total_fair_value)                                        AS total_fv,
                 SUM(total_cost_basis)                                        AS total_cost,
-                CASE WHEN SUM(total_fair_value) > 0
-                     THEN SUM(nonaccrual_fv) * 1.0 / SUM(total_fair_value)
+                SUM(nonaccrual_rate_fv IS NOT NULL)                          AS n_nonaccrual,
+                CASE WHEN SUM(nonaccrual_rate_fv IS NOT NULL) >= 5
+                     THEN SUM(CASE WHEN nonaccrual_rate_fv IS NOT NULL
+                                   THEN nonaccrual_rate_fv * total_fair_value END) * 1.0
+                          / SUM(CASE WHEN nonaccrual_rate_fv IS NOT NULL THEN total_fair_value END)
                      ELSE NULL END                                           AS avg_nonaccrual_rate,
-                CASE WHEN SUM(total_cost_basis) > 0
-                     THEN SUM(total_fair_value) * 1.0 / SUM(total_cost_basis)
+                CASE WHEN SUM(CASE WHEN mark_to_cost BETWEEN 0.3 AND 3.0 THEN total_fair_value END) > 0
+                     THEN SUM(CASE WHEN mark_to_cost BETWEEN 0.3 AND 3.0
+                                   THEN mark_to_cost * total_fair_value END) * 1.0
+                          / SUM(CASE WHEN mark_to_cost BETWEEN 0.3 AND 3.0 THEN total_fair_value END)
                      ELSE NULL END                                           AS avg_mark_to_cost,
                 CASE WHEN SUM(CASE WHEN wa_interest_rate > 0
                                    THEN total_fair_value ELSE 0 END) > 0

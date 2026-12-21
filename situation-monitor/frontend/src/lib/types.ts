@@ -520,6 +520,8 @@ export interface BdcWatchEntry {
 export interface BdcNonaccrualTrendPoint {
   period: string;
   n_bdcs: number;
+  /** BDCs that report a non-accrual figure; the average covers only these. */
+  n_nonaccrual: number;
   total_nonaccrual_fv: number | null;
   total_fv: number | null;
   avg_nonaccrual_rate: number | null;

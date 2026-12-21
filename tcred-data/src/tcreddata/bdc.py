@@ -95,6 +95,7 @@ def _download_and_parse_soi(zip_url: str) -> Optional[pd.DataFrame]:
                 # dtype=str avoids pandas inferring numerics on dirty XBRL values;
                 # we cast explicitly per column below.
                 df = pd.read_csv(f, sep="\t", low_memory=False, dtype=str)
+            df.attrs["reported_nonaccrual"] = _reported_nonaccrual(z)
 
         logger.info(f"BDC SOI loaded: {len(df)} rows, {len(df.columns)} columns")
         return df
@@ -102,6 +103,80 @@ def _download_and_parse_soi(zip_url: str) -> Optional[pd.DataFrame]:
     except Exception as e:
         logger.error(f"BDC download/parse error: {e}")
         return None
+
+# ── Reported non-accrual ─────────────────────────────────────────────────────
+# SOI.tsv has no typed non-accrual flag (a handful of filers write "Non-accrual" into the investment
+# name; most don't). What filers do report is a non-accrual total or percentage as a stand-alone fact,
+# under ~200 different, mostly custom, tag names (PercentageOfNonAccrualInvestmentAtFairValue,
+# InvestmentOwnedNonaccrualStatusAtAmortizedCost, ...). We read those from num.tsv: un-dimensioned facts
+# at the filing's period end whose tag mentions non-accrual, classified by basis (fair value vs cost)
+# and unit (USD amount vs fraction). About a third of BDCs report one; the rest stay unknown (NULL),
+# which is the honest value — "0%" was what the old text scan implied for them.
+_NA_TAG = re.compile(r"non.?accrual", re.IGNORECASE)
+_NA_TAG_SKIP = re.compile(
+    r"income|number|count|compan|date|policy|textblock|preferred|issuer|bearingvariable|notreceived",
+    re.IGNORECASE,
+)
+_NA_MAX_RATE = 0.6  # above this the fact isn't a portfolio non-accrual share
+
+
+def _classify_nonaccrual_tag(tag: str, uom: str) -> Optional[str]:
+    """'rate_fv' | 'rate_cost' | 'fv' | 'cost' for a non-accrual fact, else None."""
+    if not _NA_TAG.search(tag) or _NA_TAG_SKIP.search(tag):
+        return None
+    t = tag.lower()
+    fair = "fairvalue" in t or "fairmarket" in t
+    if uom == "pure":
+        return "rate_fv" if fair or "cost" not in t else "rate_cost"
+    if uom == "USD":
+        if fair:
+            return "fv"
+        if "cost" in t or "recordedinvestment" in t:
+            return "cost"
+    return None
+
+
+def _reported_nonaccrual(z: zipfile.ZipFile) -> dict[tuple[str, str], dict[str, float]]:
+    """{(cik, ddate 'YYYY-MM-DD'): {'rate_fv'|'rate_cost'|'fv'|'cost': value}} from num.tsv + sub.tsv.
+
+    Streams num.tsv (over 1 GB uncompressed) line by line and keeps only non-accrual lines.
+    Returns {} when the ZIP has no num/sub files (older layouts) or on any parse error.
+    """
+    names = {n.rsplit("/", 1)[-1].lower(): n for n in z.namelist()}
+    if "num.tsv" not in names or "sub.tsv" not in names:
+        return {}
+    try:
+        with z.open(names["sub.tsv"]) as f:
+            sub = pd.read_csv(f, sep="\t", dtype=str, usecols=["adsh", "cik", "period"])
+        period = {r.adsh: (str(int(r.cik)), str(r.period)) for r in sub.itertuples() if r.cik and r.period}
+        out: dict[tuple[str, str], dict[str, float]] = {}
+        with z.open(names["num.tsv"]) as f:
+            header = f.readline().decode("utf-8", "replace").rstrip("\n").split("\t")
+            ix = {c: i for i, c in enumerate(header)}
+            for raw in f:
+                if b"ccrual" not in raw:
+                    continue
+                parts = raw.decode("utf-8", "replace").rstrip("\n").split("\t")
+                adsh, tag, ddate = parts[ix["adsh"]], parts[ix["tag"]], parts[ix["ddate"]]
+                if parts[ix["segments"]] or adsh not in period:
+                    continue
+                cik, per = period[adsh]
+                if ddate != per:  # current-period facts only, not comparatives
+                    continue
+                kind = _classify_nonaccrual_tag(tag, parts[ix["uom"]])
+                val = _safe_float(parts[ix["value"]])
+                if kind is None or val is None or val < 0:
+                    continue
+                if kind.startswith("rate") and val > _NA_MAX_RATE:
+                    continue
+                key = (cik, f"{ddate[:4]}-{ddate[4:6]}-{ddate[6:8]}")
+                slot = out.setdefault(key, {})
+                slot[kind] = max(slot.get(kind, 0.0), val)  # several tags for one figure: take the total
+        return out
+    except Exception as e:  # noqa: BLE001 — the SOI ingest must not fail on this
+        logger.warning(f"BDC reported non-accrual parse skipped: {e}")
+        return {}
+
 
 def _safe_float(val) -> Optional[float]:
     try:
@@ -114,6 +189,35 @@ def _safe_float(val) -> Optional[float]:
     except (ValueError, TypeError):
         return None
 
+def _nonaccrual_figures(holdings, total_fv, total_cost, reported):
+    """(fv, cost, rate_fv, rate_cost) for one BDC-period; None where unknown.
+
+    Order: the filer's reported non-accrual facts; else holdings whose name says non-accrual; else
+    unknown. A reported fraction wins over an amount divided by our own total.
+    """
+    r = reported or {}
+    fv, cost = r.get("fv"), r.get("cost")
+    rate_fv = r.get("rate_fv") if "rate_fv" in r else (fv / total_fv if fv is not None and total_fv else None)
+    rate_cost = (r.get("rate_cost") if "rate_cost" in r
+                 else (cost / total_cost if cost is not None and total_cost else None))
+    if rate_fv is not None and rate_fv > _NA_MAX_RATE:
+        rate_fv = None
+    if rate_cost is not None and rate_cost > _NA_MAX_RATE:
+        rate_cost = None
+    if rate_fv is None and rate_cost is None:
+        flagged = [h for h in holdings if h["is_nonaccrual"]]
+        if not flagged:
+            return None, None, None, None
+        fv = sum(h["fair_value"] or 0 for h in flagged)
+        cost = sum(h["cost_basis"] or 0 for h in flagged)
+        return (fv, cost, fv / total_fv if total_fv else None, cost / total_cost if total_cost else None)
+    if fv is None and rate_fv is not None and total_fv:
+        fv = rate_fv * total_fv
+    if cost is None and rate_cost is not None and total_cost:
+        cost = rate_cost * total_cost
+    return fv, cost, rate_fv, rate_cost
+
+
 def _compute_bdc_summary(
     holdings: list[dict],
     bdc_name: str,
@@ -121,6 +225,7 @@ def _compute_bdc_summary(
     period: str,
     adsh: Optional[str] = None,
     filed: Optional[str] = None,
+    reported: Optional[dict[str, float]] = None,
 ) -> dict:
     """Roll holdings up to BDC-level summary. Returns {} for empty input.
 
@@ -132,9 +237,7 @@ def _compute_bdc_summary(
 
     total_fv = sum(h["fair_value"] or 0 for h in holdings)
     total_cost = sum(h["cost_basis"] or 0 for h in holdings)
-    nonaccrual = [h for h in holdings if h["is_nonaccrual"]]
-    nonaccrual_fv = sum(h["fair_value"] or 0 for h in nonaccrual)
-    nonaccrual_cost = sum(h["cost_basis"] or 0 for h in nonaccrual)
+    na_fv, na_cost, na_rate_fv, na_rate_cost = _nonaccrual_figures(holdings, total_fv, total_cost, reported)
 
     # Lien classification: BDCs encode the lien position in different columns
     # depending on their breakdown axis. Some put it in Investment Type Axis
@@ -180,6 +283,16 @@ def _compute_bdc_summary(
     )
     wa_rate = wa_rate_num / rate_bearing_fv if rate_bearing_fv else None
 
+    # Lien shares only when most of the portfolio could be classified: a fund whose names never say
+    # "first lien" but list a few warrants would otherwise read "0% first lien".
+    lien_known = bool(total_fv) and tagged_fv >= _MIN_LIEN_COVERAGE * total_fv
+
+    # Mark-to-cost over holdings that carry both values. Some filers omit cost on part of the book
+    # (JV interests, CLO equity), and dividing all fair value by partial cost overstates the mark.
+    both = [h for h in holdings if h["fair_value"] is not None and h["cost_basis"]]
+    paired_fv = sum(h["fair_value"] for h in both)
+    paired_cost = sum(h["cost_basis"] for h in both)
+
     row_id = hashlib.sha256(f"{cik}_{period}".encode()).hexdigest()[:16]
 
     return {
@@ -191,20 +304,18 @@ def _compute_bdc_summary(
         "filed": filed,
         "total_fair_value": total_fv,
         "total_cost_basis": total_cost,
-        "nonaccrual_fv": nonaccrual_fv,
-        "nonaccrual_cost": nonaccrual_cost,
-        "nonaccrual_rate_fv": nonaccrual_fv / total_fv if total_fv else None,
-        "nonaccrual_rate_cost": nonaccrual_cost / total_cost if total_cost else None,
+        # NULL = this BDC's filing doesn't tell us (most don't), not 0%.
+        "nonaccrual_fv": na_fv,
+        "nonaccrual_cost": na_cost,
+        "nonaccrual_rate_fv": na_rate_fv,
+        "nonaccrual_rate_cost": na_rate_cost,
         # When nothing classified, the BDC's lien mix is unknown (NULL),
         # not "0% in every bucket". Largest BDCs (BPCF / ARCC) hit this path.
-        "pct_first_lien":
-            by_lien["first"] / total_fv if (total_fv and tagged_fv) else None,
-        "pct_second_lien":
-            by_lien["second"] / total_fv if (total_fv and tagged_fv) else None,
-        "pct_equity":
-            by_lien["equity"] / total_fv if (total_fv and tagged_fv) else None,
+        "pct_first_lien": by_lien["first"] / total_fv if lien_known else None,
+        "pct_second_lien": by_lien["second"] / total_fv if lien_known else None,
+        "pct_equity": by_lien["equity"] / total_fv if lien_known else None,
         "wa_interest_rate": wa_rate,
-        "mark_to_cost": total_fv / total_cost if total_cost else None,
+        "mark_to_cost": paired_fv / paired_cost if paired_cost else None,
         "n_holdings": len(holdings),
         "fetched_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -235,6 +346,18 @@ _BREAKDOWN_AXES = [
     "Investment Type Axis",
     "Financial Instrument Axis",
 ]
+
+# Affiliation (unaffiliated / affiliated / controlled) qualifies a holding rather than breaking the
+# portfolio down: many BDCs file each investment on an Identifier + Affiliation row, plus a few
+# affiliation-only subtotals. Counting it as a breakdown dropped every real holding for those BDCs
+# (multi-axis rows) and left the subtotals as "holdings" (3-5 per fund, no lien mix).
+_QUALIFIER_AXES = {"Investment, Issuer Affiliation Axis"}
+# Per-investment axes. When a BDC files at least this many members on one of these, that axis is its
+# holdings list, whatever the totals on coarser axes.
+_HOLDING_AXES = ["Investment, Identifier Axis", "Investment, Issuer Name Axis"]
+_MIN_HOLDINGS = 5
+# Share of fair value whose lien position we could read before reporting lien shares at all.
+_MIN_LIEN_COVERAGE = 0.5
 
 def _norm(s) -> str:
     """NaN-safe string strip + [Member] suffix removal (XBRL Member taxonomy)."""
@@ -355,9 +478,17 @@ def normalize_sector(raw: str) -> str:
     return SECTOR_OTHER
 
 def _pick_primary_breakdown(group_df: pd.DataFrame, fv_col: str, cost_col: str) -> str | None:
-    """For one BDC's rows, return the breakdown axis whose rows sum to the
-    smallest positive total cost — the cleanest non-double-counted view of the
-    portfolio. Returns None if no axis yields any usable rows."""
+    """For one BDC's rows, return the axis that lists its holdings.
+
+    A per-investment axis (identifier, then issuer name) with at least _MIN_HOLDINGS members wins.
+    Otherwise: the axis whose rows sum to the smallest positive total cost — the cleanest
+    non-double-counted view. Returns None if no axis yields any usable rows."""
+    for axis in _HOLDING_AXES:
+        if axis in group_df.columns:
+            rows = group_df[group_df[axis].map(_norm) != ""]
+            cost_sum = pd.to_numeric(rows[cost_col], errors="coerce").fillna(0).sum()
+            if rows[axis].map(_norm).nunique() >= _MIN_HOLDINGS and cost_sum > 0:
+                return axis
     best_axis: str | None = None
     best_total: float | None = None
     for axis in _BREAKDOWN_AXES:
@@ -487,6 +618,7 @@ def _ingest_dataframe(df: pd.DataFrame, source: str = "") -> int:
     now = datetime.now(timezone.utc).isoformat()
     stored = 0
     tag = f" [{source}]" if source else ""
+    reported_na: dict = df.attrs.get("reported_nonaccrual", {}) or {}
 
     df.columns = [c.strip() for c in df.columns]
 
@@ -560,7 +692,7 @@ def _ingest_dataframe(df: pd.DataFrame, source: str = "") -> int:
 
     # Each row should have exactly one breakdown axis populated; multi-axis
     # rows are sub-partitions and re-introduce double counting.
-    present_axes = [a for a in _BREAKDOWN_AXES if a in df.columns]
+    present_axes = [a for a in _BREAKDOWN_AXES if a in df.columns and a not in _QUALIFIER_AXES]
     df["_n_breakdowns"] = (
         df[present_axes].map(_norm).ne("").sum(axis=1)
     )
@@ -586,12 +718,18 @@ def _ingest_dataframe(df: pd.DataFrame, source: str = "") -> int:
         for (cik, bdc_name, ddate), group_df in df.groupby(
             [COL_CIK, COL_NAME, COL_DDATE]
         ):
+            # One filing per observation date: a 10-K's comparative or an amendment would otherwise
+            # add the same holdings twice. Rows are sorted newest-filed first.
+            group_df = group_df[group_df[COL_ADSH] == group_df[COL_ADSH].iloc[0]]
             primary = _pick_primary_breakdown(group_df, COL_FV, COL_COST)
             if primary is None:
                 logger.debug(f"BDC {bdc_name} @ {ddate}: no usable breakdown axis")
                 continue
 
             sub = group_df[group_df[primary].map(_norm) != ""]
+            # This (cik, ddate) is re-parsed from its latest filing: replace what an earlier run or an
+            # older parser stored for it, so stale rows (e.g. affiliation subtotals) don't linger.
+            conn.execute("DELETE FROM bdc_holdings WHERE cik = ? AND period = ?", (str(cik), str(ddate)))
             holdings: list[dict] = []
             for idx, row in sub.iterrows():
                 inv_id = _get(row, primary)
@@ -653,9 +791,11 @@ def _ingest_dataframe(df: pd.DataFrame, source: str = "") -> int:
                 else None
             )
 
+            na_key = (str(int(float(cik))) if str(cik).strip() else "", str(pd.to_datetime(ddate).date()))
             summary = _compute_bdc_summary(
                 holdings, str(bdc_name), str(cik), str(ddate),
                 adsh=src_adsh or None, filed=src_filed or None,
+                reported=reported_na.get(na_key),
             )
             if summary:
                 try:

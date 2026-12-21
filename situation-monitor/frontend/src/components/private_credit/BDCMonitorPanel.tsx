@@ -104,6 +104,7 @@ function ChartTooltip({
         non-accrual: {row.avg_nonaccrual_rate != null
           ? `${(row.avg_nonaccrual_rate * 100).toFixed(2)}%`
           : '—'}
+        <span style={{ color: 'var(--text-secondary)' }}> · {row.n_nonaccrual} of {row.n_bdcs} BDCs report</span>
       </div>
       <div style={{ color: NEUTRAL_HEX }}>
         mark-to-cost: {row.avg_mark_to_cost != null
@@ -220,7 +221,7 @@ export default function BDCMonitorPanel() {
                 latestTrend.avg_nonaccrual_rate != null
                   ? `${(latestTrend.avg_nonaccrual_rate * 100).toFixed(2)}%`
                   : '—'
-              }`
+              } · ${latestTrend.n_nonaccrual} OF ${latestTrend.n_bdcs} BDCS REPORT`
             : 'SEC BDC BULK DATASET · TOKEN-FREE'
         }
         actions={refreshButton}
@@ -248,7 +249,7 @@ export default function BDCMonitorPanel() {
                 tickFormatter={(v) => `${(v * 100).toFixed(1)}%`}
                 width={48}
                 stroke={WARNING_HEX}
-                domain={['auto', 'auto']}
+                domain={[0, 'auto']}
               />
               <YAxis
                 yAxisId="right"
@@ -299,6 +300,11 @@ export default function BDCMonitorPanel() {
         >
           <span><span style={{ color: WARNING_HEX }}>■</span> NON-ACCRUAL RATE (LEFT)</span>
           <span><span style={{ color: NEUTRAL_HEX }}>■</span> MARK-TO-COST · 1.00 = PAR (RIGHT)</span>
+        </div>
+        <div className="mono" style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.5 }}>
+          Non-accrual is the FV-weighted average over BDCs that file a non-accrual figure in XBRL (about a
+          third); the rest don't disclose one in machine-readable form, so they're left out, not counted as 0%.
+          Shown once at least 5 BDCs report.
         </div>
       </Panel>
 
@@ -635,6 +641,10 @@ export default function BDCMonitorPanel() {
             </tbody>
           </table>
         )}
+        <div className="mono" style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 6, lineHeight: 1.5 }}>
+          — = not disclosed in machine-readable form. Non-accrual comes from the BDC&apos;s own XBRL figure (about a
+          third report one); lien mix is shown only when at least half the book&apos;s holdings name their lien.
+        </div>
       </Panel>
 
       {/* ── Panel 3: Current Non-Accruals ───────────────────────────── */}

@@ -198,17 +198,37 @@ class TestGetBdcNonaccrualTrend:
         # 4 BDCs → period filtered out by HAVING.
         for i in range(4):
             _seed_summary(str(i), "2026-03-31", total_fair_value=1000,
-                          nonaccrual_fv=10)
+                          nonaccrual_fv=10, nonaccrual_rate_fv=0.01)
         assert bdc.get_bdc_nonaccrual_trend() == []
 
         # Add a 5th — now period qualifies.
-        _seed_summary("4", "2026-03-31", total_fair_value=1000, nonaccrual_fv=10)
+        _seed_summary("4", "2026-03-31", total_fair_value=1000, nonaccrual_fv=10,
+                      nonaccrual_rate_fv=0.01)
         rows = bdc.get_bdc_nonaccrual_trend()
         assert len(rows) == 1
         r = rows[0]
         assert r["period"] == "2026-03-31"
         assert r["n_bdcs"] == 5
         assert r["avg_nonaccrual_rate"] == pytest.approx(50 / 5000)
+
+    def test_rate_averages_reporters_only(self, fresh_db):
+        # 5 reporters at 1% / 3% plus 3 big BDCs that don't report (NULL = unknown, not 0%).
+        for i, rate in enumerate([0.01, 0.01, 0.03, 0.03, 0.01]):
+            _seed_summary(str(i), "2026-03-31", total_fair_value=1000,
+                          nonaccrual_fv=rate * 1000, nonaccrual_rate_fv=rate)
+        for i in range(5, 8):
+            _seed_summary(str(i), "2026-03-31", total_fair_value=50000,
+                          nonaccrual_fv=None, nonaccrual_rate_fv=None)
+        r = bdc.get_bdc_nonaccrual_trend()[0]
+        assert r["n_bdcs"] == 8 and r["n_nonaccrual"] == 5
+        assert r["avg_nonaccrual_rate"] == pytest.approx(0.018)
+
+    def test_rate_null_below_5_reporters(self, fresh_db):
+        for i in range(6):
+            _seed_summary(str(i), "2026-03-31", total_fair_value=1000,
+                          nonaccrual_rate_fv=0.02 if i < 4 else None)
+        r = bdc.get_bdc_nonaccrual_trend()[0]
+        assert r["n_nonaccrual"] == 4 and r["avg_nonaccrual_rate"] is None
 
 class TestGetBdcAggregateTrend:
     def test_aggregates_per_period(self, fresh_db):
