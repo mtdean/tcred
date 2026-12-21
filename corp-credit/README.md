@@ -93,7 +93,7 @@ share), shown under "Custom Sources" at the bottom of Macro. Seven series also f
 non-accruals, ch 11 ≥ $10M filings, the cycle factor, the BDC hard default rate and the middle-market factor in Leveraged; business ch 7
 filings and WARN notices in SMB. Add series in `src/corpcredit/models/tcred_export.py`.
 
-The macro research bot (`../macro-research`, package `macrobot`) knows this repo exists (its `docs/STATUS.md` §9, `docs/DATA_SOURCES.md`):
+The macro research bot (`../macrobot`, package `macrobot`) knows this repo exists (its `docs/STATUS.md` §9, `docs/DATA_SOURCES.md`):
 it may read corp-credit's Parquet / DuckDB read-only and never imports it. One file flows from macrobot into corp-credit: macro scenario
 paths (`corpcredit macro-scenarios` → `data/scenarios/`). macrobot
 also holds the international (non-US) corporate + household credit-cycle work — see "Related repositories" in `docs/HANDOFF.md`.

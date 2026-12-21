@@ -22,7 +22,7 @@ Build a quantitative-macro research bot that:
    regimes**.
 4. **Stress-tests.** Builds and runs scenario/stress paths through the same models.
 5. **Feeds TCRED.** Exposes a clean, stable interface so forecasts and scenarios can be
-   surfaced as a dashboard inside TCRED (`~/situation-monitor`).
+   surfaced as a dashboard inside TCRED (`../situation-monitor`).
 
 The end user is a buy-side / private-credit data scientist. Bias every modeling and
 prioritization decision toward what is decision-relevant for **credit risk and rates**.
@@ -102,7 +102,7 @@ keys or commit them.** Raw pulls are cached under `data/cache/` (git-ignored).
 
 ## 7. TCRED integration boundary
 
-TCRED (`~/situation-monitor`) is a **downstream consumer**, not a dependency. `macrobot`
+TCRED (`../situation-monitor`) is a **downstream consumer**, not a dependency. `macrobot`
 must never import from TCRED. All hand-off goes through `reporting/tcred.py`, which emits
 a documented, versioned artifact (a tidy table / JSON of {model, variable, horizon,
 point, interval, vintage, run_ts}). Treat that schema as a stable API; version it if it
@@ -110,8 +110,8 @@ changes. (TCRED internals were not available when this was written — confirm t
 schema with the user before wiring it up.)
 
 The hand-off contracts (TCRED bundle and the corp-credit scenario file) live in the
-stdlib-only `handoffs` package at `../situation-monitor/handoffs` (since 2026-12-20). It is
-installed editable into `venv/` (`venv/bin/pip install -e ../situation-monitor/handoffs`).
+stdlib-only `handoffs` package at `../handoffs` (since 2026-12-20). It is
+installed editable into `.venv/` (`.venv/bin/pip install -e ../handoffs`).
 `export_tcred_bundle` and `scenario_export.export` run their output through it and raise
 `handoffs.ContractError` before writing anything if TCRED or corp-credit would refuse the
 file. Additive keys are free; removing or retyping a checked key means bumping the schema
@@ -131,5 +131,5 @@ there together with this export. `python -m handoffs` shows every hand-off's sta
   `docs/INTERNATIONAL.md` (plan, log, findings). Health check: `scripts/check_intl_sources.py`.
 - Text pipeline (Beige Book, FOMC, speeches, earnings releases) and the work-machine handoff →
   `docs/TEXT_PIPELINE.md` (setup checklist, `scripts/text_pipeline_check.py`, cache bundle)
-- Sibling repo **corp-credit** (`~/corp-credit`: corporate-credit warehouse + loan-level loss engine) →
+- Sibling repo **corp-credit** (`../corp-credit`: corporate-credit warehouse + loan-level loss engine) →
   `docs/STATUS.md` §9 and `docs/DATA_SOURCES.md` "corp-credit". Read its files; never import it (same rule as TCRED).

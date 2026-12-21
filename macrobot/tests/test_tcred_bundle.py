@@ -106,7 +106,7 @@ def test_single_member_concept_keeps_its_own_band(tmp_path) -> None:
     assert h12["ensemble"] == pytest.approx(3.60)
 
 
-# ── hand-off contract (situation-monitor/handoffs) ────────────────────────
+# ── hand-off contract (<monorepo>/handoffs) ────────────────────────
 
 def test_bundle_meets_handoff_contract(store: ForecastStore, tmp_path) -> None:
     handoffs = pytest.importorskip("handoffs")

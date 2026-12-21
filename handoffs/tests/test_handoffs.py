@@ -192,7 +192,7 @@ def test_status_missing_ok_stale_invalid(tmp_path):
     s = handoffs.status("corpcredit_series", today=date(2026, 12, 21))
     assert s["status"] == "invalid" and s["problems"]
 
-    write_bundle(ws / "macro-research/data/forecasts")
+    write_bundle(ws / "macrobot/data/forecasts")
     s = handoffs.status("macrobot_bundle", today=date(2026, 12, 21))
     assert (s["status"], s["generated"], s["schema"]) == ("ok", "2026-12-18", "0.3.0")
 

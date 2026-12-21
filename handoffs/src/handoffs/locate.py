@@ -4,7 +4,7 @@ Resolution order for `path(name)`:
   1. the hand-off's own env var (MACRO_FORECASTS_DIR, CORPCREDIT_EXPORT, MACROBOT_SCENARIOS), if set;
   2. `[paths] <name> = "..."` in <config dir>/handoffs.toml;
   3. <workspace>/<default>, where the workspace is $TCRED_WORKSPACE, else `workspace = "..."` in
-     handoffs.toml, else the home directory (the repos sit side by side there).
+     handoffs.toml, else the monorepo root this package sits in (the projects are its folders).
 
 Config dir: $TCRED_CONFIG_DIR, else ~/.config/tcred. Moving a project to another machine or folder is
 a handoffs.toml edit, not a code change.
@@ -16,6 +16,9 @@ import tomllib
 from pathlib import Path
 
 from handoffs.registry import get
+
+# <root>/handoffs/src/handoffs/locate.py -> <root>, when installed editable from the monorepo.
+_MONOREPO = Path(__file__).resolve().parents[3]
 
 
 def config_dir() -> Path:
@@ -35,7 +38,11 @@ def workspace() -> Path:
     if env:
         return Path(env).expanduser()
     ws = _config().get("workspace")
-    return Path(ws).expanduser() if ws else Path.home()
+    if ws:
+        return Path(ws).expanduser()
+    if (_MONOREPO / "handoffs" / "pyproject.toml").exists():
+        return _MONOREPO
+    return Path.home()   # a non-editable install outside the monorepo
 
 
 def path(name: str) -> Path:

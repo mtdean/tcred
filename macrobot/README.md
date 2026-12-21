@@ -7,7 +7,7 @@ Quantitative-macro research bot for buy-side credit/rates work. macrobot:
 3. Runs them on live FRED data, persists tidy forecasts.
 4. Stress-tests via YAML-authored scenarios, decomposes via SW → ACM → EBP.
 5. Exposes everything over a small HTTP service that the TCRED dashboard
-   (`~/situation-monitor`) consumes.
+   (`../situation-monitor`) consumes.
 
 ## What's in the box
 
@@ -41,7 +41,7 @@ scenarios on demand, surfaces the store. TCRED consumes this.
 
 ```bash
 # Install
-python -m venv venv && source venv/bin/activate
+python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
 # FRED API key (never commit)

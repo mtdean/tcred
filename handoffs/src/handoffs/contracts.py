@@ -65,7 +65,7 @@ def _str(v) -> bool:
     return isinstance(v, str) and v.strip() != ""
 
 
-# ── macrobot bundle (macro-research → situation monitor) ─────────────────
+# ── macrobot bundle (macrobot → situation monitor) ─────────────────
 
 def validate_manifest(m) -> list[str]:
     p = _P()

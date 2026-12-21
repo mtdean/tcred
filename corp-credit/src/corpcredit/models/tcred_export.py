@@ -19,7 +19,7 @@ import pandas as pd
 from ..paths import DATA
 
 OUT = DATA / "dashboard_export" / "tcred_series.json"
-SCHEMA = "tcred_series/1"   # bump with the contract in situation-monitor/handoffs (handoffs.SERIES_SCHEMA)
+SCHEMA = "tcred_series/1"   # bump with the contract in <monorepo>/handoffs (handoffs.SERIES_SCHEMA)
 
 # (title, subtitle, unit, decimals, frequency, [(series id, label, sql -> (period, value))])
 PANELS = [
@@ -89,8 +89,8 @@ def build(con, out: Path = OUT) -> Path:
 
 def _check_contract(doc: dict) -> None:
     """Raise handoffs.ContractError if TCRED's reader would refuse the file (mid-period dates, a
-    non-CC_ id, a duplicate series...). The contract lives in situation-monitor/handoffs; without
-    that package installed (pip install -e ../situation-monitor/handoffs) the check is skipped."""
+    non-CC_ id, a duplicate series...). The contract lives in <monorepo>/handoffs; without
+    that package installed (pip install -e ../handoffs) the check is skipped."""
     try:
         import handoffs
     except ImportError:

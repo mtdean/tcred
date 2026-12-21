@@ -5,9 +5,9 @@ writes files the others read. This package is the one place that says, for every
 
 | name | producer → consumer | default location (under the workspace) | stale after | schema |
 |---|---|---|---|---|
-| `macrobot_bundle` | macro-research → situation-monitor | `macro-research/data/forecasts/` (manifest, metrics CSV, views JSON) | 4 days | `tcred_schema_version` 0.x |
+| `macrobot_bundle` | macrobot → situation-monitor | `macrobot/data/forecasts/` (manifest, metrics CSV, views JSON) | 4 days | `tcred_schema_version` 0.x |
 | `corpcredit_series` | corp-credit → situation-monitor | `corp-credit/data/dashboard_export/tcred_series.json` | 2 days | `tcred_series/1` |
-| `macro_scenarios` | macro-research → corp-credit | `macro-research/data/forecasts/scenario_paths_for_corpcredit.json` | 400 days | `macro_scenario_paths/1` |
+| `macro_scenarios` | macrobot → corp-credit | `macrobot/data/forecasts/scenario_paths_for_corpcredit.json` | 400 days | `macro_scenario_paths/1` |
 
 Producers check what they are about to write (`check_doc`) and raise `ContractError` before writing
 anything. Consumers check what they find (`validate`) and refuse a file that breaks the contract
@@ -17,7 +17,7 @@ schema and problems (`status_all`).
 Standard library only (Python 3.11+), so any project can install it whatever its pinned dependencies:
 
 ```bash
-<venv>/bin/pip install -e <path-to>/situation-monitor/handoffs
+<venv>/bin/pip install -e <monorepo>/handoffs
 python -m handoffs            # status table; exit 1 if anything is missing or invalid
 python -m handoffs --json
 ```
@@ -29,13 +29,12 @@ python -m handoffs --json
 1. the hand-off's env var: `MACRO_FORECASTS_DIR`, `CORPCREDIT_EXPORT`, `MACROBOT_SCENARIOS`;
 2. `[paths]` in `~/.config/tcred/handoffs.toml`;
 3. `<workspace>/<default>`. The workspace is `$TCRED_WORKSPACE`, else `workspace =` in handoffs.toml,
-   else the home directory.
+   else the monorepo root (this package lives at `<root>/handoffs`, installed editable).
 
-Moving a project to another folder or machine is a config edit:
+Inside the monorepo nothing needs configuring. To point one hand-off somewhere else:
 
 ```toml
 # ~/.config/tcred/handoffs.toml
-workspace = "~/code"                 # where the repos sit side by side
 
 [paths]
 macro_scenarios = "~/Downloads/scenario_paths_for_corpcredit.json"   # one-off override
@@ -58,4 +57,4 @@ something a validator checks is a breaking change. Bump the schema, update `src/
 consumer in the same change, and let the producer tests (each producer repo has one that runs its
 export through `handoffs.validate`) tell you if anything else still needs updating.
 
-Tests: `pytest handoffs/tests` (from the situation-monitor root, any venv with pytest).
+Tests: `pytest handoffs/tests` (from the monorepo root, any venv with pytest).

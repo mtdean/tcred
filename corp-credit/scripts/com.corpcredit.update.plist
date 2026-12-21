@@ -6,13 +6,13 @@
   <key>ProgramArguments</key>
   <array>
     <string>/bin/zsh</string>
-    <string>/Users/td/corp-credit/scripts/update.sh</string>
+    <string>__REPO_DIR__/scripts/update.sh</string>
   </array>
-  <key>WorkingDirectory</key><string>/Users/td/corp-credit</string>
+  <key>WorkingDirectory</key><string>__REPO_DIR__</string>
   <key>StartCalendarInterval</key>
   <dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>30</integer></dict>
-  <key>StandardOutPath</key><string>/Users/td/corp-credit/logs/launchd.out.log</string>
-  <key>StandardErrorPath</key><string>/Users/td/corp-credit/logs/launchd.err.log</string>
+  <key>StandardOutPath</key><string>__REPO_DIR__/logs/launchd.out.log</string>
+  <key>StandardErrorPath</key><string>__REPO_DIR__/logs/launchd.err.log</string>
   <key>RunAtLoad</key><false/>
 </dict>
 </plist>

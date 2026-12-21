@@ -17,10 +17,10 @@
 
 The user's goal (2026-12-20) is to estimate where each economy is in its **corporate** and its
 **household (consumer)** credit cycle, worldwide, from public data. The findings should be
-surfaced in TCRED, the user's dashboard (`~/situation-monitor`).
+surfaced in TCRED, the user's dashboard (`../situation-monitor`).
 
-This sits inside macrobot, the quant-macro research bot (`~/macro-research`). The US
-corporate loan-level warehouse **corp-credit** (`~/corp-credit`) is a separate project. It is
+This sits inside macrobot, the quant-macro research bot (`../macrobot`). The US
+corporate loan-level warehouse **corp-credit** (`../corp-credit`) is a separate project. It is
 moving to the user's work computer, so nothing here depends on it.
 
 ## 2. Data flow
@@ -174,7 +174,7 @@ than editing defaults, unless the default itself should change. If it should, re
 
 ## 8. Relationship to other repositories
 
-- **corp-credit** (`~/corp-credit`, moving to the work computer): US corporate loan-level
+- **corp-credit** (`../corp-credit`, moving to the work computer): US corporate loan-level
   warehouse plus a loss engine. Its private-credit cycle reading (BDC reported non-accruals since 2026-12-20, `z_private`,
   `z_mm`) is the US analogue of the stress side here. macrobot never imports it. Anything needed
   from it after the move must be copied over or rebuilt from public data.
@@ -185,7 +185,7 @@ than editing defaults, unless the default itself should change. If it should, re
     `macro_scenario_paths/1`.
   - **corp-credit's side:** `corpcredit macro-scenarios` maps the paths onto its credit factor Z.
   - **After the move,** copy the file to the work computer.
-- **situation-monitor / TCRED** (`~/situation-monitor`): downstream only. It reads
+- **situation-monitor / TCRED** (`../situation-monitor`): downstream only. It reads
   `data/forecasts/tcred_views.json` (key `global_credit_cycle`). A TCRED world-view panel has not
   been built; it was deferred while another session had uncommitted frontend edits there.
 

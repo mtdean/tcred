@@ -146,7 +146,7 @@ Grain is the thing to read first: only tiers A–C are loan-level. Full agent re
 
 ## Tier E — aggregates and series
 
-### FRED (`fred`, active, key `FRED_API_KEY` in `.env`; falls back to ../situation-monitor/.env on this Mac)
+### FRED (`fred`, active, key `FRED_API_KEY` in `.env`; falls back to ~/.config/tcred/shared.env on this Mac)
 * 38 series: bank C&I charge-off / delinquency (all banks, top 100, other; 1985/1987+), leases, SLOOS C&I standards / spreads / demand (1990+), Baa/Aaa–10y (long history), ICE BofA OAS (3-year history only in this environment), SOFR, Treasuries, UNRATE, INDPRO, NFCI, STLFSI4, VIX, WTI, nonfinancial corporate profits and debt, bank credit, loans to NDFIs. Fed Data Download Program retires 2027-03-31: keep everything on FRED.
 
 ### FDIC BankFind API (`fdic`, active)

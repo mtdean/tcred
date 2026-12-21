@@ -22,11 +22,11 @@ HANDOFFS: tuple[Handoff, ...] = (
     Handoff(
         name="macrobot_bundle",
         label="macrobot forecast bundle",
-        producer="macro-research",
+        producer="macrobot",
         consumers=("situation-monitor",),
         kind="dir",
         env_var="MACRO_FORECASTS_DIR",
-        default="macro-research/data/forecasts",
+        default="macrobot/data/forecasts",
         max_age_days=4,                       # weekdays 07:00, so Friday's bundle is 3 days old on Monday
         schema="tcred_schema_version 0.x",
         cadence="weekdays 07:00 (scripts/daily_refresh.sh)",
@@ -46,11 +46,11 @@ HANDOFFS: tuple[Handoff, ...] = (
     Handoff(
         name="macro_scenarios",
         label="macrobot scenario paths",
-        producer="macro-research",
+        producer="macrobot",
         consumers=("corp-credit",),
         kind="file",
         env_var="MACROBOT_SCENARIOS",
-        default="macro-research/data/forecasts/scenario_paths_for_corpcredit.json",
+        default="macrobot/data/forecasts/scenario_paths_for_corpcredit.json",
         max_age_days=400,                     # the Fed publishes supervisory scenarios once a year
         schema="macro_scenario_paths/1",
         cadence="manual (scripts/export_scenarios_for_corpcredit.py), yearly with the Fed scenarios",

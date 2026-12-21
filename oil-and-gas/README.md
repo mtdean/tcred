@@ -18,7 +18,7 @@ ogdata sql "select ... "         # query the DuckDB warehouse
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e .
-cp .env.example .env             # optional: EIA_API_KEY, FRED_API_KEY (free); keys missing here are read from ../situation-monitor/.env
+cp .env.example .env             # optional: EIA_API_KEY, FRED_API_KEY (free); keys missing here are read from ~/.config/tcred/shared.env
 .venv/bin/ogdata update --limit-years 2    # smoke test: last 2 years of everything
 .venv/bin/ogdata update                    # full history (Texas alone is ~3.5 GB download / ~1 hr)
 .venv/bin/ogdata sql "select * from production_by_state_month where state='ND' order by period desc limit 12"
@@ -137,7 +137,7 @@ It runs **monthly**: install the launchd job on macOS with `scripts/install_laun
 02:30 local; a run missed while the machine was asleep fires on wake), or use cron:
 
 ```
-30 2 5 * * cd /Users/td/oil-and-gas && ./scripts/update.sh
+30 2 5 * * cd <monorepo>/oil-and-gas && ./scripts/update.sh
 ```
 
 Run `./scripts/update.sh` by hand any time (safe to repeat; ~30-60 min when little changed, mostly the

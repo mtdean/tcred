@@ -11,7 +11,7 @@ and the middle-market blend of the two), and the covenant-lite share of credit a
 Seven CC_* series also feed the Leveraged / SMB scorecards (backend/data/scorecard.py).
 
 Path: from the `handoffs` package — CORPCREDIT_EXPORT, else ~/.config/tcred/handoffs.toml, else
-~/corp-credit/data/dashboard_export/tcred_series.json. The file is checked against `handoffs.contracts`
+../corp-credit/data/dashboard_export/tcred_series.json. The file is checked against `handoffs.contracts`
 (schema tcred_series/1) on every read; a file that breaks it is refused, not half-ingested.
 Panels are read when the server starts; restart after corp-credit adds a panel (new points need no restart).
 Series definitions live in corp-credit (src/corpcredit/models/tcred_export.py) — edit them there, not here.

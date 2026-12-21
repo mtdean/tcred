@@ -7,7 +7,7 @@ before writing and consumers validate on read, so a breaking change fails loudly
 instead of turning into an empty panel downstream.
 
 Standard library only, so every project can install it whatever its pinned dependencies:
-    pip install -e <situation-monitor>/handoffs
+    pip install -e <monorepo>/handoffs
 """
 from handoffs.locate import config_dir, path, workspace
 from handoffs.registry import HANDOFFS, Handoff, get

@@ -110,7 +110,7 @@ continue.
   - The BDC `loan_id` hashes the identifier text, which changes when the rate changes. Use the
     position key in `models/pik.panel` across quarters.
 - **Keys and secrets.**
-  - Keys are read from `.env` first, then from the sibling `../situation-monitor/.env`
+  - Keys are read from `.env` first, then from the sibling `~/.config/tcred/shared.env`
     (`paths.load_shared_dotenv`). Only `KNOWN_KEYS` are imported: `FRED_API_KEY`,
     `SEC_USER_AGENT` / `EDGAR_USER_AGENT`, `COURTLISTENER_TOKEN` and `CORPCREDIT_DATA`.
   - **On the work computer, put them in corp-credit's own `.env`.**

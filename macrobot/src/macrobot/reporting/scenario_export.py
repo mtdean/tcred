@@ -66,7 +66,7 @@ def fed_paths(year: int = 2026, cache_dir: Path | None = None) -> list[dict]:
 def export(path: Path | None = None, year: int = 2026) -> Path:
     doc = {"schema": SCHEMA, "generated": str(date.today()), "source": "macrobot",
            "scenarios": fed_paths(year)}
-    try:   # contract shared with corp-credit (situation-monitor/handoffs)
+    try:   # contract shared with corp-credit (<monorepo>/handoffs)
         import handoffs
         handoffs.check_doc("macro_scenarios", None, doc)
     except ImportError:

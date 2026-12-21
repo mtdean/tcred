@@ -1,4 +1,4 @@
-"""Versioned export to TCRED (~/situation-monitor).
+"""Versioned export to TCRED (../situation-monitor).
 
 macrobot NEVER imports TCRED. Hand-off is a documented, versioned artifact bundle;
 TCRED reads it. Treat the schemas below as a stable API -- bump TCRED_SCHEMA_VERSION
@@ -1461,7 +1461,7 @@ def _check_contract(manifest: dict, rows: list[dict], views: dict) -> None:
     """Raise handoffs.ContractError if the bundle would break TCRED's reader.
 
     Skipped with a warning when the `handoffs` package isn't installed
-    (pip install -e ../situation-monitor/handoffs)."""
+    (pip install -e ../handoffs)."""
     try:
         import handoffs
     except ImportError:
@@ -1486,7 +1486,7 @@ def export_tcred_bundle(
     """Write the full v0.2.0 hand-off bundle; returns {artifact_name: path}.
 
     Every part is checked against the hand-off contract (`handoffs` package, in
-    situation-monitor/handoffs) before anything is written, so a breaking change
+    <monorepo>/handoffs) before anything is written, so a breaking change
     fails here, not as an empty panel in TCRED."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

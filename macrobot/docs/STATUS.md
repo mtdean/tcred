@@ -17,7 +17,7 @@ _Last updated: 2026-12-20._
   `run_synthesis.py`, which rewrites the TCRED bundle in `data/forecasts/`. TCRED reads
   that bundle in place, so the dashboard is current once the script exits with 0. Logs go to
   `logs/refresh_YYYYMMDD.log` (kept 30 days). A warm run takes about 45 s; a cold-cache run takes about 6 min.
-- **TCRED** (`~/situation-monitor`) surfaces: Forecasts (Overview / Credit /
+- **TCRED** (`../situation-monitor`) surfaces: Forecasts (Overview / Credit /
   Rates & Macro / Stress Lab / History, ABF Playbook, Consumer Watch, Household Squeeze, Fed Commentary), Private Credit
   (floating rate / coverage), ABS & Macro (consumer credit). Bundle schema
   `TCRED_SCHEMA_VERSION = 0.3.0` (`reporting/tcred.py`).
@@ -401,7 +401,7 @@ assumptions with no estimated parameters and no public number to reproduce; trus
 - Raw pulls are cached under `data/cache/` with per-source TTLs (FRED 12 h). Before 2026-11-17 the
   cache had no expiry.
 - TCRED is downstream only: macrobot never imports it. Stage explicit paths when
-  committing in `~/situation-monitor`, because other sessions work there concurrently.
+  committing in `../situation-monitor`, because other sessions work there concurrently.
 
 ## 8. Repo map
 
@@ -455,7 +455,7 @@ projections (`models/credit/panel_local_projections.py`, `scripts/run_panel_lp.p
 read-only link below is gone: anything macrobot needs from it must be copied here (or rebuilt
 from the public source) before then. That is why international data lives in macrobot.
 
-`~/corp-credit` is a separate project, built 2026-12 for the same user: a Parquet + DuckDB warehouse of
+`../corp-credit` is a separate project, built 2026-12 for the same user: a Parquet + DuckDB warehouse of
 public corporate-credit data and a loan-level Monte Carlo loss engine for the desk's loan books. It overlaps
 with the credit side here, so check it before building corporate-credit data or default models. Entry
 points: its `README.md`, `docs/HANDOFF.md` (status and open items), `docs/design.md` (engine), `docs/sources.md`.

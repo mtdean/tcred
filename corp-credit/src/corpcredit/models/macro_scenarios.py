@@ -4,7 +4,7 @@
 (schema `macro_scenario_paths/1`, written by macro-research `scripts/export_scenarios_for_corpcredit.py`:
 quarterly unemployment rate and BBB−10y spread paths, today the Fed's supervisory baseline and
 severely adverse scenarios). Default input: $MACROBOT_SCENARIOS, else
-../macro-research/data/forecasts/scenario_paths_for_corpcredit.json. File hand-off only: neither
+../macrobot/data/forecasts/scenario_paths_for_corpcredit.json. File hand-off only: neither
 repo imports the other, so after the move to the work computer copy the file across.
 
 Mapping (fitted on corp-credit's own history every run; `fit_mapping`):
@@ -52,7 +52,7 @@ def default_input() -> Path:
         return handoffs.path("macro_scenarios")
     except ImportError:
         env = os.environ.get("MACROBOT_SCENARIOS")
-        return Path(env) if env else ROOT.parent / "macro-research" / "data" / "forecasts" / "scenario_paths_for_corpcredit.json"
+        return Path(env) if env else ROOT.parent / "macrobot" / "data" / "forecasts" / "scenario_paths_for_corpcredit.json"
 
 
 def _quarterly(con, series_id: str) -> pd.Series:
@@ -137,7 +137,7 @@ def run(con, input_path: Path | None = None, out_dir: Path | None = None) -> dic
     doc = json.loads(Path(src).read_text())
     if doc.get("schema") != SCHEMA:
         raise ValueError(f"{src}: schema {doc.get('schema')!r}, expected {SCHEMA!r}")
-    try:   # full contract (situation-monitor/handoffs): lengths match quarters, numbers finite, units cover
+    try:   # full contract (<monorepo>/handoffs): lengths match quarters, numbers finite, units cover
         import handoffs
         handoffs.check_doc("macro_scenarios", None, doc)
     except ImportError:

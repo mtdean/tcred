@@ -161,7 +161,7 @@ def main(argv=None):
     op.add_argument("--no-settings", action="store_true", help="skip the desk-settings slider grid (20 extra current-cycle runs)")
     op.set_defaults(fn=cmd_onepager)
     ms = sp.add_parser("macro-scenarios", help="macrobot macro scenario paths (Fed baseline / severely adverse) -> Z-path scenario files in data/scenarios/ for `simulate --scenario <file>`")
-    ms.add_argument("--input", help="macrobot scenario_paths_for_corpcredit.json (default: $MACROBOT_SCENARIOS or ../macro-research/data/forecasts/)")
+    ms.add_argument("--input", help="macrobot scenario_paths_for_corpcredit.json (default: $MACROBOT_SCENARIOS or ../macrobot/data/forecasts/)")
     ms.set_defaults(fn=cmd_macro_scenarios)
     dr = sp.add_parser("doctor", help="readiness check: python, packages, keys (not printed), proxy, network to every source host, data, archives, schedule, links")
     dr.add_argument("--offline", action="store_true", help="skip the network checks"); dr.set_defaults(fn=cmd_doctor)

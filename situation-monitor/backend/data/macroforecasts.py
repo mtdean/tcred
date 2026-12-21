@@ -1,7 +1,7 @@
 """
 backend/data/macroforecasts.py — macrobot forecast-bundle ingestion.
 
-The macro-research bot (~/macro-research) writes a versioned hand-off bundle on
+macrobot (../macrobot) writes a versioned hand-off bundle on
 every `run_synthesis`:
 
   tcred_metrics.csv    flat rows (series_id, label, category, date, value) —
@@ -11,7 +11,7 @@ every `run_synthesis`:
 
 This loader reads the bundle in place (location from the `handoffs` package:
 MACRO_FORECASTS_DIR, else ~/.config/tcred/handoffs.toml, else
-~/macro-research/data/forecasts) and upserts rows into the shared `metrics`
+<monorepo>/macrobot/data/forecasts) and upserts rows into the shared `metrics`
 table under categories macro_forecasts / macro_curve / macro_regime. The bundle
 snapshots one value per series per run date, so repeated ingests accumulate
 history (INSERT OR REPLACE on (series_id, date) keeps re-ingestion idempotent).

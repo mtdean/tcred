@@ -2,3 +2,5 @@
 "integrity":
 "resolved":
 sha512-
+# corp-credit docs: CourtListener public bulk-data bucket URL (not a credential)
+com-courtlistener-storage\.s3-us-west-2\.amazonaws\.com

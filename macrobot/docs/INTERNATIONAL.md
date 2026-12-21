@@ -7,7 +7,7 @@
 
 ## Why it lives in macrobot (not corp-credit)
 
-corp-credit (`~/corp-credit`) is the US corporate loan-level warehouse and is moving to the user's work
+corp-credit (`../corp-credit`) is the US corporate loan-level warehouse and is moving to the user's work
 computer; macrobot stays on this machine. Country-level public macro-financial panels are macro data, they feed
 macrobot's models directly, and they must still be here after the move. So international sources are macrobot
 `DataSource`s under `src/macrobot/data/intl/`, cached in `data/cache/intl/` like every other source.
