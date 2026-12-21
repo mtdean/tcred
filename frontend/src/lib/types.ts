@@ -882,7 +882,10 @@ export interface DatasetFreshness {
 
 // ── Global credit cycle (GET /api/global/overview) ─────────────────────────
 export type GlobalMetricGroup = 'buildup' | 'pressure' | 'conditions' | 'quality' | 'context';
+/** BIS credit-gap quadrant (build-up only); shown as the credit-gap clock, not the cycle phase. */
 export type GlobalPhase = 'late' | 'downturn' | 'recovery' | 'deleveraging';
+/** macrobot global_credit_cycle phase (stress-aware): the authoritative cycle phase. */
+export type MacrobotPhase = 'recovery' | 'expansion' | 'late-cycle' | 'downturn' | 'repair';
 
 export interface GlobalMetric {
   key: string;
@@ -923,6 +926,7 @@ export interface GlobalCountry {
     gap_chg_4q: number | null;
     date: string | null;
     phase: GlobalPhase | null;
+    macrobot?: { corporate: MacrobotPhase | null; household: MacrobotPhase | null; watch: string | null; note: string | null; as_of: string | null } | null;
   };
   /** Quarterly [date, value] pairs since 2000, per metric key. */
   history: Record<string, [string, number][]>;

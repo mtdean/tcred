@@ -32,12 +32,26 @@ Caveats worth keeping in view:
   * "Hot" percentiles mean late-cycle / vulnerable, not necessarily bad today:
     strong credit growth and house-price gains are build-up, the pressure
     columns are where stress shows.
+
+Cycle phase (reconciled with macrobot, 2026-12-20):
+  * `cycle.phase` is the BIS credit-GAP QUADRANT only (gap above / below
+    trend × rising / falling). It reads build-up, not stress, so it is shown
+    as the "credit-gap clock", never as the cycle phase. Its keys are kept for
+    compatibility (late = above trend & rising, downturn = above trend &
+    falling, recovery = below & rising, deleveraging = below & falling).
+  * `cycle.macrobot` carries the authoritative corporate and household phase
+    from macrobot's `global_credit_cycle` (stress-aware: realised stress first,
+    then LP-weighted build-up; 47 economies), read from the macrobot bundle
+    (`tcred_views.json` → `cycle_triggers.countries`). None when macrobot does
+    not cover the country (Singapore, Peru, Argentina) or the bundle is absent.
+    Why they can differ: see macrobot docs/cycle_views_reconciliation.md.
 """
 
 from __future__ import annotations
 
 import csv
 import io
+import json
 import logging
 import re
 import zipfile
@@ -479,6 +493,22 @@ def _phase(gap: float | None, gap_chg: float | None) -> str | None:
     return "recovery" if gap_chg >= 0 else "deleveraging"
 
 
+def _macrobot_phases() -> dict[str, dict]:
+    """Corporate / household phase per country from macrobot's bundle; {} if absent."""
+    from data import macroforecasts
+
+    path = macroforecasts.BUNDLE_DIR / "tcred_views.json"
+    try:
+        views = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    rows = (views.get("cycle_triggers") or {}).get("countries") or []
+    return {r["country"]: {"corporate": r.get("corp_phase"), "household": r.get("hh_phase"),
+                           "watch": r.get("watch"), "note": r.get("note"),
+                           "as_of": r.get("as_of")}
+            for r in rows if r.get("country")}
+
+
 def get_global_overview() -> dict:
     """Heatmap cells, composites, cycle phase and quarterly history per country,
     plus the regional spread comparison — one payload for the Global tab."""
@@ -488,6 +518,7 @@ def get_global_overview() -> dict:
 
     countries = []
     latest_dates: list[str] = []
+    macrobot = _macrobot_phases()
     for cc, name, region in COUNTRIES:
         cells: dict[str, dict] = {}
         history: dict[str, list] = {}
@@ -539,6 +570,7 @@ def get_global_overview() -> dict:
                 "gap_chg_4q": gap_chg,
                 "date": gap["date"] if gap else None,
                 "phase": _phase(gap["value"] if gap else None, gap_chg),
+                "macrobot": macrobot.get(cc),
             },
             "history": history,
         })

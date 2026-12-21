@@ -122,3 +122,33 @@ def test_route(api_client):
     body = resp.json()
     assert len(body["countries"]) == len(gm.COUNTRIES)
     assert {m["key"] for m in body["metrics"]} >= {"CREDIT_GAP", "CURVE", "UNEMP_CHG"}
+
+
+def test_overview_joins_macrobot_phase(fresh_db, tmp_path, monkeypatch):
+    """`cycle.macrobot` comes from the macrobot bundle; the gap quadrant stays in `cycle.phase`."""
+    import json
+
+    from data import macroforecasts
+
+    (tmp_path / "tcred_views.json").write_text(json.dumps({"cycle_triggers": {"countries": [
+        {"country": "JP", "corp_phase": "expansion", "hh_phase": "recovery", "watch": "calm",
+         "note": "corporate expansion", "as_of": "2026-12-31"}]}}))
+    monkeypatch.setattr(macroforecasts, "BUNDLE_DIR", tmp_path)
+    qs = _quarters(40, date.today().year)
+    store_series(gm.sid("JP", "CREDIT_GAP"), "JP gap", [(d, i * 0.5 - 5) for i, d in enumerate(qs)],
+                 category=gm.CATEGORY)
+    out = gm.get_global_overview()
+    jp = next(c for c in out["countries"] if c["code"] == "JP")
+    assert jp["cycle"]["phase"] == "late"                       # credit-gap quadrant
+    assert jp["cycle"]["macrobot"]["corporate"] == "expansion"
+    assert jp["cycle"]["macrobot"]["household"] == "recovery"
+    us = next(c for c in out["countries"] if c["code"] == "US")
+    assert us["cycle"]["macrobot"] is None                      # not in the bundle
+
+
+def test_overview_without_macrobot_bundle(fresh_db, tmp_path, monkeypatch):
+    from data import macroforecasts
+
+    monkeypatch.setattr(macroforecasts, "BUNDLE_DIR", tmp_path)   # empty: no bundle
+    out = gm.get_global_overview()
+    assert all(c["cycle"]["macrobot"] is None for c in out["countries"])

@@ -35,6 +35,7 @@ import type {
   GlobalMetricGroup,
   GlobalOverview,
   GlobalPhase,
+  MacrobotPhase,
   GlobalSecuritisation,
 } from '../../lib/types';
 import Panel from '../shared/Panel';
@@ -49,12 +50,34 @@ const REGION_COLOR: Record<string, string> = {
   EM: COLORS.chart6mo,
 };
 
+// Credit-gap quadrant (BIS): build-up only. Labelled by what it measures so it
+// is not mistaken for the cycle phase, which comes from macrobot (stress-aware).
 const PHASE_META: Record<GlobalPhase, { label: string; color: string; blurb: string }> = {
-  late: { label: 'LATE CYCLE', color: 'var(--negative)', blurb: 'Credit above trend and still rising' },
-  downturn: { label: 'DOWNTURN', color: 'var(--warning)', blurb: 'Credit above trend, now falling' },
-  deleveraging: { label: 'DELEVERAGING', color: COLORS.neutral, blurb: 'Credit below trend and still falling' },
-  recovery: { label: 'RECOVERY', color: 'var(--positive)', blurb: 'Credit below trend, rebuilding' },
+  late: { label: 'ABOVE TREND ↑', color: 'var(--negative)', blurb: 'Credit gap above trend and still rising' },
+  downturn: { label: 'ABOVE TREND ↓', color: 'var(--warning)', blurb: 'Credit gap above trend, now falling' },
+  deleveraging: { label: 'BELOW TREND ↓', color: COLORS.neutral, blurb: 'Credit gap below trend and still falling' },
+  recovery: { label: 'BELOW TREND ↑', color: 'var(--positive)', blurb: 'Credit gap below trend, rebuilding' },
 };
+
+// macrobot cycle phase (global_credit_cycle): realised stress first, then build-up.
+const MACRO_PHASE_COLOR: Record<MacrobotPhase, string> = {
+  recovery: COLORS.chartSecondary,
+  expansion: COLORS.positive,
+  'late-cycle': COLORS.accent,
+  downturn: COLORS.negative,
+  repair: COLORS.chart6mo,
+};
+
+function MacrobotPhases({ c, size = 10 }: { c: GlobalCountry; size?: number }) {
+  const m = c.cycle.macrobot;
+  if (!m || (!m.corporate && !m.household)) return null;
+  const pill = (tag: string, p: MacrobotPhase | null) => (
+    <span style={{ color: p ? MACRO_PHASE_COLOR[p] : 'var(--text-dim)', marginRight: 8 }}>
+      <span className="dim">{tag}</span> {p ?? '—'}
+    </span>
+  );
+  return <span className="mono" style={{ fontSize: size, whiteSpace: 'nowrap' }}>{pill('C', m.corporate)}{pill('H', m.household)}</span>;
+}
 
 const quarterLabel = (iso: string) => {
   const m = Number(iso.slice(5, 7));
@@ -149,7 +172,7 @@ export function GlobalHeatmap({
           <thead>
             <tr>
               <th rowSpan={2}>COUNTRY</th>
-              {showPhase && <th rowSpan={2}>CYCLE PHASE</th>}
+              {showPhase && <th rowSpan={2} title="macrobot cycle phase, C = corporate, H = household (stress-aware). Italic = credit-gap quadrant where macrobot has no coverage.">CYCLE PHASE · C / H</th>}
               {groups.map((g) => (
                 <th key={g.key} rowSpan={2} style={{ textAlign: 'right' }} title={`Average heat of the ${g.composite.toLowerCase()} measures (needs 2+ live cells)`}>
                   {g.composite}
@@ -217,10 +240,19 @@ export function GlobalHeatmap({
                         {showPhase && (
                           <td
                             className="mono"
-                            style={{ fontSize: 10, color: phase?.color ?? 'var(--text-dim)', whiteSpace: 'nowrap' }}
-                            title={phase ? `${phase.blurb} (credit gap ${fmtNum(c.cycle.gap)}pp, ${signed(c.cycle.gap_chg_4q)}pp over 4Q, ${c.cycle.date ? quarterLabel(c.cycle.date) : ''})` : 'No credit-gap data'}
+                            style={{ fontSize: 10, whiteSpace: 'nowrap' }}
+                            title={[
+                              c.cycle.macrobot?.note ? `macrobot: ${c.cycle.macrobot.note}` : 'macrobot does not cover this economy',
+                              phase ? `Credit-gap quadrant: ${phase.blurb} (gap ${fmtNum(c.cycle.gap)}pp, ${signed(c.cycle.gap_chg_4q)}pp over 4Q, ${c.cycle.date ? quarterLabel(c.cycle.date) : ''})` : 'No credit-gap data',
+                            ].join('\n')}
                           >
-                            {phase?.label ?? '—'}
+                            {c.cycle.macrobot?.corporate || c.cycle.macrobot?.household ? (
+                              <MacrobotPhases c={c} />
+                            ) : (
+                              <span style={{ color: phase?.color ?? 'var(--text-dim)', fontStyle: 'italic' }}>
+                                {phase ? `gap ${phase.label}` : '—'}
+                              </span>
+                            )}
                           </td>
                         )}
                         {groups.map((g) => {
@@ -345,8 +377,8 @@ export function CycleClock({
 
   return (
     <Panel
-      title="Credit-Cycle Clock"
-      subtitle="X = CREDIT-TO-GDP GAP (PP) · Y = CHANGE OVER 4 QUARTERS · BIS"
+      title="Credit-Gap Clock"
+      subtitle="X = CREDIT-TO-GDP GAP (PP) · Y = CHANGE OVER 4 QUARTERS · BIS · BUILD-UP ONLY; THE CYCLE PHASE (WITH STRESS) IS IN THE HEATMAP"
     >
       <div style={{ height: 320, position: 'relative' }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -563,9 +595,12 @@ export function CountryDetail({ data, country }: { data: GlobalOverview; country
     <Panel
       title={`${country.name} — Credit Cycle Detail`}
       subtitle="QUARTERLY SINCE 2000 · ORANGE = BUILD-UP · BLUE = PRESSURE · GREY = CONTEXT"
-      actions={phase ? (
-        <span className="mono" style={{ fontSize: 11, color: phase.color }}>{phase.label}</span>
-      ) : undefined}
+      actions={(
+        <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+          <MacrobotPhases c={country} size={11} />
+          {phase && <span className="mono dim" style={{ fontSize: 10, color: phase.color }}>gap {phase.label}</span>}
+        </span>
+      )}
     >
       {metrics.length === 0 ? (
         <div className="mono dim" style={{ fontSize: 11 }}>No history for {country.name} yet.</div>
