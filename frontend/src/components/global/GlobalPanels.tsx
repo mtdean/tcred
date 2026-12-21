@@ -8,7 +8,7 @@
 //   RegionalSpreads ICE BofA HY / EM corporate OAS by region (3y on FRED)
 //   CountryDetail   quarterly history of every measure for one country
 
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -39,6 +39,7 @@ import type {
   GlobalSecuritisation,
 } from '../../lib/types';
 import Panel from '../shared/Panel';
+import RangeToggle from '../shared/RangeToggle';
 import TooltipShell from '../charts/TooltipShell';
 
 // ── Shared formatting ───────────────────────────────────────────────────────
@@ -316,19 +317,71 @@ interface ClockPoint {
   date: string | null;
 }
 
+interface TrailPoint {
+  x: number;
+  y: number;
+  date: string;
+  age: number;          // 0 = oldest … 1 = latest
+  yearStart: boolean;   // first quarter of a calendar year (labelled)
+}
+
+const TRAIL_OPTIONS = ['3Y', '5Y', '10Y', 'ALL'] as const;
+type TrailRange = (typeof TRAIL_OPTIONS)[number];
+
+/** The selected country's path through the clock: (gap, 4-quarter change) each quarter. */
+function trailFor(country: GlobalCountry | undefined, range: TrailRange): TrailPoint[] {
+  const hist = country?.history?.CREDIT_GAP ?? [];
+  if (hist.length < 6) return [];
+  const pts: { x: number; y: number; date: string }[] = [];
+  for (let i = 4; i < hist.length; i++) {
+    const [d, v] = hist[i];
+    const [d4, v4] = hist[i - 4];
+    // Only a true 4-quarter change: skip if the series has a hole in between.
+    const months = (Number(d.slice(0, 4)) - Number(d4.slice(0, 4))) * 12 + Number(d.slice(5, 7)) - Number(d4.slice(5, 7));
+    if (months !== 12) continue;
+    pts.push({ x: v, y: v - v4, date: d });
+  }
+  if (!pts.length) return [];
+  const years = range === 'ALL' ? Infinity : Number(range.replace('Y', ''));
+  const last = pts[pts.length - 1].date;
+  const cutoff = `${Number(last.slice(0, 4)) - years}${last.slice(4)}`;
+  const kept = range === 'ALL' ? pts : pts.filter((p) => p.date > cutoff);
+  return kept.map((p, i) => ({
+    ...p,
+    age: kept.length > 1 ? i / (kept.length - 1) : 1,
+    yearStart: i === 0 || p.date.slice(0, 4) !== kept[i - 1].date.slice(0, 4),
+  }));
+}
+
+function TrailDot(props: { cx?: number; cy?: number; payload?: TrailPoint; stride: number }) {
+  const { cx, cy, payload, stride } = props;
+  if (cx == null || cy == null || !payload) return null;
+  const year = Number(payload.date.slice(0, 4));
+  const label = payload.yearStart && (payload.age === 0 || year % stride === 0);
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r={2.5} fill={COLORS.accent} fillOpacity={0.25 + 0.75 * payload.age} />
+      {label && (
+        <text x={cx + 5} y={cy - 5} fontSize={9} fill={COLORS.textSecondary} fontFamily="monospace">{year}</text>
+      )}
+    </g>
+  );
+}
+
 function ClockDot(props: {
   cx?: number;
   cy?: number;
   payload?: ClockPoint;
   selected: string;
   onSelect: (code: string) => void;
+  dimOthers?: boolean;
 }) {
-  const { cx, cy, payload, selected, onSelect } = props;
+  const { cx, cy, payload, selected, onSelect, dimOthers } = props;
   if (cx == null || cy == null || !payload) return null;
   const color = REGION_COLOR[payload.region] ?? COLORS.textSecondary;
   const isSel = payload.code === selected;
   return (
-    <g style={{ cursor: 'pointer' }} onClick={() => onSelect(payload.code)}>
+    <g style={{ cursor: 'pointer' }} opacity={dimOthers && !isSel ? 0.3 : 1} onClick={() => onSelect(payload.code)}>
       <circle cx={cx} cy={cy} r={isSel ? 6 : 4} fill={color} stroke={isSel ? COLORS.textPrimary : 'none'} strokeWidth={1.5} />
       <text x={cx + 7} y={cy + 3} fontSize={10} fill={isSel ? COLORS.textPrimary : COLORS.textSecondary} fontFamily="monospace">
         {payload.code}
@@ -346,6 +399,11 @@ export function CycleClock({
   selected: string;
   onSelect: (code: string) => void;
 }) {
+  const [range, setRange] = useState<TrailRange>('5Y');
+  const [showTrail, setShowTrail] = useState(true);
+  const selCountry = countries.find((c) => c.code === selected);
+  const trail = showTrail ? trailFor(selCountry, range) : [];
+  const stride = range === 'ALL' ? 5 : range === '10Y' ? 2 : 1;
   const points: ClockPoint[] = countries
     .filter((c) => c.cycle.gap != null && c.cycle.gap_chg_4q != null)
     .map((c) => ({
@@ -364,8 +422,8 @@ export function CycleClock({
     for (let t = -max; t <= max; t += step) ticks.push(t);
     return { max, ticks };
   };
-  const xAxis = niceAxis(Math.max(10, ...points.map((p) => Math.abs(p.x))) * 1.1);
-  const yAxis = niceAxis(Math.max(2, ...points.map((p) => Math.abs(p.y))) * 1.1);
+  const xAxis = niceAxis(Math.max(10, ...points.map((p) => Math.abs(p.x)), ...trail.map((p) => Math.abs(p.x))) * 1.1);
+  const yAxis = niceAxis(Math.max(2, ...points.map((p) => Math.abs(p.y)), ...trail.map((p) => Math.abs(p.y))) * 1.1);
   const maxX = xAxis.max;
   const maxY = yAxis.max;
   // Quadrant labels, pinned inside the plot corners (left side clears the axis).
@@ -378,7 +436,17 @@ export function CycleClock({
   return (
     <Panel
       title="Credit-Gap Clock"
-      subtitle="X = CREDIT-TO-GDP GAP (PP) · Y = CHANGE OVER 4 QUARTERS · BIS · BUILD-UP ONLY; THE CYCLE PHASE (WITH STRESS) IS IN THE HEATMAP"
+      subtitle="X = CREDIT GAP (PP) · Y = 4Q CHANGE · BIS · BUILD-UP ONLY (PHASE WITH STRESS: HEATMAP)"
+      actions={(
+        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+          <span className="mono dim" style={{ fontSize: 10, whiteSpace: 'nowrap' }}>{selCountry?.code ?? ''} PATH</span>
+          <RangeToggle options={TRAIL_OPTIONS} value={range} onChange={(v) => { setRange(v); setShowTrail(true); }} />
+          <button type="button" className="btn" onClick={() => setShowTrail(!showTrail)}
+            style={{ padding: '2px 6px', fontSize: 10, color: showTrail ? 'var(--text-secondary)' : 'var(--text-accent)' }}>
+            {showTrail ? 'HIDE' : 'SHOW'}
+          </button>
+        </span>
+      )}
     >
       <div style={{ height: 320, position: 'relative' }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -411,8 +479,18 @@ export function CycleClock({
             <Tooltip
               cursor={false}
               content={({ active, payload }) => {
-                const p = active && payload?.[0]?.payload as ClockPoint | undefined;
-                if (!p) return null;
+                const raw = active ? payload?.[0]?.payload : undefined;
+                if (!raw) return null;
+                if ('age' in raw) {
+                  const t = raw as TrailPoint;
+                  return (
+                    <TooltipShell title={`${selCountry?.name ?? ''} · ${quarterLabel(t.date)}`}>
+                      <div>Gap: {signed(t.x)}pp</div>
+                      <div>4Q change: {signed(t.y)}pp</div>
+                    </TooltipShell>
+                  );
+                }
+                const p = raw as ClockPoint;
                 return (
                   <TooltipShell title={`${p.name}${p.date ? ` · ${quarterLabel(p.date)}` : ''}`}>
                     <div>Gap: {signed(p.x)}pp</div>
@@ -421,10 +499,18 @@ export function CycleClock({
                 );
               }}
             />
+            {trail.length > 1 && (
+              <Scatter
+                data={trail}
+                line={{ stroke: COLORS.accent, strokeOpacity: 0.55, strokeWidth: 1.25 }}
+                shape={(props: unknown) => <TrailDot {...(props as object)} stride={stride} />}
+                isAnimationActive={false}
+              />
+            )}
             <Scatter
               data={points}
               shape={(props: unknown) => (
-                <ClockDot {...(props as object)} selected={selected} onSelect={onSelect} />
+                <ClockDot {...(props as object)} selected={selected} onSelect={onSelect} dimOthers={trail.length > 1} />
               )}
               isAnimationActive={false}
             />
@@ -438,8 +524,9 @@ export function CycleClock({
         </svg>
       </div>
       <div className="mono dim" style={{ fontSize: 10, marginTop: 4 }}>
-        Countries move clockwise in a typical cycle: recovery → late cycle → downturn → deleveraging.
-        The gap is a slow, early signal (2-5y horizon) — pair it with debt service and the pressure columns.
+        Click a country to draw its path over the chosen window (faded = older; each point is a quarter: gap and its change over the prior year).
+        Countries tend to move clockwise: below trend ↑ → above trend ↑ → above trend ↓ → below trend ↓.
+        The gap is a slow, early signal (2-5y horizon): pair it with debt service and the pressure columns.
       </div>
     </Panel>
   );
