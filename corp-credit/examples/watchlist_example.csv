@@ -1,0 +1,4 @@
+name,entity_id,note
+Pluralsight,,example: PIK + non-accrual across several BDCs
+Zips Car Wash,nm:zipscarwash,example: pinned entity_id (copy from `corpcredit lookup`)
+Boston Scientific,,example: public company (CIK-resolved)

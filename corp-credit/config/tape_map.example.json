@@ -1,0 +1,14 @@
+{
+  "columns": {"loan_id": "Facility ID", "borrower": "Issuer", "borrower_group": "Parent", "sponsor": "Sponsor", "industry": "Industry", "segment": "Segment",
+              "facility_type": "Facility Type", "lien": "Lien", "par": "Commitment ($)", "funded": "Funded ($)", "spread_bps": "Spread (bps)", "floor_bps": "Floor (bps)",
+              "pik_bps": "PIK (bps)", "origination": "Close Date", "maturity": "Maturity", "non_call_months": "Non-Call (m)", "rating": "Internal Grade"},
+  "constants": {"currency": "USD", "country": "US"},
+  "transforms": {"maturity": "to_date(x, '%m/%d/%Y')", "origination": "to_date(x, '%m/%d/%Y')"},
+  "facility_type_map": {"Term Loan": "term_loan", "TL": "term_loan", "Revolver": "revolver", "RC": "revolver", "DDTL": "ddtl", "Delayed Draw": "ddtl", "2L": "second_lien", "Unitranche": "unitranche", "Bond": "bond"},
+  "lien_map": {"1L": "first", "First Lien": "first", "2L": "second", "Second Lien": "second", "Unsecured": "unsecured", "Sub": "subordinated"},
+  "financials": {"ebitda": "LTM EBITDA ($)", "total_debt": "Total Debt ($)", "interest_expense": "LTM Interest ($)", "revenue": "LTM Revenue ($)"},
+  "overrides": {"price": "Mark (% par)"},
+  "book": "hold_to_maturity",
+  "filter": "`Status` == 'Active'",
+  "_note": "Internal Grade values must be mapped to agency symbols in config/grade_map.json (HANDOFF item 1); until then leave `rating` unmapped and let financials drive the PD."
+}

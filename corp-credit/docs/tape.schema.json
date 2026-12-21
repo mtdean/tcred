@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "corpcredit/tape",
+  "title": "corpcredit loan tape",
+  "description": "One record per facility. Everything beyond the required block is optional; the engine fills defaults from reference_tables and says which it used.",
+  "type": "object",
+  "required": ["as_of", "loans"],
+  "properties": {
+    "as_of": {"type": "string", "format": "date"},
+    "currency": {"type": "string", "default": "USD"},
+    "book": {"type": "string", "enum": ["hold_to_maturity", "mark_to_market"], "default": "hold_to_maturity"},
+    "loans": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/loan"}}
+  },
+  "$defs": {
+    "loan": {
+      "type": "object",
+      "required": ["loan_id", "borrower", "facility_type", "lien", "par", "spread_bps", "maturity"],
+      "properties": {
+        "loan_id": {"type": "string"},
+        "borrower": {"type": "string"},
+        "borrower_group": {"type": "string", "description": "parent / platform; loans sharing it get one idiosyncratic draw"},
+        "sponsor": {"type": "string"},
+        "industry": {"type": "string", "description": "NAICS code or a label in docs/industries.json"},
+        "country": {"type": "string", "default": "US"},
+        "segment": {"type": "string", "enum": ["middle_market", "bsl", "large_corporate", "small_business"], "default": "middle_market"},
+        "facility_type": {"type": "string", "enum": ["term_loan", "revolver", "ddtl", "second_lien", "unitranche", "bond", "other"]},
+        "lien": {"type": "string", "enum": ["first", "second", "unsecured", "subordinated"]},
+        "par": {"type": "number", "minimum": 0, "description": "commitment"},
+        "funded": {"type": "number", "minimum": 0, "description": "funded balance; defaults to par for term loans"},
+        "spread_bps": {"type": "number"},
+        "floor_bps": {"type": "number", "default": 0},
+        "reference_rate": {"type": "string", "enum": ["SOFR", "fixed", "PRIME"], "default": "SOFR"},
+        "coupon_fixed": {"type": "number"},
+        "pik_bps": {"type": "number", "default": 0},
+        "oid_points": {"type": "number", "default": 0},
+        "upfront_fee_bps": {"type": "number", "default": 0},
+        "undrawn_fee_bps": {"type": "number", "default": 0},
+        "origination": {"type": "string", "format": "date"},
+        "maturity": {"type": "string", "format": "date"},
+        "amortization_pct_pa": {"type": "number", "default": 0},
+        "call_schedule": {"type": "array", "items": {"type": "object", "required": ["from", "premium_points"],
+          "properties": {"from": {"type": "string", "format": "date"}, "premium_points": {"type": "number"}}}},
+        "non_call_months": {"type": "integer", "default": 0},
+        "covenant_lite": {"type": "boolean", "default": false},
+        "rating": {"type": "string", "description": "agency symbol or internal grade mapped via config"},
+        "financials": {"type": "object", "properties": {
+          "revenue": {"type": "number"}, "ebitda": {"type": "number"}, "total_debt": {"type": "number"},
+          "senior_debt": {"type": "number"}, "interest_expense": {"type": "number"}, "enterprise_value": {"type": "number"},
+          "leverage": {"type": "number"}, "interest_coverage": {"type": "number"}, "ltv": {"type": "number"},
+          "fccr": {"type": "number"}, "asset_heavy": {"type": "boolean"}}},
+        "overrides": {"type": "object", "description": "desk views win over defaults", "properties": {
+          "pd_1y": {"type": "number", "minimum": 0, "maximum": 1},
+          "pd_curve": {"type": "array", "items": {"type": "number"}, "description": "cumulative PD by year"},
+          "lgd_mean": {"type": "number"}, "lgd_sd": {"type": "number"},
+          "ccf": {"type": "number"}, "recovery_lag_months": {"type": "integer"},
+          "cpr": {"type": "number"}, "rho": {"type": "number"},
+          "price": {"type": "number", "description": "current mark, % of par"}}},
+        "tags": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}
