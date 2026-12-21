@@ -1,0 +1,83 @@
+"""Synthesis / views layer — reads `ForecastStore` and forms cross-model views.
+
+This is the explicit "our view" layer per CLAUDE.md §3: it reads stored facts
+without mutating them and produces side-by-side scenario panels, pairwise
+coherence checks across SW / ACM / EBP, and qualitative regime labels.
+"""
+from macrobot.synthesis.ensemble import (
+    CONCEPTS,
+    CURVE_MODELS,
+    ENSEMBLE_ID,
+    FORWARD_SEGMENTS,
+    ConceptMember,
+    ConceptSpec,
+    forecast_ensemble,
+    forward_curve,
+)
+from macrobot.synthesis.transmission import (
+    MacroShock,
+    Transmission,
+    TransmissionConfig,
+    transmit,
+)
+from macrobot.synthesis.views import (
+    BASELINE_KEY,
+    CREDIT_STRESS_PRESETS,
+    HEADLINE_VARIABLES,
+    SCENARIO_LIBRARY,
+    CoherenceCheck,
+    CreditShock,
+    CreditTotalReturn,
+    CreditView,
+    MacroScenario,
+    RegimeConfig,
+    RegimeView,
+    ScenarioImpact,
+    TotalReturnConfig,
+    credit_total_return,
+    credit_view,
+    credit_view_scenario,
+    cross_model_coherence,
+    forecast_skill,
+    regime_view,
+    scenario_grid,
+    scenario_impact,
+    scenario_panel,
+)
+
+__all__ = [
+    "BASELINE_KEY",
+    "CONCEPTS",
+    "CURVE_MODELS",
+    "ENSEMBLE_ID",
+    "FORWARD_SEGMENTS",
+    "CREDIT_STRESS_PRESETS",
+    "SCENARIO_LIBRARY",
+    "CoherenceCheck",
+    "ConceptMember",
+    "ConceptSpec",
+    "CreditShock",
+    "CreditTotalReturn",
+    "CreditView",
+    "HEADLINE_VARIABLES",
+    "MacroScenario",
+    "MacroShock",
+    "Transmission",
+    "TransmissionConfig",
+    "transmit",
+    "RegimeConfig",
+    "RegimeView",
+    "ScenarioImpact",
+    "TotalReturnConfig",
+    "credit_total_return",
+    "credit_view",
+    "credit_view_scenario",
+    "cross_model_coherence",
+    "forecast_ensemble",
+    "forecast_skill",
+    "forward_curve",
+    "regime_view",
+    "scenario_grid",
+    "scenario_impact",
+    "scenario_panel",
+]

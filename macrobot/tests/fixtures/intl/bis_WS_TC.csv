@@ -1,0 +1,8 @@
+STRUCTURE,STRUCTURE_ID,ACTION,FREQ:Frequency,BORROWERS_CTY:Borrowers' country,TC_BORROWERS:Borrowing sector,TC_LENDERS:Lending sector,VALUATION:Valuation method,UNIT_TYPE:Unit type,TC_ADJUST:Type of adjustment,TIME_PERIOD:Time period or range,OBS_VALUE:Observation Value
+dataflow,BIS:WS_TC(2.0),I,Q: Quarterly,GB: United Kingdom,H: Households & NPISHs,A: All sectors,M: Market value,770: Percentage of GDP,A: Adjusted for breaks,2026-Q1,78.5
+dataflow,BIS:WS_TC(2.0),I,Q: Quarterly,GB: United Kingdom,H: Households & NPISHs,A: All sectors,M: Market value,770: Percentage of GDP,A: Adjusted for breaks,2026-Q2,78.1
+dataflow,BIS:WS_TC(2.0),I,Q: Quarterly,GB: United Kingdom,N: Non-financial corporations,A: All sectors,M: Market value,770: Percentage of GDP,A: Adjusted for breaks,2026-Q2,64.0
+dataflow,BIS:WS_TC(2.0),I,Q: Quarterly,GB: United Kingdom,H: Households & NPISHs,A: All sectors,M: Market value,USD: US dollar,A: Adjusted for breaks,2026-Q2,2500
+dataflow,BIS:WS_TC(2.0),I,Q: Quarterly,GB: United Kingdom,G: General government,A: All sectors,M: Market value,770: Percentage of GDP,A: Adjusted for breaks,2026-Q2,95
+dataflow,BIS:WS_TC(2.0),I,Q: Quarterly,GB: United Kingdom,P: Private non-financial sector,B: Banks domestic,M: Market value,770: Percentage of GDP,A: Adjusted for breaks,2026-Q2,90
+dataflow,BIS:WS_TC(2.0),I,Q: Quarterly,GB: United Kingdom,H: Households & NPISHs,A: All sectors,M: Market value,XDC: Domestic currency,U: Unadjusted,2026-Q2,2100

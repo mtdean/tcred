@@ -1,0 +1,49 @@
+# caches & data
+data/cache/
+data/forecasts/
+# desk marks and the user's own deals: never committed
+data/desk/private/
+# local model copies (scripts/text_pipeline_bundle.py import)
+/models/
+*.parquet
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# secrets
+.env
+.env.*
+*.key
+*.pem
+credentials*.json
+
+# notebooks
+.ipynb_checkpoints/
+
+# build
+build/
+dist/
+.coverage
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/
+
+# claude local state
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+data/pensford/
+
+# run logs
+logs/
+
+# third-party files saved by hand (e.g. the Laeven-Valencia crisis workbook)
+data/manual/

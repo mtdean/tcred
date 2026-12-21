@@ -1,0 +1,262 @@
+<title>Macrobot Text Pipeline Runbook</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: sticky section index on the left, one reading column on the right; stacks on phones. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #1d232b; --muted: #5b6572; --line: #d9dee5;
+  --accent: #1f6f78; --accent-soft: #e2f0f1; --code-bg: #eef1f4;
+  --ok: #2c7a4b; --warn: #a86500; --fail: #b3261e;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161b; --panel: #181d23; --fg: #e3e8ee; --muted: #98a3b0; --line: #2a323c;
+  --accent: #5fb7bf; --accent-soft: #17302f; --code-bg: #1f262e;
+  --ok: #6fcf97; --warn: #e2a33d; --fail: #f28b82; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161b; --panel: #181d23; --fg: #e3e8ee; --muted: #98a3b0; --line: #2a323c;
+  --accent: #5fb7bf; --accent-soft: #17302f; --code-bg: #1f262e;
+  --ok: #6fcf97; --warn: #e2a33d; --fail: #f28b82; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--sans); margin: 0 }
+.wrap { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; max-width: 1180px; margin: 0 auto;
+  padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+nav { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 13px }
+nav .brand { font: 600 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 12px }
+nav a { display: block; color: var(--muted); text-decoration: none; padding: 4px 0 4px 10px; border-left: 2px solid transparent }
+nav a:hover, nav a:focus-visible { color: var(--fg); border-left-color: var(--accent); outline: none }
+main { min-width: 0; max-width: 820px }
+h1 { font: 600 30px/1.2 var(--sans); margin: 0 0 6px; text-wrap: balance }
+.lede { color: var(--muted); font-size: 16px; margin: 0 0 28px; max-width: 65ch }
+h2 { font: 600 20px/1.3 var(--sans); margin: 44px 0 10px; padding-top: 12px; border-top: 1px solid var(--line); text-wrap: balance }
+h3 { font: 600 15px var(--sans); margin: 22px 0 6px }
+p, li { max-width: 68ch }
+a { color: var(--accent) }
+code { font: 13px var(--mono); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere }
+.cmd { position: relative; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; margin: 8px 0 14px }
+.cmd pre { margin: 0; padding: 12px 84px 12px 14px; overflow-x: auto; font: 13px/1.55 var(--mono) }
+.cmd button { position: absolute; top: 8px; right: 8px; font: 500 12px var(--sans); border: 1px solid var(--line);
+  background: var(--panel); color: var(--fg); border-radius: 5px; padding: 3px 10px; cursor: pointer }
+.cmd button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.tbl { overflow-x: auto; margin: 10px 0 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel) }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font-weight: 600; color: var(--muted); font-size: 12px; letter-spacing: .03em; background: var(--code-bg) }
+tr:last-child td { border-bottom: 0 }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap }
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 12px 0 }
+.rule { background: var(--accent-soft); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px }
+.rule b { display: block; margin-bottom: 4px }
+.check { list-style: none; padding: 0; margin: 10px 0 }
+.check li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line) }
+.check input { width: 16px; height: 16px; margin-top: 4px; accent-color: var(--accent) }
+.check li.done > div > .step { text-decoration: line-through; color: var(--muted) }
+.step { font-weight: 500 }
+.pill { display: inline-block; font: 500 11px var(--mono); padding: 1px 7px; border-radius: 10px; border: 1px solid currentColor }
+.pill.ok { color: var(--ok) } .pill.warn { color: var(--warn) } .pill.fail { color: var(--fail) }
+pre.diagram { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px; overflow-x: auto; font: 12.5px/1.45 var(--mono); color: var(--fg) }
+.note { color: var(--muted); font-size: 13px }
+@media (max-width: 820px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 16px }
+  nav { position: static; display: flex; flex-wrap: wrap; gap: 4px 12px }
+  nav .brand { width: 100% } nav a { border-left: 0; padding: 2px 0 }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important } }
+html { scroll-behavior: smooth }
+</style>
+
+<div class="wrap">
+<nav aria-label="Sections">
+  <div class="brand">macrobot · text</div>
+  <a href="#overview">What it does</a>
+  <a href="#rules">Two rules</a>
+  <a href="#setup">Work machine setup</a>
+  <a href="#run">Running it</a>
+  <a href="#components">Components</a>
+  <a href="#outputs">Files and outputs</a>
+  <a href="#results">Validation results</a>
+  <a href="#dashboard">Dashboard</a>
+  <a href="#transcripts">Transcript feed</a>
+  <a href="#trouble">Troubleshooting</a>
+  <a href="#decisions">Decisions</a>
+</nav>
+
+<main>
+<h1>Macrobot Text Pipeline</h1>
+<p class="lede">How macrobot turns the Beige Book, FOMC statements, minutes and press conferences, Fed speeches and company earnings releases into scores, how each score is tested, and how to run it all on the work machine. The same content lives in the repo at <code>docs/TEXT_PIPELINE.md</code>, so it arrives with <code>git clone</code>. Updated 20 Dec 2026.</p>
+
+<h2 id="overview">What it does</h2>
+<pre class="diagram">public text                      shared tools  src/macrobot/text/        models (h=0 readings)
+-----------                      ----------------------------------        ---------------------
+Beige Book       8/yr, 2001+  -+ clean.py     PDF repair, sentences         beige_book_topics
+FOMC statements       2002+   -+ topics.py    topic tags, rising/easing     fomc_stance
+FOMC minutes          2000+   -+ stance.py    hawk/dove word list     --&gt;  fed_speeches
+Press conferences     2011+   -+ scoring.py   FinBERT (pinned) + cache      earnings_tone
+Board speeches        2006+   -+ llm.py       Claude Haiku, live only            |
+Earnings releases     2004+   -+ beige_book.py District splitter                 v
+                                                           data/forecasts/*.csv  -&gt;  TCRED Commentary tab</pre>
+<p>Every score starts as a display and watch-list indicator. It may feed a forecasting model only after it beats that model without it, out of sample. None has passed yet, so all four text models are labelled <em>experimental</em>.</p>
+
+<h2 id="rules">The two rules that shape everything</h2>
+<div class="rules">
+  <div class="rule"><b>No hindsight in anything backtested</b>FinBERT (trained on news from before 2014) and the word lists see only words. Claude Haiku would know what happened after a 2008 report, so it reads only documents released on or after 25 Nov 2026 and stays display-only until about 8 quarters of live record beat FinBERT.</div>
+  <div class="rule"><b>One test for every score</b>Expanding-window out-of-sample comparison against the same model without the score, Diebold-Mariano t with Newey-West lags, specification search disclosed. Promotion needs DM t &lt; −1.65 and no subperiod worse by more than 5%.</div>
+</div>
+
+<h2 id="setup">Work machine setup</h2>
+<p class="note">Tick steps as you go; ticks are saved in this browser only.</p>
+<ul class="check" id="checklist">
+  <li><input type="checkbox" id="s1" aria-labelledby="s1l"><div><div class="step" id="s1l">Clone the repo and install with the text extra</div>
+    <div class="cmd"><pre>git clone &lt;repo&gt; macro-research &amp;&amp; cd macro-research
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -e '.[dev,text]'</pre><button type="button">Copy</button></div>
+    <div class="note">The text extra is torch, transformers, anthropic and pypdf (about 2 GB). Behind a proxy set <code>HTTPS_PROXY</code>, and <code>REQUESTS_CA_BUNDLE</code> / <code>PIP_CERT</code> if the proxy re-signs TLS.</div></div></li>
+  <li><input type="checkbox" id="s2" aria-labelledby="s2l"><div><div class="step" id="s2l">Create <code>.env</code> in the repo root (git-ignored, never committed)</div>
+    <div class="cmd"><pre>FRED_API_KEY=...
+EDGAR_USER_AGENT="yourfirm research you@yourfirm.com"
+# optional
+ANTHROPIC_API_KEY=...          # Haiku layer; leave unset if not allowed
+MACROBOT_LLM=off               # force Haiku off even with a key
+MACROBOT_FINBERT_PATH=/path/to/macro-research/models/finbert</pre><button type="button">Copy</button></div></div></li>
+  <li><input type="checkbox" id="s3" aria-labelledby="s3l"><div><div class="step" id="s3l">On the home Mac, export the caches and FinBERT</div>
+    <div class="cmd"><pre>python scripts/text_pipeline_bundle.py export          # caches + model, ~0.5 GB
+python scripts/text_pipeline_bundle.py export --no-model</pre><button type="button">Copy</button></div>
+    <div class="note">Skips about 3 hours of downloads and needs no Hugging Face access. Public Fed and SEC text plus an Apache-2.0 model; no secrets, no desk files.</div></div></li>
+  <li><input type="checkbox" id="s4" aria-labelledby="s4l"><div><div class="step" id="s4l">On the work machine, import the bundle</div>
+    <div class="cmd"><pre>python scripts/text_pipeline_bundle.py import dist/text_pipeline_bundle_&lt;date&gt;.tar.gz</pre><button type="button">Copy</button></div>
+    <div class="note">It prints the <code>MACROBOT_FINBERT_PATH=</code> line to add to <code>.env</code>.</div></div></li>
+  <li><input type="checkbox" id="s5" aria-labelledby="s5l"><div><div class="step" id="s5l">Run the setup check</div>
+    <div class="cmd"><pre>python scripts/text_pipeline_check.py            # add --offline to skip network probes</pre><button type="button">Copy</button></div>
+    <div class="note">One line per check: <span class="pill ok">OK</span> <span class="pill warn">WARN</span> <span class="pill fail">FAIL</span>, with the fix for anything not OK. On the home Mac all 22 checks pass.</div></div></li>
+  <li><input type="checkbox" id="s6" aria-labelledby="s6l"><div><div class="step" id="s6l">If the network blocks federalreserve.gov or sec.gov, run from the caches</div>
+    <div class="note">Every model's <code>from_fred</code> takes <code>refresh=False</code>; the validation scripts already use it. If text may not leave the building, set <code>MACROBOT_LLM=off</code>: every model still runs, and only the Haiku columns are empty. FinBERT runs locally and sends nothing.</div></div></li>
+</ul>
+
+<h2 id="run">Running it</h2>
+<div class="tbl"><table>
+<thead><tr><th>Task</th><th>Command</th><th>Time (home Mac)</th></tr></thead>
+<tbody>
+<tr><td>Health check</td><td><code>python scripts/text_pipeline_check.py</code></td><td class="num">~20 s</td></tr>
+<tr><td>Run one text model and export</td><td><code>python scripts/update_forecasts.py --models beige_book_topics</code><br><span class="note">or fomc_stance, fed_speeches, earnings_tone</span></td><td class="num">seconds, cached</td></tr>
+<tr><td>Everything (daily job)</td><td><code>scripts/daily_refresh.sh</code> <span class="note">(zsh; never bash)</span></td><td class="num">1–6 min</td></tr>
+<tr><td>Rebuild the TCRED bundle</td><td><code>python scripts/run_synthesis.py</code></td><td class="num">~30 s</td></tr>
+<tr><td>Validation reports</td><td><code>python scripts/validate_beige_book_topics.py</code><br><code>validate_fomc_stance.py</code> · <code>validate_fed_speeches.py</code> · <code>validate_earnings_tone.py</code></td><td class="num">1–5 min each</td></tr>
+<tr><td>First download (no bundle)</td><td>automatic inside each model</td><td class="num">BB 10 min · FOMC 10 min · speeches 25 min · earnings ~2 h</td></tr>
+<tr><td>First FinBERT pass</td><td>automatic; 162,851 Beige Book sentences</td><td class="num">6 min on Apple MPS, 30–60 min CPU</td></tr>
+<tr><td>Offline tests</td><td><code>pytest tests/test_text.py tests/test_fomc_stance.py tests/test_fed_speeches.py tests/test_earnings_tone.py</code></td><td class="num">~2 s</td></tr>
+</tbody></table></div>
+<p>The daily refresh sources <code>.env</code> and runs every registered model, the text models included. New documents are picked up automatically; only new sentences are scored and Haiku reads only new documents.</p>
+
+<h2 id="components">Components</h2>
+<h3>Shared tools · <code>src/macrobot/text/</code></h3>
+<div class="tbl"><table><thead><tr><th>Module</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>clean.py</code></td><td>Repairs PDF-split words using counts from clean HTML-era text; sentence splitting with abbreviations protected; boilerplate filter.</td></tr>
+<tr><td><code>topics.py</code></td><td>Topic tags: overall, labor, wages, prices, consumer, manufacturing, housing, CRE, credit quality, lending, outlook. Rising/easing direction per sentence.</td></tr>
+<tr><td><code>scoring.py</code></td><td>FinBERT <code>ProsusAI/finbert</code> at revision <code>0bc2ac10dda6</code>; on-disk cache keyed by sentence hash, saved every 4,096 sentences; <code>MACROBOT_FINBERT_PATH</code> for offline use.</td></tr>
+<tr><td><code>stance.py</code></td><td>Hawk/dove scorer: policy language plus inflation and activity with a direction; the unemployment clause scored on its own (low = hawkish).</td></tr>
+<tr><td><code>beige_book.py</code></td><td>Splits a Beige Book into the National Summary and 12 Districts across all three layouts.</td></tr>
+<tr><td><code>llm.py</code></td><td>Claude Haiku with structured output, dates masked, append-only caches, <code>LIVE_START</code> guard, <code>MACROBOT_LLM</code> switch.</td></tr>
+</tbody></table></div>
+<h3>Sources and models</h3>
+<div class="tbl"><table><thead><tr><th>Model</th><th>Source</th><th>Coverage</th><th>Scorer</th></tr></thead><tbody>
+<tr><td><code>beige_book_topics</code></td><td>federalreserve.gov Beige Book</td><td class="num">207 reports, 2001–2026</td><td>FinBERT by District × topic; Haiku live</td></tr>
+<tr><td><code>fomc_stance</code></td><td>Fed FOMC calendars</td><td class="num">203 statements, 214 minutes, 96 press conf.</td><td>stance word list; Haiku live</td></tr>
+<tr><td><code>fed_speeches</code></td><td>Board speech indexes</td><td class="num">1,358 speeches (564 scored), 2006+</td><td>stance word list; Haiku live</td></tr>
+<tr><td><code>earnings_tone</code></td><td>SEC 8-K Item 2.02 Exhibit 99</td><td class="num">~90 companies, 7 groups, 2004+</td><td>FinBERT by topic; guidance and credit phrases</td></tr>
+</tbody></table></div>
+<p class="note">Minutes count from their release date (about three weeks after the meeting). The earnings universe is today's registrants, so failed firms are missing (survivorship bias).</p>
+
+<h2 id="outputs">Files and outputs</h2>
+<div class="tbl"><table><thead><tr><th>Path</th><th>What</th><th>Size</th></tr></thead><tbody>
+<tr><td><code>data/cache/beigebook/</code></td><td>Beige Book text per release</td><td class="num">24 MB</td></tr>
+<tr><td><code>data/cache/fomc/</code></td><td>statements, minutes, press conferences</td><td class="num">17 MB</td></tr>
+<tr><td><code>data/cache/fed_speeches/</code></td><td>Board speeches</td><td class="num">33 MB</td></tr>
+<tr><td><code>data/cache/edgar_earnings/</code></td><td>releases, SEC filing lists, "no exhibit" markers</td><td class="num">63 MB+</td></tr>
+<tr><td><code>data/cache/text_scores/</code></td><td>FinBERT scores; Haiku reads (<code>llm_*.parquet</code>)</td><td class="num">~10 MB+</td></tr>
+<tr><td><code>models/finbert/</code></td><td>local FinBERT after a bundle import</td><td class="num">418 MB</td></tr>
+<tr><td><code>data/forecasts/&lt;model&gt;_*.csv</code></td><td>artifacts the dashboard reads</td><td></td></tr>
+<tr><td><code>data/forecasts/tcred_views.json</code></td><td>dashboard bundle: <code>beige_book_topics</code>, <code>fomc_stance</code>, <code>fed_speeches</code>, <code>earnings_tone</code></td><td></td></tr>
+</tbody></table></div>
+<p class="note">All of these are git-ignored. <code>.gitignore</code> uses <code>/models/</code> (anchored) so new files under <code>src/macrobot/models/</code> are never hidden.</p>
+
+<h2 id="results">Validation results</h2>
+<h3>Beige Book topics · monthly 2001–2026</h3>
+<div class="tbl"><table><thead><tr><th>Score → target</th><th>Correlation</th></tr></thead><tbody>
+<tr><td>Overall tone → real GDP growth, same year</td><td class="num">+0.56</td></tr>
+<tr><td>Housing tone → housing starts growth, next 12 months</td><td class="num">+0.36</td></tr>
+<tr><td>Outlook tone → GDP growth, next 12 months</td><td class="num">+0.24</td></tr>
+<tr><td>Labor tone → change in unemployment, 6 months</td><td class="num">−0.24 (right sign)</td></tr>
+<tr><td>Credit-quality tone → change in card charge-offs, 12 months</td><td class="num">−0.21 (right sign)</td></tr>
+<tr><td>Consumer tone → real PCE growth, 6 months</td><td class="num">+0.12</td></tr>
+<tr><td>Prices direction → change in core PCE inflation</td><td class="num">+0.04</td></tr>
+<tr><td>Wages direction → wage growth</td><td class="num">−0.03 (wrong sign)</td></tr>
+</tbody></table></div>
+<p>Labor tone in the unemployment forecast cut errors 2–5% over 2006–2026 but raised them 7–27% since 2022, so it fails the subperiod rule.</p>
+<h3>FOMC stance</h3>
+<p>Statement-day 2-year yield move vs stance change: +0.13 overall (+0.17 in 2002–10, −0.18 in 2011–19, +0.33 since 2020). No gain on a funds-rate forecast that already uses bill and note yields.</p>
+<h3>Fed speeches</h3>
+<p>Moves with the 2-year yield between meetings (+0.23) but leads neither the next statement (−0.05) nor the funds rate (2–4% worse out of sample).</p>
+<h3>Earnings releases</h3>
+<p id="earnings-results">7,544 releases, quarterly 2004–2026, out of sample from 2010 against each target's own trend. Nothing passes.</p>
+<div class="tbl"><table><thead><tr><th>Score → target</th><th>Correlation</th><th>Out of sample</th></tr></thead><tbody>
+<tr><td>BDC credit tone → change in Baa–Treasury spread, 2 quarters</td><td class="num">−0.48 (right sign)</td><td class="num">−4% overall, −20% 2010–17, +9% since 2018</td></tr>
+<tr><td>Banks credit tone → change in all-loan charge-offs, 4 quarters</td><td class="num">+0.29 (wrong sign)</td><td class="num">+1%</td></tr>
+<tr><td>Card lenders credit tone → change in card charge-offs, 4 quarters</td><td class="num">+0.35 (wrong sign)</td><td class="num">0%</td></tr>
+<tr><td>BDC credit tone → change in C&amp;I charge-offs, 4 quarters</td><td class="num">+0.36 (wrong sign)</td><td class="num">+9%</td></tr>
+<tr><td>Homebuilders demand tone → housing starts growth, 4 quarters</td><td class="num">+0.41</td><td class="num">+39% (loses to momentum)</td></tr>
+<tr><td>Retail, transports, staffing, results tone, guidance → their targets</td><td class="num">−0.19 to +0.03</td><td class="num">0% to +5%</td></tr>
+</tbody></table></div>
+<p>Credit tone is highest at the bottom of the loss cycle: management sounds best just before losses turn, so levels work as a reversal signal, not a lead. FinBERT also misreads lines like "non-performing loans were 0.40%, down 11 bp" as negative. BDC credit tone against spreads is the strongest text signal so far; re-test it as the record grows.</p>
+
+<h2 id="dashboard">Dashboard</h2>
+<p>TCRED → Forecasts → <b>Commentary</b> tab, top to bottom: FOMC Stance, Fed Speeches, Beige Book, Earnings Releases. Panel files are in <code>frontend/src/components/macro/</code>; their data types live in the panel files, not <code>lib/types.ts</code>. After a refresh, <code>POST /api/macro/forecasts/refresh</code> on the TCRED backend and reload. For headless screenshots use a fresh Chrome profile, because the default one caches stale data.</p>
+
+<h2 id="transcripts">Transcript feed</h2>
+<p><code>earnings_tone</code> is the public-data version of the work transcript job. It uses the same steps (clean, tag topics, FinBERT at the pinned revision, guidance and credit counts, firm-equal group × quarter × topic cells), the same groups and the same CSV columns. On the work machine the job can import <code>macrobot.text</code> and <code>earnings_tone.release_rows</code> / <code>aggregate</code>, feed transcripts instead of press releases, and add the prepared-remarks vs Q&amp;A split. Only the aggregate CSV comes back, to <code>data/desk/private/transcripts/</code>, with at least 5 firms per cell. Plan: <a href="https://claude.ai/artifact/BYdrep1HwyxGPtLKVD8H3A">Earnings call transcript feed plan</a>.</p>
+
+<h2 id="trouble">Troubleshooting</h2>
+<div class="tbl"><table><thead><tr><th>Symptom</th><th>Cause and fix</th></tr></thead><tbody>
+<tr><td>Quotes show "Reser ve", "deterio - ration"</td><td>PDF word splits; <code>WordRepair</code> handles pairs and hyphen breaks.</td></tr>
+<tr><td>FinBERT seems stuck at low memory</td><td>On Apple MPS the weights sit in GPU memory; watch the cache file grow instead.</td></tr>
+<tr><td>FinBERT will not download</td><td>No Hugging Face access: import the bundle and set <code>MACROBOT_FINBERT_PATH</code>.</td></tr>
+<tr><td>SEC requests refused</td><td><code>EDGAR_USER_AGENT</code> missing, or a proxy: set <code>HTTPS_PROXY</code>.</td></tr>
+<tr><td>Haiku columns empty</td><td>Expected when <code>MACROBOT_LLM=off</code> or no key, and for documents before 25 Nov 2026.</td></tr>
+<tr><td>Dashboard looks stale after a refresh</td><td>Browser cache; reload, or use a fresh profile for screenshots.</td></tr>
+<tr><td>Earnings download slow for big banks</td><td>Dozens of filing-list pages (structured notes); one-time, then cached.</td></tr>
+</tbody></table></div>
+
+<h2 id="decisions">Decisions</h2>
+<div class="tbl"><table><thead><tr><th>Decision</th><th>Why</th></tr></thead><tbody>
+<tr><td>FinBERT for model inputs; Haiku live only</td><td>LLM hindsight; switching scorers mid-series breaks fitted coefficients.</td></tr>
+<tr><td>Districts weighted equally</td><td>Cleveland Fed research: the District average forecasts recessions better than the National Summary.</td></tr>
+<tr><td>Word list for hawk/dove</td><td>The published FOMC classifier is gated and licensed for non-commercial use only.</td></tr>
+<tr><td>No text score feeds a model yet</td><td>None passed the out-of-sample rule.</td></tr>
+<tr><td><code>MACROBOT_LLM</code> and <code>MACROBOT_FINBERT_PATH</code></td><td>Work machines may forbid external APIs or block Hugging Face.</td></tr>
+</tbody></table></div>
+</main>
+</div>
+
+<script>
+document.querySelectorAll('.cmd button').forEach((b) => {
+  b.addEventListener('click', () => {
+    const text = b.parentElement.querySelector('pre').innerText;
+    const done = () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); };
+    navigator.clipboard.writeText(text).then(done).catch(() => {
+      const r = document.createRange(); r.selectNodeContents(b.parentElement.querySelector('pre'));
+      const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selected';
+    });
+  });
+});
+const KEY = 'tp-runbook-checks';
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { saved = {}; }
+document.querySelectorAll('#checklist input').forEach((c) => {
+  c.checked = !!saved[c.id];
+  c.closest('li').classList.toggle('done', c.checked);
+  c.addEventListener('change', () => {
+    saved[c.id] = c.checked; c.closest('li').classList.toggle('done', c.checked);
+    try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) { /* private window */ }
+  });
+});
+</script>
