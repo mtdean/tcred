@@ -1,5 +1,5 @@
 """
-backend/data/gmail_ingest.py — Meco newsletter ingester (Gmail IMAP).
+tcreddata/gmail_ingest.py — Meco newsletter ingester (Gmail IMAP).
 
 Meco's Gmail integration files every newsletter under a "Meco" label in the
 connected Gmail account (they skip the inbox but stay in Gmail). This module

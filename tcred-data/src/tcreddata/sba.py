@@ -1,5 +1,5 @@
 """
-backend/data/sba.py — SBA 7(a) / 504 monthly lending activity ingest.
+tcreddata/sba.py — SBA 7(a) / 504 monthly lending activity ingest.
 
 One stable public XLSX (SBA open data, updated monthly) carries monthly
 approval counts and dollars for both programs back to FY1991 — real-time

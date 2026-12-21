@@ -1,5 +1,5 @@
 """
-backend/data/hhdc.py — NY Fed Household Debt & Credit Report ingest.
+tcreddata/hhdc.py — NY Fed Household Debt & Credit Report ingest.
 
 Pulls the quarterly "flow into delinquency" transition rates by loan type from
 the NY Fed's published data workbook. These flows (% of balances transitioning

@@ -1,5 +1,5 @@
 """
-backend/data/kbra.py — KBRA Presale Parser (Phase 7).
+tcreddata/kbra.py — KBRA Presale Parser (Phase 7).
 
 Manual ingest workflow:
   1. User downloads presale PDFs from kbra.com (free account) into the

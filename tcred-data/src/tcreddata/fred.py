@@ -1,5 +1,5 @@
 """
-backend/data/fred.py — FRED API fetcher.
+tcreddata/fred.py — FRED API fetcher.
 
 Pulls configured series and stores in the metrics table.
 Uses fredapi library; falls back to raw requests if not installed.

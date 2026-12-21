@@ -1,5 +1,5 @@
 """
-backend/data/cfpb.py — CFPB consumer-complaint volume by product.
+tcreddata/cfpb.py — CFPB consumer-complaint volume by product.
 
 Monthly complaint counts from the CFPB Consumer Complaint Database search API
 (free, no key). Complaint volume in card / auto / personal-loan products is a

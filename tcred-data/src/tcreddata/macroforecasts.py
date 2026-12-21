@@ -1,5 +1,5 @@
 """
-backend/data/macroforecasts.py — macrobot forecast-bundle ingestion.
+tcreddata/macroforecasts.py — macrobot forecast-bundle ingestion.
 
 macrobot (../macrobot) writes a versioned hand-off bundle on
 every `run_synthesis`:

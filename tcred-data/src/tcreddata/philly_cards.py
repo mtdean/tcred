@@ -1,5 +1,5 @@
 """
-backend/data/philly_cards.py — Philadelphia Fed large-bank credit card data.
+tcreddata/philly_cards.py — Philadelphia Fed large-bank credit card data.
 
 The Philly Fed aggregates FR Y-14M loan-level card data from the largest bank
 holding companies (roughly 70% of US card balances) and publishes a quarterly

@@ -1,5 +1,5 @@
 """
-backend/data/market.py — market data via yfinance.
+tcreddata/market.py — market data via yfinance.
 
 Fetches ETF prices + basic stats for the configured tickers.
 """

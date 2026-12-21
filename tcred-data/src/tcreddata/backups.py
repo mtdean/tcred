@@ -1,12 +1,12 @@
 """
-backend/data/backups.py — nightly SQLite backups with rolling retention.
+tcreddata/backups.py — nightly SQLite backups with rolling retention.
 
 Uses `sqlite3.Connection.backup()` (the C-level online backup API) so the file
 is consistent even while the app is mid-write. A naive `cp` of the .db file
 during a write can produce a corrupted snapshot — this API is the supported
 way to get a point-in-time copy.
 
-Backups land under `backend/cache/backups/` with one file per day:
+Backups land under `tcred-data/data/backups/` with one file per day:
     monitor-YYYY-MM-DD.db
 
 Retention: keep the last N (default 14) daily snapshots; delete older ones.

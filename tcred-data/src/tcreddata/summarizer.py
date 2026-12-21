@@ -1,5 +1,5 @@
 """
-backend/data/summarizer.py — Claude-written summaries of full-text articles.
+tcreddata/summarizer.py — Claude-written summaries of full-text articles.
 
 Only fires for articles that (a) shipped a full body in their feed
 (content_text set by data/feeds.py) and (b) already scored >= min_score in the

@@ -1,5 +1,5 @@
 """
-backend/data/global_europe.py — European lending conditions, credit quality and
+tcreddata/global_europe.py — European lending conditions, credit quality and
 securitisation for the Global tab (see data/global_macro.py for the catalog).
 
 All free, no keys:

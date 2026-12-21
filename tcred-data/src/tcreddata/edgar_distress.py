@@ -1,5 +1,5 @@
 """
-backend/data/edgar_distress.py — weekly/monthly counts of distress 8-Ks.
+tcreddata/edgar_distress.py — weekly/monthly counts of distress 8-Ks.
 
 Counts original Form 8-K filings that report either of two distress items, a
 free and fast leading indicator of corporate defaults:

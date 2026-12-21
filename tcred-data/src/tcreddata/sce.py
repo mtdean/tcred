@@ -1,5 +1,5 @@
 """
-backend/data/sce.py — NY Fed Survey of Consumer Expectations ingest.
+tcreddata/sce.py — NY Fed Survey of Consumer Expectations ingest.
 
 Two public XLSX files, no key required:
   * frbny-sce-data.xlsx — monthly core survey (2013→). We take the

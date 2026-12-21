@@ -1,5 +1,5 @@
 """
-backend/data/log_trim.py — keep launchd's stdout/stderr logs bounded.
+tcreddata/log_trim.py — keep launchd's stdout/stderr logs bounded.
 
 monitor.log is written by Python's logging and rotates itself (main.py). But
 logs/server.out.log and logs/server.err.log are plain files launchd opened for

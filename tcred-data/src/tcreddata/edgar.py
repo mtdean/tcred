@@ -1,5 +1,5 @@
 """
-backend/data/edgar.py — SEC EDGAR filing monitor for ABS/structured finance.
+tcreddata/edgar.py — SEC EDGAR filing monitor for ABS/structured finance.
 
 Uses the free EDGAR full-text search API (efts.sec.gov) to find:
   - New ABS-15G filings (rep/warranty reports)

@@ -1,5 +1,5 @@
 """
-backend/data/abs_parser.py — 424B5 ABS prospectus-supplement parser.
+tcreddata/abs_parser.py — 424B5 ABS prospectus-supplement parser.
 
 Complements the FWP-based parser in data/abs_pricing.py:
   * FWP path:   pricing term sheet, spread printed directly, leaner schema.

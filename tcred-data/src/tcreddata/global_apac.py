@@ -1,5 +1,5 @@
 """
-backend/data/global_apac.py — Canada and Asia-Pacific lending conditions and
+tcreddata/global_apac.py — Canada and Asia-Pacific lending conditions and
 credit distress for the Global tab (catalog in data/global_macro.py).
 
 All free, no keys:

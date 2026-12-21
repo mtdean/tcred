@@ -1,5 +1,5 @@
 """
-backend/data/finra_trace.py — TRACE securitized-product secondary volume.
+tcreddata/finra_trace.py — TRACE securitized-product secondary volume.
 
 FINRA-ICE Data Services publish a daily Structured Trading Activity Report
 (STAR) at a stable CDN URL (re-uploaded each evening, ~8PM ET). The credit

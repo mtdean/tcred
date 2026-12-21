@@ -1,5 +1,5 @@
 """
-backend/data/article_dedup.py — token-set similarity dedup over recent articles.
+tcreddata/article_dedup.py — token-set similarity dedup over recent articles.
 
 The original feed pipeline dedupes by URL hash, so the same story from Reuters
 + WSJ + a blog shows up three times. This pass groups them by title similarity

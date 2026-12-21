@@ -1,5 +1,5 @@
 """
-backend/data/indicators.py — computed / derived leading indicators.
+tcreddata/indicators.py — computed / derived leading indicators.
 
 These are *not* raw FRED pulls. They are constructed series (recession probits,
 the Gilchrist-Zakrajšek Excess Bond Premium ingest) that we store in the same

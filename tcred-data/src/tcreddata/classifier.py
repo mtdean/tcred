@@ -1,5 +1,5 @@
 """
-backend/data/classifier.py — Claude-powered relevance scoring.
+tcreddata/classifier.py — Claude-powered relevance scoring.
 
 Batches unscored articles and asks Claude to score 1-5 on relevance to:
   macro, credit, structured finance, fintech, data science.

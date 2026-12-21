@@ -1,5 +1,5 @@
 """
-backend/data/abs_reparse.py — re-extraction pass over stored abs_new_issues.
+tcreddata/abs_reparse.py — re-extraction pass over stored abs_new_issues.
 
 Background: the live parser populates many fields only when its structured
 pandas extractor recognizes the prospectus table layout. Ratings are

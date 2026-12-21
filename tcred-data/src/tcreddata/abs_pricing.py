@@ -1,5 +1,5 @@
 """
-backend/data/abs_pricing.py — ABS new-issue spread momentum.
+tcreddata/abs_pricing.py — ABS new-issue spread momentum.
 
 New-issue spreads on auto/equipment ABS are a forward read on the consumer
 credit risk premium: when subordinate subprime-auto tranches price wide, the

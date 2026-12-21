@@ -1,16 +1,16 @@
 """
-backend/data/sifma.py — SIFMA ABS issuance pipeline.
+tcreddata/sifma.py — SIFMA ABS issuance pipeline.
 
 SIFMA's downloadable Excel is behind an HSForms gate, so auto-download isn't
 practical. Workflow instead:
 
   1. User downloads the latest "US ABS Issuance" xlsx from sifma.org once a
-     month and drops it into `backend/cache/sifma_drops/`.
+     month and drops it into `tcred-data/data/sifma_drops/`.
   2. The scheduled `_job_sifma` (every 6h) scans the drop folder, parses any
      new file, ingests rows into the `metrics` table under series ids
      SIFMA_AUTO / SIFMA_CC / SIFMA_STUDENT / SIFMA_EQUIP / SIFMA_HE /
      SIFMA_MH / SIFMA_OTHER / SIFMA_TOTAL, and moves the parsed file to
-     `backend/cache/sifma_drops/parsed/`.
+     `tcred-data/data/sifma_drops/parsed/`.
   3. The /api/abs/issuance endpoint serves whatever has landed.
 
 The parser is intentionally tolerant of SIFMA's exact sheet layout — it

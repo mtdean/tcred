@@ -1,5 +1,5 @@
 """
-backend/data/fdic.py — FDIC Call Report industry aggregates (BankFind Suite).
+tcreddata/fdic.py — FDIC Call Report industry aggregates (BankFind Suite).
 
 Quarterly bank credit metrics summed across every FDIC-insured institution,
 split by bank size, from the free BankFind `financials` endpoint

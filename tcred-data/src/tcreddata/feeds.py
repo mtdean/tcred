@@ -1,5 +1,5 @@
 """
-backend/data/feeds.py — RSS/Atom feed fetcher.
+tcreddata/feeds.py — RSS/Atom feed fetcher.
 
 Responsibilities:
   - Poll all feeds in feeds.yaml

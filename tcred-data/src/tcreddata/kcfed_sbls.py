@@ -1,5 +1,5 @@
 """
-backend/data/kcfed_sbls.py — Kansas City Fed Small Business Lending Survey (FR 2028D).
+tcreddata/kcfed_sbls.py — Kansas City Fed Small Business Lending Survey (FR 2028D).
 
 Quarterly survey of ~130-170 mostly community banks on their *small-business
 C&I* lending (no CRE). The landing page links a single "Aggregate Data" XLSX

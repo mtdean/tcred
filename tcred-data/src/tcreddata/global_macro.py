@@ -1,5 +1,5 @@
 """
-backend/data/global_macro.py — cross-country credit-cycle layer (Global tab).
+tcreddata/global_macro.py — cross-country credit-cycle layer (Global tab).
 
 One uniform set of measures per economy, so credit cycles can be compared
 side by side as percentiles of each country's OWN history:

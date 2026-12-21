@@ -1,5 +1,5 @@
 """
-backend/data/manheim.py — Manheim Used Vehicle Value Index (Cox Automotive).
+tcreddata/manheim.py — Manheim Used Vehicle Value Index (Cox Automotive).
 
 Wholesale used-vehicle values drive auto-ABS recovery rates / loss severity —
 nothing else in the stack covers collateral values. Cox publishes a monthly

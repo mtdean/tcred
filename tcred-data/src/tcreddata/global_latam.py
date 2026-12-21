@@ -1,5 +1,5 @@
 """
-backend/data/global_latam.py — Latin America credit quality for the Global tab
+tcreddata/global_latam.py — Latin America credit quality for the Global tab
 (macro measures for BR/MX/CL/CO/PE/AR come from BIS + FRED in global_macro.py).
 
   * Banco Central do Brasil SGS API (free, no key) — credit-portfolio

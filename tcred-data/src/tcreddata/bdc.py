@@ -1,5 +1,5 @@
 """
-backend/data/bdc.py — SEC BDC Bulk Dataset ingestion.
+tcreddata/bdc.py — SEC BDC Bulk Dataset ingestion.
 
 Downloads the SEC's monthly BDC XBRL bulk dataset ZIP, parses SOI.tsv
 (Schedule of Investments), computes per-BDC summary metrics, and persists

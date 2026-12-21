@@ -1,5 +1,5 @@
 """
-backend/data/trust_performance.py — monthly master-trust performance from 10-Ds.
+tcreddata/trust_performance.py — monthly master-trust performance from 10-Ds.
 
 Credit-card master trusts (Chase Issuance Trust, BA Credit Card Trust, Citibank
 Credit Card Issuance Trust, Discover Card Execution Note Trust, WFN/Comenity,

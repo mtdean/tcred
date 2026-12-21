@@ -1,5 +1,5 @@
 """
-backend/data/regulatory.py — Regulatory Flow Monitor (Phase 7, Module 2).
+tcreddata/regulatory.py — Regulatory Flow Monitor (Phase 7, Module 2).
 
 Pipeline:
   1. fetch_regulatory_actions(days_back):  Federal Register API + agency RSS,
