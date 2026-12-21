@@ -120,6 +120,13 @@ _NA_TAG_SKIP = re.compile(
 _NA_MAX_RATE = 0.6  # above this the fact isn't a portfolio non-accrual share
 
 
+# The filer's own portfolio totals (undimensioned): the check on our holdings sum. Some filings put
+# subtotal members (industry, issuer, "Affiliated Investments") on the same identifier axis as the
+# holdings, which double counts (Apollo Debt Solutions 2025-Q1: $82B summed vs ~$20B reported).
+_TOTAL_TAGS = {"InvestmentOwnedAtFairValue": "total_fv", "InvestmentOwnedAtCost": "total_cost"}
+_TOTAL_TOLERANCE = 0.10
+
+
 def _classify_nonaccrual_tag(tag: str, uom: str) -> Optional[str]:
     """'rate_fv' | 'rate_cost' | 'fv' | 'cost' for a non-accrual fact, else None."""
     if not _NA_TAG.search(tag) or _NA_TAG_SKIP.search(tag):
@@ -137,7 +144,10 @@ def _classify_nonaccrual_tag(tag: str, uom: str) -> Optional[str]:
 
 
 def _reported_nonaccrual(z: zipfile.ZipFile) -> dict[tuple[str, str], dict[str, float]]:
-    """{(cik, ddate 'YYYY-MM-DD'): {'rate_fv'|'rate_cost'|'fv'|'cost': value}} from num.tsv + sub.tsv.
+    """{(cik, ddate 'YYYY-MM-DD'): {kind: value}} from num.tsv + sub.tsv.
+
+    kinds: 'rate_fv' | 'rate_cost' | 'fv' | 'cost' (non-accrual) and 'total_fv' | 'total_cost' (the
+    portfolio totals the filer reports).
 
     Streams num.tsv (over 1 GB uncompressed) line by line and keeps only non-accrual lines.
     Returns {} when the ZIP has no num/sub files (older layouts) or on any parse error.
@@ -154,7 +164,7 @@ def _reported_nonaccrual(z: zipfile.ZipFile) -> dict[tuple[str, str], dict[str, 
             header = f.readline().decode("utf-8", "replace").rstrip("\n").split("\t")
             ix = {c: i for i, c in enumerate(header)}
             for raw in f:
-                if b"ccrual" not in raw:
+                if b"ccrual" not in raw and b"InvestmentOwnedAt" not in raw:
                     continue
                 parts = raw.decode("utf-8", "replace").rstrip("\n").split("\t")
                 adsh, tag, ddate = parts[ix["adsh"]], parts[ix["tag"]], parts[ix["ddate"]]
@@ -163,7 +173,8 @@ def _reported_nonaccrual(z: zipfile.ZipFile) -> dict[tuple[str, str], dict[str, 
                 cik, per = period[adsh]
                 if ddate != per:  # current-period facts only, not comparatives
                     continue
-                kind = _classify_nonaccrual_tag(tag, parts[ix["uom"]])
+                kind = _TOTAL_TAGS.get(tag) if parts[ix["uom"]] == "USD" else None
+                kind = kind or _classify_nonaccrual_tag(tag, parts[ix["uom"]])
                 val = _safe_float(parts[ix["value"]])
                 if kind is None or val is None or val < 0:
                     continue
@@ -176,6 +187,13 @@ def _reported_nonaccrual(z: zipfile.ZipFile) -> dict[tuple[str, str], dict[str, 
     except Exception as e:  # noqa: BLE001 — the SOI ingest must not fail on this
         logger.warning(f"BDC reported non-accrual parse skipped: {e}")
         return {}
+
+
+def _rate(val) -> Optional[float]:
+    """Interest rate as a fraction. Most filers tag 0.095; some (e.g. one Ares 10-Q, 657 holdings)
+    tag 9.5. No loan pays over 100%, so a value above 1 is a percent."""
+    r = _safe_float(val)
+    return r / 100 if r is not None and r > 1 else r
 
 
 def _safe_float(val) -> Optional[float]:
@@ -237,6 +255,14 @@ def _compute_bdc_summary(
 
     total_fv = sum(h["fair_value"] or 0 for h in holdings)
     total_cost = sum(h["cost_basis"] or 0 for h in holdings)
+    # Where the filer reports its portfolio total and our holdings sum is off by more than 10%
+    # (subtotal rows mixed into the holdings axis, or a partial axis), the reported totals win.
+    rep_fv, rep_cost = (reported or {}).get("total_fv"), (reported or {}).get("total_cost")
+    totals_reported = False
+    if rep_fv and abs(total_fv - rep_fv) > _TOTAL_TOLERANCE * rep_fv:
+        total_fv, totals_reported = rep_fv, True
+        if rep_cost:
+            total_cost = rep_cost
     na_fv, na_cost, na_rate_fv, na_rate_cost = _nonaccrual_figures(holdings, total_fv, total_cost, reported)
 
     # Lien classification: BDCs encode the lien position in different columns
@@ -315,7 +341,8 @@ def _compute_bdc_summary(
         "pct_second_lien": by_lien["second"] / total_fv if lien_known else None,
         "pct_equity": by_lien["equity"] / total_fv if lien_known else None,
         "wa_interest_rate": wa_rate,
-        "mark_to_cost": paired_fv / paired_cost if paired_cost else None,
+        "mark_to_cost": (total_fv / total_cost if totals_reported and total_cost
+                         else paired_fv / paired_cost if paired_cost else None),
         "n_holdings": len(holdings),
         "fetched_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -759,8 +786,8 @@ def _ingest_dataframe(df: pd.DataFrame, source: str = "") -> int:
                     "company_name": inv_id[:200],
                     "industry": industry[:100],
                     "investment_type": inv_type[:100],
-                    "interest_rate": _safe_float(_get(row, COL_RATE)),
-                    "pik_rate": _safe_float(_get(row, COL_PIK)),
+                    "interest_rate": _rate(_get(row, COL_RATE)),
+                    "pik_rate": _rate(_get(row, COL_PIK)),
                     "cost_basis": _safe_float(_get(row, COL_COST)),
                     "fair_value": _safe_float(_get(row, COL_FV)),
                     "fair_value_pct_nav": _safe_float(_get(row, COL_PCT_NAV)),

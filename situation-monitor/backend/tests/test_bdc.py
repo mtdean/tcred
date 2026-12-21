@@ -223,6 +223,14 @@ class TestGetBdcNonaccrualTrend:
         assert r["n_bdcs"] == 8 and r["n_nonaccrual"] == 5
         assert r["avg_nonaccrual_rate"] == pytest.approx(0.018)
 
+    def test_rate_null_when_few_of_many_report(self, fresh_db):
+        # 6 reporters out of 50 BDCs (12%): too thin to average.
+        for i in range(50):
+            _seed_summary(str(i), "2025-12-31", total_fair_value=1000,
+                          nonaccrual_rate_fv=0.02 if i < 6 else None)
+        r = bdc.get_bdc_nonaccrual_trend()[0]
+        assert r["n_nonaccrual"] == 6 and r["avg_nonaccrual_rate"] is None
+
     def test_rate_null_below_5_reporters(self, fresh_db):
         for i in range(6):
             _seed_summary(str(i), "2026-03-31", total_fair_value=1000,
@@ -401,3 +409,15 @@ class TestSectorDetails:
     def test_empty_db(self, fresh_db):
         out = bdc.get_bdc_sector_details()
         assert out == {"latest_period": None, "prior_period": None, "sectors": {}}
+
+
+class TestScaleOutliers:
+    def test_wrong_scale_quarter_left_out_of_trends(self, fresh_db):
+        for i in range(6):
+            for q, period in enumerate(["2025-12-31", "2026-03-31", "2026-06-30"]):
+                fv = 1000.0 * (1000 if (i == 0 and q == 1) else 1)  # BDC 0 files one quarter 1000x too big
+                _seed_summary(str(i), period, id=f"{i}_{period}", total_fair_value=fv, total_cost_basis=fv)
+        agg = {r["period"]: r for r in bdc.get_bdc_aggregate_trend()}
+        assert agg["2026-03-31"]["total_fv"] == pytest.approx(5000)
+        assert agg["2026-03-31"]["n_bdcs"] == 5
+        assert agg["2025-12-31"]["total_fv"] == pytest.approx(6000)

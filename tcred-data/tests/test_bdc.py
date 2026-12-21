@@ -359,8 +359,8 @@ class TestIngestDataframe:
         assert len(holdings) == 2
         assert holdings[0]["bdc_name"] == "Ares Capital Corp"
         # Lien classification picks up "First Lien" from identifier text.
-        assert holdings[0]["interest_rate"] == pytest.approx(8.5)
-        assert holdings[1]["interest_rate"] == pytest.approx(10.5)
+        assert holdings[0]["interest_rate"] == pytest.approx(0.085)  # percent-unit input normalised to a fraction
+        assert holdings[1]["interest_rate"] == pytest.approx(0.105)
 
         # Summary row was rolled up.
         with db.get_conn() as conn:

@@ -105,7 +105,7 @@ class TestNonaccrual:
             z.writestr("datasets/sub.tsv", sub)
             z.writestr("datasets/num.tsv", num)
         with zipfile.ZipFile(buf) as z:
-            assert bdc._reported_nonaccrual(z) == {("1234567", "2026-09-30"): {"rate_fv": 0.021}}
+            assert bdc._reported_nonaccrual(z) == {("1234567", "2026-09-30"): {"rate_fv": 0.021, "total_fv": 1000.0}}
 
     def test_ingest_attaches_reported_facts(self, fresh_db):
         df = _make_soi_df([_row(ident=f"Issuer {i}") for i in range(5)])
@@ -126,3 +126,37 @@ class TestLienAndMark:
             [_holding(fair_value=95, cost_basis=100), _holding(fair_value=400, cost_basis=None)],
             "X", "1", "2026-09-30")
         assert out["mark_to_cost"] == pytest.approx(0.95)
+
+
+def test_percent_rates_normalised():
+    assert bdc._rate("9.5") == pytest.approx(0.095)
+    assert bdc._rate("0.0875") == pytest.approx(0.0875)
+    assert bdc._rate("") is None
+
+
+class TestReportedTotals:
+    def test_reported_total_overrides_double_counted_sum(self):
+        hs = [_holding(fair_value=100, cost_basis=100) for _ in range(5)]
+        hs.append(_holding(fair_value=500, cost_basis=500, company_name="Affiliated Investments"))  # subtotal
+        out = bdc._compute_bdc_summary(hs, "X", "1", "2026-09-30",
+                                       reported={"total_fv": 500.0, "total_cost": 520.0})
+        assert out["total_fair_value"] == 500 and out["total_cost_basis"] == 520
+        assert out["mark_to_cost"] == pytest.approx(500 / 520)
+
+    def test_close_sum_keeps_holdings_totals(self):
+        hs = [_holding(fair_value=100, cost_basis=100) for _ in range(5)]
+        out = bdc._compute_bdc_summary(hs, "X", "1", "2026-09-30", reported={"total_fv": 520.0})
+        assert out["total_fair_value"] == 500
+
+    def test_totals_read_from_num_tsv(self):
+        sub = "adsh\tcik\tperiod\nA1\t0001234567\t20260930\n"
+        num = ("adsh\ttag\tversion\tddate\tqtrs\tuom\tsegments\tdimn\tvalue\tfootnote\tfootlen\n"
+               "A1\tInvestmentOwnedAtFairValue\tx\t20260930\t0\tUSD\t\t0\t1000\t\t0\n"
+               "A1\tInvestmentOwnedAtCost\tx\t20260930\t0\tUSD\t\t0\t1100\t\t0\n"
+               "A1\tInvestmentOwnedAtFairValue\tx\t20260930\t0\tUSD\tIndustrySectorAxis=X;\t1\t50\t\t0\n")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("datasets/sub.tsv", sub)
+            z.writestr("datasets/num.tsv", num)
+        with zipfile.ZipFile(buf) as z:
+            assert bdc._reported_nonaccrual(z) == {("1234567", "2026-09-30"): {"total_fv": 1000.0, "total_cost": 1100.0}}

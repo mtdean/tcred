@@ -11,6 +11,7 @@ No API key required. Token-free. SEC requires User-Agent identification.
 
 
 
+import json
 import logging
 
 
@@ -31,6 +32,26 @@ def get_watch_list() -> list[dict]:
     cfg = load_data_sources()
     return cfg.get("bdc", {}).get("watch_list", [])
 
+# A few filers tag values on the wrong scale for one filing (TCW Direct Lending VIII: $2.3T in 2023-Q1
+# on a ~$2B book; Runway Growth $159B). One such row swamps an industry total, so trend aggregates skip
+# any fund-quarter whose fair value is over 10x that fund's own median (funds with >= 3 quarters).
+_SCALE_OUTLIER_X = 10
+
+
+def _scale_outlier_ids(conn) -> list[str]:
+    by_cik: dict[str, list[tuple[str, float]]] = {}
+    for r in conn.execute("SELECT id, cik, total_fair_value FROM bdc_summary WHERE total_fair_value > 0"):
+        by_cik.setdefault(r["cik"], []).append((r["id"], r["total_fair_value"]))
+    out: list[str] = []
+    for rows in by_cik.values():
+        if len(rows) < 3:
+            continue
+        vals = sorted(v for _, v in rows)
+        med = vals[len(vals) // 2]
+        out += [i for i, v in rows if v > _SCALE_OUTLIER_X * med]
+    return out
+
+
 def get_bdc_nonaccrual_trend() -> list[dict]:
     """Aggregate non-accrual rate across all BDCs by observation period.
     Core private-credit stress indicator.
@@ -41,7 +62,8 @@ def get_bdc_nonaccrual_trend() -> list[dict]:
     Saratoga's Feb fiscal close) don't whipsaw the mark-to-cost line.
 
     Non-accrual is averaged over the BDCs that report it (nonaccrual_rate_fv NOT NULL: about a third
-    file a usable figure; the rest are unknown, not zero) and needs ≥5 reporters, else NULL.
+    file a usable figure; the rest are unknown, not zero) and needs ≥5 reporters and ≥15% of the
+    period's BDCs, else NULL (year-end 10-Ks rarely carry the figure: 7-9 of ~170 at December).
     `n_nonaccrual` says how many reported. Mark-to-cost is the FV-weighted mean of each BDC's own mark
     (computed over holdings that carry both values), not total FV / total cost.
 
@@ -60,7 +82,7 @@ def get_bdc_nonaccrual_trend() -> list[dict]:
                 SUM(total_fair_value)                                        AS total_fv,
                 SUM(total_cost_basis)                                        AS total_cost,
                 SUM(nonaccrual_rate_fv IS NOT NULL)                          AS n_nonaccrual,
-                CASE WHEN SUM(nonaccrual_rate_fv IS NOT NULL) >= 5
+                CASE WHEN SUM(nonaccrual_rate_fv IS NOT NULL) >= MAX(5, 0.15 * COUNT(DISTINCT cik))
                      THEN SUM(CASE WHEN nonaccrual_rate_fv IS NOT NULL
                                    THEN nonaccrual_rate_fv * total_fair_value END) * 1.0
                           / SUM(CASE WHEN nonaccrual_rate_fv IS NOT NULL THEN total_fair_value END)
@@ -79,11 +101,12 @@ def get_bdc_nonaccrual_trend() -> list[dict]:
                                      THEN total_fair_value ELSE 0 END)
                      ELSE NULL END                                           AS avg_wa_rate
             FROM bdc_summary
-            WHERE total_fair_value > 0
+            WHERE total_fair_value > 0 AND id NOT IN (SELECT value FROM json_each(?))
             GROUP BY period
             HAVING COUNT(DISTINCT cik) >= 5
             ORDER BY period ASC
-            """
+            """,
+            (json.dumps(_scale_outlier_ids(conn)),),
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -220,11 +243,12 @@ def get_bdc_aggregate_trend() -> list[dict]:
                                      THEN total_fair_value ELSE 0 END)
                      ELSE NULL END AS pct_equity
             FROM bdc_summary
-            WHERE total_fair_value > 0
+            WHERE total_fair_value > 0 AND id NOT IN (SELECT value FROM json_each(?))
             GROUP BY period
             HAVING COUNT(DISTINCT cik) >= 5
             ORDER BY period ASC
-            """
+            """,
+            (json.dumps(_scale_outlier_ids(conn)),),
         ).fetchall()
     return [dict(r) for r in rows]
 
