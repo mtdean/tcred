@@ -485,6 +485,21 @@ def reap_stale_job_runs(job_ids=None) -> int:
     with get_conn() as conn:
         return conn.execute(sql, params).rowcount
 
+def job_ran_since(job_id: str, since_utc: datetime) -> bool:
+    """True if `job_id` started at or after `since_utc` (naive UTC), whatever the outcome.
+
+    Runs reaped as orphaned (the process died mid-job) don't count, so a job killed by a restart is
+    retried. A run that failed on its own does count, so a failing job isn't retried every minute.
+    """
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM job_runs WHERE job_id = ? AND started_at >= ? "
+            "AND NOT (status = 'error' AND COALESCE(error, '') LIKE 'orphaned:%') LIMIT 1",
+            # No 'Z' suffix: started_at is '...:SS.ffffffZ', and 'Z' sorts after '.'.
+            (job_id, since_utc.strftime("%Y-%m-%dT%H:%M:%S")),
+        ).fetchone()
+    return row is not None
+
 def get_latest_job_runs() -> list[dict]:
     """One row per job_id: the most recent invocation. Used for /api/jobs/status."""
     with get_conn() as conn:

@@ -13,6 +13,8 @@ daily_brief:
   push: true
   watchlist_hits: true     # append new watchlist matches (last 24h) to the push
   watchlist_verify: true   # Claude entity check on new matches first (few tokens)
+  catch_up_hours: 4        # missed (Mac asleep / server down)? run on wake if within this window
+                           # (4h keeps it before noon, so it's still filed as the AM digest)
 
 # Weekly analyst briefing: seven desks + evaluator over the full period lens
 # (~2 min, ~$1.40). Pushes only when the evaluator raises a NEW or ESCALATED
@@ -25,3 +27,4 @@ weekly_briefing:
   minute: 30
   alert_new_warnings: true
   email: true              # email the briefing (Gmail SMTP; recipient = BRIEFING_EMAIL_TO or GMAIL_ADDRESS in .env)
+  catch_up_hours: 24       # missed (Mac asleep / server down)? run on wake if within this window
