@@ -15,7 +15,7 @@
 #   scripts/setup.sh --no-prompt      # never prompt (CI / scripted installs)
 #
 # After setup: scripts/run.sh (foreground) — first launch pulls market, FRED,
-# EDGAR etc. automatically. For deep history see scripts/backfill_history.sh.
+# EDGAR etc. automatically. For deep history see ../tcred-data/scripts/backfill_history.sh.
 
 set -euo pipefail
 
@@ -154,6 +154,6 @@ else
     echo "  Or run it always-on:   scripts/install_service.sh"
 fi
 echo "  Dashboard:             http://localhost:8000"
-echo "  Deep history (optional, slow): scripts/backfill_history.sh"
+echo "  Deep history (optional, slow): ../tcred-data/scripts/backfill_history.sh"
 echo "  Data feeds run in tcred-data:  ../scripts/setup_all.sh tcred-data && ../tcred-data/scripts/install_launchd.sh"
 echo "  Add your own data sources:     ../tcred-data/plugins/README.md"

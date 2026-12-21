@@ -26,7 +26,8 @@ scripts/setup_all.sh corp-credit  # just one
 python3 -m handoffs               # (from any project venv) status of every hand-off
 ```
 
-Then follow each project's README for its keys and scheduled job. Keys more than one project needs
+Then follow each project's README for its keys and scheduled job. Moving to another machine (data,
+keys and jobs are not in git): [`MOVING.md`](MOVING.md). Keys more than one project needs
 (FRED, SEC/EDGAR user agent) go in `~/.config/tcred/shared.env`, outside the repo; each project's own
 `.env` wins. Nothing secret or confidential is committed: `.env` files, `data/` folders and corp-credit's
 loan tapes and watchlists are git-ignored.
