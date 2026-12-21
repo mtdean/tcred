@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from macrobot.gendoc import write_doc
+
 
 def main() -> int:
     from macrobot.config import SETTINGS
@@ -63,7 +65,7 @@ def main() -> int:
     for cc, g in m.tps[m.tps["type"] == "peak"].groupby("country"):
         L.append(f"* **{cc}**: " + ", ".join(str(q.to_period("Q")) for q in g["quarter"]))
     path = SETTINGS.repo_root / "docs" / "financial_cycle.md"
-    path.write_text("\n".join(L) + "\n")
+    write_doc(path, "\n".join(L) + "\n")
     print(path)
     return 0
 

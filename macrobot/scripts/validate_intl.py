@@ -14,6 +14,8 @@ import sys
 
 import pandas as pd
 
+from macrobot.gendoc import write_doc
+
 
 def fmt(v: object) -> str:
     if isinstance(v, float):
@@ -83,7 +85,7 @@ def main() -> int:
           "their own (they were built to describe the cycle, not tuned to forecast), which is the "
           "bar estimated models should clear."]
     out = SETTINGS.repo_root / "docs" / "international_validation.md"
-    out.write_text("\n".join(L) + "\n")
+    write_doc(out, "\n".join(L) + "\n")
     print(out)
     return 0
 

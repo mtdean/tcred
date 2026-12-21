@@ -24,6 +24,8 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
+from macrobot.gendoc import write_doc
+
 MAJORS = ("US", "XM", "GB", "DE", "FR", "IT", "ES", "JP", "CN", "CA", "AU", "NO", "SE", "KR",
           "IN", "BR", "MX")
 PHASE_ORDER = ("recovery", "expansion", "late-cycle", "downturn", "repair")
@@ -144,7 +146,7 @@ def main() -> int:
             if {"country", "name"} <= set(v.columns):
                 names = v.set_index("country")["name"].to_dict()
     out = SETTINGS.repo_root / "docs" / "cycle_triggers.md"
-    out.write_text(doc(res, names))
+    write_doc(out, doc(res, names))
     print(f"{len(res.summary)} country-cycles; {len(res.triggers)} triggers; wrote {out}")
     return 0
 

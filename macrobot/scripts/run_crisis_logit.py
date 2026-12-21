@@ -16,6 +16,8 @@ import sys
 
 import pandas as pd
 
+from macrobot.gendoc import write_doc
+
 VAR = {"dl_real_loans_l0": "real loan growth, t", "dl_real_loans_l1": "real loan growth, t-1",
        "dl_real_loans_l2": "real loan growth, t-2", "dl_real_loans_l3": "real loan growth, t-3",
        "dl_real_loans_l4": "real loan growth, t-4", "hh_loans_gdp_d3": "household loans/GDP, 3y",
@@ -103,7 +105,7 @@ def main() -> int:
           "China. Caveats: JST bank loans vs BIS total credit (Ireland's NFC credit is distorted "
           "by multinationals), advanced economies only, rare events."]
     path = SETTINGS.repo_root / "docs" / "crisis_logit.md"
-    path.write_text("\n".join(L) + "\n")
+    write_doc(path, "\n".join(L) + "\n")
     print(path)
     return 0
 

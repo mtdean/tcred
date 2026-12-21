@@ -17,6 +17,8 @@ import sys
 import numpy as np
 import pandas as pd
 
+from macrobot.gendoc import write_doc
+
 LABEL = {"f_credit_gap_any": "credit gap (raw, pp)",
          "f_credit_gdp_hh": "household credit/GDP, 3y chg",
          "f_credit_gdp_nfc": "NFC credit/GDP, 3y chg",
@@ -180,7 +182,7 @@ def main() -> int:
           "downward drift bias. Use the responses for scenario translation; treat the country "
           "paths as indicative."]
     path = SETTINGS.repo_root / "docs" / "panel_local_projections.md"
-    path.write_text("\n".join(L) + "\n")
+    write_doc(path, "\n".join(L) + "\n")
     print(path)
     return 0
 

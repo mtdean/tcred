@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
+from ..gendoc import write_doc
 from ..paths import DATA, ROOT
 from . import params as P
 from .pik import THRESH, _bad, panel
@@ -136,4 +137,4 @@ def write_md(doc: dict) -> None:
     order = {lab: i for i, (_, lab, _) in enumerate(BUCKETS)} | {"n/a": 9}
     for r in sorted(doc["by_cell"], key=lambda r: (order.get(r["bucket"], 9), r["pik"])):
         L.append(f"| {r['bucket']} | {'yes' if r['pik'] else 'no'} | {r['n']:,} | {f(r['pred_hard'])} | {f(r['real_hard'])} | {f(r['pred_broad'])} | {f(r['real_broad'])} |")
-    OUT_MD.write_text("\n".join(L) + "\n")
+    write_doc(OUT_MD, "\n".join(L) + "\n")

@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..gendoc import write_doc
 from ..paths import DATA, ROOT
 from . import params as P
 
@@ -180,5 +181,5 @@ def write_md(doc: dict, out: Path = OUT_MD) -> Path:
                  + (f" (raw {_f(r['evidence_raw'])})" if r.get("evidence_raw") is not None else "")
                  + f" | {_f(r['band'])} | {r['n']:,} | {r['verdict']} |")
     L += ["", "## Basis", ""] + [f"- `{r['prior']}`: {r['basis']}" for r in doc["rows"]] + [""]
-    out.write_text("\n".join(L))
+    write_doc(out, "\n".join(L))
     return out

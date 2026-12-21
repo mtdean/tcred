@@ -33,6 +33,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from macrobot.gendoc import write_doc
+
 
 @dataclass(frozen=True)
 class WatchRules:
@@ -253,4 +255,4 @@ def write(t: pd.DataFrame, summary: dict, directory: Path, doc: Path) -> None:
                  f"{f(r['corp_stress_local'], 1)} / {f(r['hh_stress_local'], 1)} | "
                  f"{r['fincycle_phase'] if isinstance(r['fincycle_phase'], str) else ''} | "
                  f"{r['note']} |")
-    doc.write_text("\n".join(L) + "\n")
+    write_doc(doc, "\n".join(L) + "\n")

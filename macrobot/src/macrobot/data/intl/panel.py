@@ -31,6 +31,7 @@ import pandas as pd
 from macrobot.config import SETTINGS
 from macrobot.data.intl.base import TIDY_COLUMNS, IntlSource
 from macrobot.data.intl.countries import AGGREGATES, COUNTRIES, ISO2_TO_ISO3
+from macrobot.gendoc import write_doc
 
 # (cycle, group) -> list of (concept, sector or None for any)
 GROUPS: dict[tuple[str, str], list[tuple[str, str | None]]] = {
@@ -195,5 +196,5 @@ def write_coverage_md(cov: pd.DataFrame, panel: pd.DataFrame, errors: dict[str, 
     for cc, r in cov.iterrows():
         cells = [str(cc), str(r["name"]), *[str(r[c]) if r[c] else "" for c in groups]]
         lines.append("| " + " | ".join(cells) + " |")
-    path.write_text("\n".join(lines) + "\n")
+    write_doc(path, "\n".join(lines) + "\n")
     return path

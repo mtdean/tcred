@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .gendoc import write_doc
 from .paths import DATA, ROOT
 
 OUT = ROOT / "docs" / "source_reference.md"
@@ -154,5 +155,5 @@ def build(path: Path | None = None) -> Path:
         cards.append("\n".join(C))
     L += ["", *cards]
     out = path or OUT
-    out.write_text("\n".join(L) + "\n")
+    write_doc(out, "\n".join(L) + "\n")
     return out

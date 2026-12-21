@@ -19,6 +19,7 @@ from datetime import date
 from pathlib import Path
 
 from . import registry
+from .gendoc import write_doc
 from .paths import ROOT
 from .schema import TABLES
 
@@ -147,5 +148,5 @@ def build(con, out: Path | None = None) -> Path:
                 kinds = _q(con, f"select table_kind, universe, count(*) from {table} where {where} group by 1,2 order by 3 desc limit 40")
                 body += ["| table_kind | universe | rows |", "|---|---|---|"] + [f"| `{k}` | `{u}` | {c:,} |" for k, u, c in kinds] + [""]
     text = "\n".join(L + [""] + body) + "\n"
-    out.write_text(text)
+    write_doc(out, text)
     return out

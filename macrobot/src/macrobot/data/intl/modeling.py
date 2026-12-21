@@ -43,6 +43,7 @@ import numpy as np
 import pandas as pd
 
 from macrobot.config import SETTINGS
+from macrobot.gendoc import write_doc
 from macrobot.models.credit.global_credit_cycle import (
     BUILD_GROUPS,
     INDICATORS,
@@ -238,5 +239,5 @@ def write_data_card(q: pd.DataFrame, a: pd.DataFrame, events: pd.DataFrame,
           "definition); the IMF all-bank NPL ratio carries the long history.",
           "* Japan has no machine-readable bankruptcy series; Korea, China and most EMs have no "
           "bankruptcy data here."]
-    path.write_text("\n".join(L) + "\n")
+    write_doc(path, "\n".join(L) + "\n")
     return path

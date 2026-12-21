@@ -18,6 +18,8 @@ import sys
 import numpy as np
 import pandas as pd
 
+from macrobot.gendoc import write_doc
+
 BLOCK_NAME = {"household_build": "household build-up", "household_stress": "household stress",
               "corporate_build": "corporate build-up", "corporate_stress": "corporate stress"}
 
@@ -94,7 +96,7 @@ def main() -> int:
           "build-up factors are near their lows (post-2010 deleveraging), with a small turn up "
           "since 2024."]
     path = SETTINGS.repo_root / "docs" / "global_local_factors.md"
-    path.write_text("\n".join(L) + "\n")
+    write_doc(path, "\n".join(L) + "\n")
     print(path)
     return 0
 
