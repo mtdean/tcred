@@ -1,42 +1,22 @@
-# macOS
+# Each project keeps its own .gitignore in its folder; this covers the root.
 .DS_Store
 **/.DS_Store
 
-# Secrets & private working docs (not for the repo)
+# Local-only notes and agent instructions (may contain machine paths); never committed
+/CLAUDE.md
+
+# Secrets
 .env
-# Local env files / backups (.env.bak, .env.local, ...) but keep the template
 .env.*
 !.env.example
-CLAUDE.md
-FRONTEND.md
 
-# Python
-backend/.venv/
+# Python build/test leftovers anywhere (handoffs/ has no .gitignore of its own)
 __pycache__/
 *.py[cod]
+*.egg-info/
+.pytest_cache/
 
-# SQLite cache / data
-backend/cache/*.db
-backend/cache/*.db-journal
-backend/cache/*.db-wal
-backend/cache/*.db-shm
-backend/cache/store/
-# Nightly rolling DB snapshots (data/backups.py)
-backend/cache/backups/
-
-# Node / frontend build
-frontend/node_modules/
-frontend/dist/
-# Generated static-mode API snapshot (rebuilt by scripts/snapshot_api.py
-# and published to the gh-pages branch).
-frontend/public/api-snapshot/
-
-# Logs
-logs/*.log
-logs/*.out
-logs/*.err
-*.out.log
-*.err.log
-
-# Claude Code local settings (local tooling config)
+# Claude Code local settings and worktrees
 .claude/settings.local.json
+.claude/worktrees/
+.claude/scheduled_tasks.lock
