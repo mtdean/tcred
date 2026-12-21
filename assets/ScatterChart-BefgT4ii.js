@@ -1,0 +1,1 @@
+import{fn as e,hn as t}from"./index-IMgmBXq7.js";import{N as n,n as r}from"./TooltipShell-DcizgLqY.js";var i=t(e()),a=[`item`],o=(0,i.forwardRef)((e,t)=>i.createElement(r,{chartName:`ScatterChart`,defaultTooltipEventType:`item`,validateTooltipEventTypes:a,tooltipPayloadSearcher:n,categoricalChartProps:e,ref:t}));export{o as t};
