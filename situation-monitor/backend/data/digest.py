@@ -26,7 +26,9 @@ Given a list of recent news headlines and snippets, write a tight prose digest:
   - Lead with the single most important development.
   - Group related items into 2-4 short thematic paragraphs (e.g. rates/Fed, credit \
 spreads, consumer credit, structured finance/ABS, fintech).
-  - Be specific and quantitative where the source allows. No hedging filler.
+  - For each theme, say why it matters: the mechanism and the implication for credit \
+and ABS investors, not just what happened. Use numbers where they anchor the point, \
+not as a list. No hedging filler.
   - Do NOT invent facts not present in the provided items.
   - 200-350 words. Plain prose, no markdown headers, no bullet lists."""
 

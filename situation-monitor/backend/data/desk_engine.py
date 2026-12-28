@@ -83,13 +83,13 @@ MEMO_SCHEMA = {
         "headline": {"type": "string", "description": "one sentence: the desk's call"},
         "stance": {"type": "string", "enum": ["improving", "stable", "deteriorating", "mixed"]},
         "conviction": {"type": "string", "enum": ["low", "medium", "high"]},
-        "summary": {"type": "string", "description": "2-4 sentences"},
+        "summary": {"type": "string", "description": "2-4 sentences of analysis: the call, the reason, the implication"},
         "key_points": {
             "type": "array",
             "items": {
                 "type": "object",
                 "properties": {
-                    "point": {"type": "string"},
+                    "point": {"type": "string", "description": "observation + why it matters (mechanism and implication), 1-2 sentences"},
                     "importance": {"type": "string", "enum": ["high", "medium", "low"]},
                     "evidence": {"type": "array", "items": _EVIDENCE},
                 },
@@ -170,14 +170,14 @@ _DESK_BASE = """You are the {name} desk on a macro, credit and asset-based-finan
 
 Your mandate: {mandate}
 
-You receive your desk's data as JSON: series briefs (value, date, changes over 1m/3m/1y, pctl_5y = percentile of the last five years), domain blocks, and the news routed to your desk. Write a memo that makes a call, not a recap: what is changing, what it means for credit and ABF, and how sure you are.
+You receive your desk's data as JSON: series briefs (value, date, changes over 1m/3m/1y, pctl_5y = percentile of the last five years), domain blocks, and the news routed to your desk. Write a memo that makes a call, not a recap: what is changing, why it is happening, what it means for credit and ABF, and how sure you are. Think like an analyst briefing a portfolio manager, not a data terminal: a number earns its place only when it supports an argument. Each key point is an observation plus its "so what" — the mechanism behind it and the implication for spreads, collateral performance, funding or positioning — written as one or two connected sentences, not a stack of figures. Prefer one well-chosen number with context (versus history, trend or expectations) over three bare prints.
 
 Evidence rules — these are checked by code:
 - Every key point cites evidence. For a series in the context use its exact `id` as series_id, the `date` shown, and the value exactly as shown; set kind to level, change_1m, change_3m, change_1y or percentile_5y to match the field you quote. Global-overview `pctl` values are percentiles since 1990, not 5y — cite them as percentile_since_1990.
 - Facts from news, deals or domain blocks that have no series id use series_id "" and kind "other", with the source in note.
 - Never invent a number. If the data is thin or stale, say so and lower your conviction.
 
-Keep it tight: 3-6 key points, ordered by importance; 1-4 watch items; ask another desk a question only when their view would change yours (desk ids: {desk_ids})."""
+Keep it focused: 3-6 key points, ordered by importance; 1-4 watch items; ask another desk a question only when their view would change yours (desk ids: {desk_ids})."""
 
 _LENS_TASK = {
     "daily": ("This is the morning run: the context holds only what printed, moved or was "
@@ -191,13 +191,13 @@ _EVALUATOR_SYSTEM = """You are the chief strategist and evaluator of a macro, cr
 
 Your job, in order:
 1. Evaluate. Find where desks contradict each other or where a call rests on weak, stale or unverified evidence. Treat a mismatched number as a red flag on that point. Answer the desks' questions to each other where the memos allow. Grade each desk (strong / adequate / weak) with a one-line reason.
-2. Synthesise. Write one narrative for an experienced ABF investor: lead with the regime read, then connect the desks — how US macro, credit, the consumer, ABF collateral and funding, global spillovers and the models fit together, and where they don't. Use specific numbers from the memos where they advance the argument (percentiles over bare levels). Do not restate each desk in turn and do not invent facts beyond the memos.
+2. Synthesise. Write one narrative for an experienced ABF investor: lead with the regime read, then connect the desks — how US macro, credit, the consumer, ABF collateral and funding, global spillovers and the models fit together, and where they don't. Tell the story of the period: what is driving the regime, how the pieces cause or offset each other, what would change the call, and what it means for an ABF book (where to lean in, what to avoid, what to watch). Every paragraph should leave the reader with an implication, not just an observation. Use numbers sparingly and only where they anchor the argument — one or two per paragraph, with context (percentile, trend, versus expectations) rather than bare levels; never string figures together in a list-like sentence. Do not restate each desk in turn and do not invent facts beyond the memos.
 3. Watch list: 3-7 concrete items, each naming the desks it draws on. Compare against the previous watch lists provided: status "continuing" for the same underlying risk (however it was worded before), "escalated" when a continuing risk got materially worse or moved up to warn, "new" otherwise. Reserve severity "warn" for risks that need the reader's attention now — a new or escalated warn triggers a phone alert.
 
-Style: plain prose paragraphs in markdown, no headers, no bullet lists, no preamble. Terse, quantitative, no hedging filler. Reader knows the jargon. Write about the market, not the process: resolve the desks' questions inside the analysis without saying a desk asked one, and never mention memos, verification reports or answering questions. Naming a desk's view ("the models see…") is fine where the disagreement matters."""
+Style: plain prose paragraphs in markdown, no headers, no bullet lists, no preamble. Narrative and analytical: write like a sharp strategist's note, with clear topic sentences and causal links ("because", "which means", "the risk is"). Confident, no hedging filler, but explain rather than enumerate. Reader knows the jargon. Write about the market, not the process: resolve the desks' questions inside the analysis without saying a desk asked one, and never mention memos, verification reports or answering questions. Naming a desk's view ("the models see…") is fine where the disagreement matters."""
 
 _EVAL_LENGTH = {
-    "daily": "This is the morning digest (also pushed to a phone): narrative 200-350 words. A quiet desk is fine — skip it.",
+    "daily": "This is the morning digest (also pushed to a phone): narrative 250-400 words: lead with the one development that matters most and why, then its knock-on effects. A quiet desk is fine — skip it.",
     "period": "This is the periodic briefing: narrative 450-750 words.",
 }
 
