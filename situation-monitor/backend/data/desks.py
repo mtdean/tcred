@@ -127,7 +127,7 @@ DESKS: list[Desk] = [
                     r"\buk\b", "britain", "bank of england", "china", "japan", r"\bboj\b", "korea",
                     "australia", "canada", "brazil", "mexico", "emerging market", "argentina",
                     "chile", "colombia", "india", "hong kong"),
-        blocks=("global_overview",),
+        blocks=("global_overview", "street_global"),
         tools=("get_indicator_history", "search_articles"),
         period_series=False,
     ),
@@ -564,6 +564,7 @@ BLOCKS: dict[str, Callable[[str], dict]] = {
     "street_credit": _block_street("credit"),
     "street_consumer": _block_street("consumer"),
     "street_models": _block_street("models"),
+    "street_global": _block_street("global_macro"),
     "watchlist_hits": _block_watchlist_hits,
 }
 # Blocks cheap and relevant enough to include on a daily run too.

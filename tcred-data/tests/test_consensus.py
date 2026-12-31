@@ -277,3 +277,35 @@ class TestFedProjections:
         from tcreddata.config import settings
         monkeypatch.setattr(settings, "FRED_API_KEY", "")
         assert consensus.fetch_sep() == 0
+
+
+class TestEcbForecasterSurvey:
+    SERIES = {
+        "SPF.Q.U2.HICP.POINT.2026.Q.AVG": [("2026-07-01", 2.73), ("2026-10-01", 2.99)],
+        "SPF.Q.U2.HICP.POINT.2027.Q.AVG": [("2026-10-01", 2.634), ("2027-01-01", 2.5)],
+        "SPF.Q.U2.HICP.POINT.2028.Q.AVG": [("2026-10-01", 1.99)],          # two years out: not kept
+        "SPF.Q.U2.UNEM.POINT.LT.Q.AVG": [("2026-10-01", 6.14), ("2027-01-01", None)],
+        "SPF.Q.U2.CORE.POINT.2027.Q.AVG": [("2026-10-01", 2.2)],           # a topic we do not track
+    }
+
+    def test_targets_become_horizons_dated_by_survey_round(self):
+        got = {(p[0], p[2]): p[3] for p in consensus.parse_ecb_spf(self.SERIES)}
+        assert got == {
+            ("ECBSPF_HICP_CY", "2026-08-01"): 2.73, ("ECBSPF_HICP_CY", "2026-11-01"): 2.99,
+            ("ECBSPF_HICP_NY", "2026-11-01"): 2.634,
+            ("ECBSPF_HICP_CY", "2027-02-01"): 2.5,     # the 2027 target is "this year" by the 2027 Q1 round
+            ("ECBSPF_UNEMP_LR", "2026-11-01"): 6.14,
+        }
+
+    def test_fetch_stores_and_then_asks_only_for_recent_rounds(self, fresh_db, monkeypatch):
+        from tcreddata import global_europe
+        starts = []
+
+        def fake(flow, key, start="1990"):
+            starts.append(start)
+            return self.SERIES
+
+        monkeypatch.setattr(global_europe, "ecb_multi", fake)
+        assert consensus.fetch_ecb_spf() == 5
+        assert consensus.fetch_ecb_spf() == 5
+        assert starts[0] == "2000" and starts[1] != "2000"

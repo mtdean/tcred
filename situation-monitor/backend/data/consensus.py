@@ -67,6 +67,7 @@ _SME = "NY Fed survey of dealers and market participants, median"
 _SPF = "Survey of Professional Forecasters, median"
 _MPT = "SOFR options, market-implied mean"
 _BOT = "macrobot ensemble"
+_ECB = "ECB survey of professional forecasters, mean"
 _SEP = "FOMC participants' own median projection (year-end nearest 12 months ahead)"
 
 TOPICS: tuple[Topic, ...] = (
@@ -160,6 +161,29 @@ TOPICS: tuple[Topic, ...] = (
         desks=("credit", "models"),
         note="The street read is Moody's Baa yield over Treasuries, the model reads are ICE OAS: "
              "the levels are not comparable, the expected direction and size are.",
+    ),
+    Topic(
+        "ea_inflation", "Euro area inflation (HICP): forecasters' outlook", "%",
+        street=(Read("ECBSPF_HICP_NY", _ECB + ", next calendar year"),
+                Read("ECBSPF_HICP_CY", _ECB + ", this calendar year"),
+                Read("ECBSPF_HICP_LR", _ECB + ", longer term")),
+        model=(), desks=("global_macro",), gap=False,
+        note="Calendar-year averages; the longer-term read against the ECB's 2% target is the "
+             "anchoring check.",
+    ),
+    Topic(
+        "ea_growth", "Euro area real GDP growth: forecasters' outlook", "%",
+        street=(Read("ECBSPF_RGDP_NY", _ECB + ", next calendar year"),
+                Read("ECBSPF_RGDP_CY", _ECB + ", this calendar year"),
+                Read("ECBSPF_RGDP_LR", _ECB + ", longer term")),
+        model=(), desks=("global_macro",), gap=False,
+    ),
+    Topic(
+        "ea_unemployment", "Euro area unemployment rate: forecasters' outlook", "%",
+        street=(Read("ECBSPF_UNEMP_NY", _ECB + ", next calendar year"),
+                Read("ECBSPF_UNEMP_CY", _ECB + ", this calendar year"),
+                Read("ECBSPF_UNEMP_LR", _ECB + ", longer term")),
+        model=(), desks=("global_macro",), gap=False,
     ),
 )
 

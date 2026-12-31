@@ -54,6 +54,7 @@ Interval jobs, so a Mac that slept just runs them late. Cadences in `config/data
 | `oaktree` | 24 h | Oaktree memos and market commentary, as street research articles (below) |
 | `house_views` | 2 h | reads street research through `claude -p` and stores each piece's view as JSON (below) |
 | `fed_sep` | 24 h | the Fed's own median projections, dated by release (street consensus, below) |
+| `ecb_spf` | 7 d | ECB forecaster survey for the euro area (street consensus, below) |
 
 **History.** Scheduled EDGAR jobs only look back a few weeks. `scripts/backfill_history.sh [abs|pricing|bdc]`
 pulls the full history (30–90 min); each step is safe to re-run.
@@ -126,6 +127,14 @@ for; here each is dated the day it was published (the FRED vintage date) and the
 (`CY` release year, `NY` the year after, `12M` whichever year-end is nearer 12 months out, `LR`
 longer run). The first run reads the last eight releases, later runs only new ones (`meta` key
 `consensus_sep_vintages`).
+
+`ecb_spf` is the euro-area counterpart: the ECB Survey of Professional Forecasters' mean forecasts
+from the ECB Data Portal (dataflow `SPF`, one request), stored as
+`ECBSPF_<HICP|RGDP|UNEMP>_<CY|NY|LR>` from 2000 and dated the first day of the survey quarter's
+second month. The dashboard's global desk reads them.
+
+Not available to a script (each refuses automated requests, so none is ingested): Fannie Mae's and
+the Mortgage Bankers Association's housing forecasts, and the IMF's DataMapper API.
 
 - **A point's date is when the view was given**, not the period it is about: the SPF is dated the
   15th of the survey quarter's middle month, the NY Fed survey its response deadline, the tracker

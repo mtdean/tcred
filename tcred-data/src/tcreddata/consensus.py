@@ -539,6 +539,64 @@ def fetch_sep(sleep=None) -> int:
     return n
 
 
+# ── ECB Survey of Professional Forecasters (euro area) ───────────────────────
+#
+# The euro-area counterpart of the Philadelphia Fed survey: about 60
+# forecasters, quarterly, mean point forecasts for inflation (HICP), real GDP
+# growth and unemployment, for named calendar years and the longer term. Read
+# from the ECB Data Portal (dataflow SPF), where a series is one target
+# (a calendar year or "LT") and each observation is one survey round. Stored
+# as ECBSPF_<HICP|RGDP|UNEMP>_<CY|NY|LR>, dated the first day of the survey
+# quarter's second month (results come out early that month).
+
+_ECB_SPF_TOPICS = {"HICP": ("HICP", "inflation (HICP)"), "RGDP": ("RGDP", "real GDP growth"),
+                   "UNEM": ("UNEMP", "unemployment rate")}
+_ECB_SPF_HORIZON_TEXT = {"CY": "the survey year", "NY": "the year after the survey", "LR": "longer term"}
+
+
+def parse_ecb_spf(series: dict[str, list[tuple[str, float]]]) -> list[tuple]:
+    """{ECB series key: [(survey quarter start 'YYYY-MM-01', value)]} → points."""
+    points = []
+    for key, obs in series.items():
+        parts = key.split(".")          # SPF.Q.U2.<topic>.POINT.<target>.Q.AVG
+        if len(parts) < 8 or parts[3] not in _ECB_SPF_TOPICS:
+            continue
+        ours, name = _ECB_SPF_TOPICS[parts[3]]
+        target = parts[5]
+        for quarter, value in obs:
+            if value is None:
+                continue
+            year, month = int(quarter[:4]), int(quarter[5:7])
+            if target == "LT":
+                h = "LR"
+            elif target.isdigit() and int(target) == year:
+                h = "CY"
+            elif target.isdigit() and int(target) == year + 1:
+                h = "NY"
+            else:
+                continue
+            points.append((f"ECBSPF_{ours}_{h}",
+                           f"ECB forecaster survey: mean euro-area {name}, {_ECB_SPF_HORIZON_TEXT[h]} (%)",
+                           date(year, month + 1, 1).isoformat(), round(float(value), 3)))
+    return points
+
+
+def _have(series_id: str) -> bool:
+    with get_conn() as conn:
+        return conn.execute("SELECT 1 FROM metrics WHERE series_id = ? LIMIT 1", (series_id,)).fetchone() is not None
+
+
+def fetch_ecb_spf() -> int:
+    from tcreddata import global_europe
+    start = "2000" if not _have("ECBSPF_HICP_NY") else str(datetime.now(timezone.utc).year - 1)
+    points = parse_ecb_spf(global_europe.ecb_multi("SPF", "Q.U2.HICP+RGDP+UNEM.POINT..Q.AVG", start=start))
+    if not points:
+        raise RuntimeError("ECB forecaster survey: nothing parsed (series keys changed?)")
+    n = _store(points)
+    logger.info("ECB forecaster survey: %d rows", n)
+    return n
+
+
 # Registered with the scheduler via tcreddata/sources.py (BUILTIN_MODULES).
 SOURCES = [
     Source(
@@ -579,5 +637,13 @@ SOURCES = [
         every_hours=24,
         description="The Fed's own median projections for the policy rate, growth, unemployment and "
                     "inflation, dated the day each set was published (FRED vintages).",
+    ),
+    Source(
+        id="ecb_spf",
+        label="ECB Survey of Professional Forecasters (euro area)",
+        fetch=fetch_ecb_spf,
+        every_hours=168,
+        description="Mean euro-area forecasts for inflation, growth and unemployment from the ECB's "
+                    "quarterly forecaster survey (ECB Data Portal).",
     ),
 ]

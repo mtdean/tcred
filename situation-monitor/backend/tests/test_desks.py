@@ -468,3 +468,14 @@ def test_street_research_carries_the_extracted_view_and_skips_non_views(fresh_db
     listed = api_client.get("/api/street/views").json()["views"]
     assert [x["id"] for x in listed] == ["v"]
     assert listed[0]["stance"] == "bearish" and listed[0]["source"].startswith("Morgan Stanley")
+
+
+def test_global_desk_gets_the_euro_area_forecaster_reads(fresh_db):
+    _put("ECBSPF_HICP_NY", "2026-11-01", 2.63)
+    _put("ECBSPF_HICP_LR", "2026-11-01", 2.02)
+    _put("SME_FFR_12M", "2026-11-30", 4.38)            # a US read: not this desk's
+    from data.consensus import street_vs_models
+    v = street_vs_models("global_macro")
+    assert [t["topic"] for t in v["topics"]] == ["ea_inflation"]
+    assert [r["id"] for r in v["topics"][0]["street"]] == ["ECBSPF_HICP_NY", "ECBSPF_HICP_LR"]
+    assert "street_global" in dk.DESK_BY_ID["global_macro"].blocks
