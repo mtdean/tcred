@@ -389,6 +389,24 @@ street_feeds:
     category: macro
     health_check: true
 
+  # Added after a feed-and-terms check on 2026-12-31 (no clause against
+  # automated reading; personal use allowed). ING carries excerpts; the two
+  # podcasts carry show notes, not transcripts.
+  - name: "ING Think"
+    url: "https://think.ing.com/rss/"
+    category: macro
+    health_check: true
+
+  - name: "Guggenheim: Macro Markets"
+    url: "https://feeds.captivate.fm/tbtahqp6sp3tresiqm4bzf/"
+    category: credit
+    health_check: true
+
+  - name: "Scotiabank: Perspectives"
+    url: "https://feeds.megaphone.fm/scotiabankperspectives"
+    category: macro
+    health_check: true
+
   # Private-market valuations: the monthly Lincoln Private Market Index.
   - name: "Lincoln International"
     url: "https://www.lincolninternational.com/feed/"

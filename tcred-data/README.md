@@ -74,14 +74,15 @@ into `data/backups/monitor-YYYY-MM-DD.db`, keeping 14 days. `tcred-data action b
 `config/feeds.yaml` has a third feed list, `street_feeds`: published research and house views from
 banks, asset managers and credit managers (Morgan Stanley's daily research podcast with full
 transcripts, Goldman Sachs Exchanges, RBC Economics, Lincoln International, Loomis Sayles, Flat Rock
-Global). They ride the ordinary `feeds` job (same scoring, summaries
+Global, ING Think, Guggenheim's Macro Markets podcast, Scotiabank's Perspectives podcast). They ride the ordinary `feeds` job (same scoring, summaries
 and de-duplication) but are stored with `source_type = 'street'`, which is what the dashboard's desks
 key on to read them over days and weeks rather than the 36-hour news window. Two things differ from
 other feeds: a podcast entry with no page link is identified by its audio address, and its body is
 taken from the description when that is where the transcript sits. Only public syndication feeds are
 listed, each checked for items, against robots.txt, and against the site's terms of use (read
 2026-12-31). Left out because their terms bar automated access: Bridgewater, Churchill (whose
-robots.txt also disallows its feed), Angel Oak, BlackRock, KKR and TD Economics. Not read, so not
+robots.txt also disallows its feed), Angel Oak, BlackRock, KKR and TD Economics. A second check on 2026-12-31 ruled out Apollo, Blue Owl, dv01,
+Morningstar DBRS and Janus Henderson (terms bar automated access) and Ares (robots.txt). Not read, so not
 ingested: Goldman Sachs Insights (the site refuses scripted requests). Before adding a house, read its
 terms for a clause on robots, spiders or automated access.
 
