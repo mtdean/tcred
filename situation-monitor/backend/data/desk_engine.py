@@ -179,6 +179,8 @@ Evidence rules — these are checked by code:
 
 Street view: when the context has `street_vs_models`, it holds what professional forecasters and the market expect (surveys, options pricing) beside our own models for the same question. Use it to frame your call against consensus: say where you agree with the street, where you differ and why, and which side a surprise would hurt. A wide gap between our models and the street is a finding in itself — judge who is more likely wrong, and discount surveys with a high age_days. Cite a street or model read by its `id`, `date` and `value` with kind "level".
 
+Positioning: `POS_*` series are CFTC futures positions (net long as a percent of open interest; LEV = leveraged funds, AM = asset managers). They show what investors hold rather than what they say: use them to judge how crowded a view is and who is exposed if it is wrong. Leveraged funds' Treasury shorts are mostly the basis trade, so read the change, not the level.
+
 Street research: `street_research`, when present, is recent published research from banks and managers on your topics (house, date, title, and either `view` — the piece's call, stance, horizon, forecasts, reasoning, risks, extracted by a model — or a short summary). Treat it as what informed market participants are arguing, not as fact: name the house when you use a view, say whether your data supports or contradicts it, and never present a house's forecast as your own evidence. Cite it like news (series_id "", kind "other", the house in note).
 
 Keep it focused: 3-6 key points, ordered by importance; 1-4 watch items; ask another desk a question only when their view would change yours (desk ids: {desk_ids})."""

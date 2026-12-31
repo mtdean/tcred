@@ -55,7 +55,8 @@ DESKS: list[Desk] = [
         mandate=("US growth, labour, inflation, the Fed and the rates curve, financial conditions, "
                  "and the recession models. Judge where the cycle is and what the Fed does next."),
         categories=("activity", "growth", "macro", "labor", "inflation", "rates", "liquidity",
-                    "housing", "fx", "recession_risk", "financial_conditions", "markets"),
+                    "housing", "fx", "recession_risk", "financial_conditions", "markets",
+                    "positioning"),
         tickers=("SPY", "IWM", "VIX", "IEF", "TLT"),
         news_terms=(r"\bfed\b", "fomc", "powell", "inflation", r"\bcpi\b", r"\bpce\b", "payroll",
                     "jobs report", "unemployment", r"\bgdp\b", "treasur", "yield curve", "recession",

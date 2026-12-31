@@ -68,6 +68,7 @@ _SPF = "Survey of Professional Forecasters, median"
 _MPT = "SOFR options, market-implied mean"
 _BOT = "macrobot ensemble"
 _ECB = "ECB survey of professional forecasters, mean"
+_BOE = "Bank of England market participants survey, median"
 _SEP = "FOMC participants' own median projection (year-end nearest 12 months ahead)"
 
 TOPICS: tuple[Topic, ...] = (
@@ -182,6 +183,20 @@ TOPICS: tuple[Topic, ...] = (
         street=(Read("ECBSPF_UNEMP_NY", _ECB + ", next calendar year"),
                 Read("ECBSPF_UNEMP_CY", _ECB + ", this calendar year"),
                 Read("ECBSPF_UNEMP_LR", _ECB + ", longer term")),
+        model=(), desks=("global_macro",), gap=False,
+    ),
+    Topic(
+        "uk_bank_rate", "UK Bank Rate: market participants' expectations", "%",
+        street=(Read("BOEMPS_BANKRATE_1Y", _BOE + ", one year ahead",
+                     band=("BOEMPS_BANKRATE_1Y_P25", "BOEMPS_BANKRATE_1Y_P75")),
+                Read("BOEMPS_BANKRATE_2Y", _BOE + ", two years ahead",
+                     band=("BOEMPS_BANKRATE_2Y_P25", "BOEMPS_BANKRATE_2Y_P75"))),
+        model=(), desks=("global_macro",), gap=False,
+    ),
+    Topic(
+        "uk_inflation", "UK CPI inflation: market participants' expectations", "%",
+        street=(Read("BOEMPS_CPI_1Y", _BOE + ", one year ahead", band=("BOEMPS_CPI_1Y_P25", "BOEMPS_CPI_1Y_P75")),
+                Read("BOEMPS_CPI_2Y", _BOE + ", two years ahead", band=("BOEMPS_CPI_2Y_P25", "BOEMPS_CPI_2Y_P75"))),
         model=(), desks=("global_macro",), gap=False,
     ),
 )

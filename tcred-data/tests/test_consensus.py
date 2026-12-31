@@ -285,3 +285,54 @@ class TestEcbForecasterSurvey:
         assert consensus.fetch_ecb_spf() == 5
         assert consensus.fetch_ecb_spf() == 5
         assert starts[0] == "2000" and starts[1] != "2000"
+
+
+class TestBankOfEnglandSurvey:
+    @staticmethod
+    def _book(with_cpi=True):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Q1a"
+        ws.append(["Question 1a: Bank Rate"])
+        ws.append([None, "25th percentile", "50th percentile", "75th percentile", "Number of responses"])
+        ws.append(["4 February 2027 MPC", 4.25, 4.25, 4.25, 80])
+        ws.append(["One year ahead (November 2027 MPC)", 4, 4.25, 4.5, 80])
+        ws.append(["Two years ahead (Nov 2028)", 3.25, 3.5, 3.75, 78])
+        if with_cpi:
+            ws2 = wb.create_sheet("Q2a")
+            ws2.append([None, "25th percentile", "50th percentile", "75th percentile", "Number of responses"])
+            ws2.append(["One year ahead", 2.5, 3, 3.3, 73])
+            ws2.append(["Five years ahead", 2, 2, 2.4, 70])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    def test_reads_the_year_ahead_quartiles(self):
+        got = {p[0]: p[3] for p in consensus.parse_boe_mps(self._book(), "2026-11-01")}
+        assert got == {"BOEMPS_BANKRATE_1Y": 4.25, "BOEMPS_BANKRATE_1Y_P25": 4.0, "BOEMPS_BANKRATE_1Y_P75": 4.5,
+                       "BOEMPS_BANKRATE_2Y": 3.5, "BOEMPS_BANKRATE_2Y_P25": 3.25, "BOEMPS_BANKRATE_2Y_P75": 3.75,
+                       "BOEMPS_CPI_1Y": 3.0, "BOEMPS_CPI_1Y_P25": 2.5, "BOEMPS_CPI_1Y_P75": 3.3}
+
+    def test_fetch_tries_each_month_once_and_skips_missing_ones(self, fresh_db, monkeypatch):
+        from datetime import date
+        book = self._book()
+        asked = []
+
+        class Resp:
+            def __init__(self, ok):
+                self.status_code = 200 if ok else 302
+                self.headers = {"content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"} if ok else {}
+                self.content = book
+
+        def fake_get(url, headers=None, timeout=None, allow_redirects=True):
+            asked.append(url)
+            assert allow_redirects is False
+            return Resp("november-2026" in url or "february-2026" in url)
+
+        monkeypatch.setattr(consensus.requests, "get", fake_get)
+        assert consensus.fetch_boe_mps(date(2026, 12, 31), sleep=lambda s: None) == 18
+        assert len(asked) == 24
+        assert _series("BOEMPS_CPI_1Y") == [("2026-02-01", 3.0), ("2026-11-01", 3.0)]
+        asked.clear()
+        assert consensus.fetch_boe_mps(date(2026, 12, 31), sleep=lambda s: None) == 0
+        assert len(asked) == 2 and all("november" not in u for u in asked)   # December and October retried

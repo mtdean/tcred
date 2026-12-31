@@ -479,3 +479,17 @@ def test_global_desk_gets_the_euro_area_forecaster_reads(fresh_db):
     assert [t["topic"] for t in v["topics"]] == ["ea_inflation"]
     assert [r["id"] for r in v["topics"][0]["street"]] == ["ECBSPF_HICP_NY", "ECBSPF_HICP_LR"]
     assert "street_global" in dk.DESK_BY_ID["global_macro"].blocks
+
+
+def test_uk_survey_reads_carry_their_middle_half(fresh_db):
+    _put("BOEMPS_BANKRATE_1Y", "2026-11-01", 4.25)
+    _put("BOEMPS_BANKRATE_1Y_P25", "2026-11-01", 4.0)
+    _put("BOEMPS_BANKRATE_1Y_P75", "2026-11-01", 4.5)
+    from data.consensus import street_vs_models
+    t = street_vs_models("global_macro")["topics"]
+    assert [x["topic"] for x in t] == ["uk_bank_rate"]
+    assert t[0]["street"][0]["middle_half"] == [4.0, 4.5]
+
+
+def test_us_macro_desk_reads_positioning():
+    assert "positioning" in dk.DESK_BY_ID["us_macro"].categories

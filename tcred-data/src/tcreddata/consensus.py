@@ -547,6 +547,96 @@ def fetch_ecb_spf() -> int:
     return n
 
 
+# ── Bank of England Market Participants Survey (UK) ──────────────────────────
+#
+# The UK counterpart of the New York Fed survey: before each MPC meeting the
+# Bank asks market participants for their Bank Rate and CPI inflation
+# expectations and publishes the quartiles in one workbook per survey, named
+# for the month of the meeting. Sheet Q1a is Bank Rate, Q2a is CPI inflation;
+# both have "One year ahead" and "Two years ahead" rows. Stored as
+# BOEMPS_<BANKRATE|CPI>_<1Y|2Y> (median) with _P25 / _P75, dated the first
+# day of the survey's month. There is no index to read, so each month's
+# address is simply tried (eight surveys a year; a missing month redirects).
+
+BOE_MPS_URL = ("https://www.bankofengland.co.uk/-/media/boe/files/markets/market-intelligence/survey/"
+               "{year}/market-participants-survey-results-{month}-{year}.xlsx")
+_BOE_DONE_KEY = "consensus_boe_files"
+_BOE_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august",
+               "september", "october", "november", "december")
+_BOE_SHEETS = {"Q1a": ("BANKRATE", "Bank Rate"), "Q2a": ("CPI", "CPI inflation")}
+_BOE_ROWS = {"one year ahead": "1Y", "two years ahead": "2Y"}
+_BOE_STATS = (("", "median"), ("_P25", "25th percentile"), ("_P75", "75th percentile"))
+_BOE_BACKFILL_MONTHS = 24
+_BOE_PAUSE = 3
+
+
+def parse_boe_mps(xlsx: bytes, day: str) -> list[tuple]:
+    """One survey workbook → points dated `day`."""
+    import openpyxl
+    wb = openpyxl.load_workbook(io.BytesIO(xlsx), data_only=True)
+    points = []
+    for sheet, (key, name) in _BOE_SHEETS.items():
+        if sheet not in wb.sheetnames:
+            continue
+        cols: dict[str, int] = {}
+        for row in wb[sheet].iter_rows(values_only=True):
+            cells = ["" if c is None else str(c).strip() for c in row]
+            lowered = [c.lower() for c in cells]
+            if not cols and "50th percentile" in lowered:
+                cols = {"": lowered.index("50th percentile")}
+                for suffix, text in (("_P25", "25th percentile"), ("_P75", "75th percentile")):
+                    if text in lowered:
+                        cols[suffix] = lowered.index(text)
+                continue
+            label = next((c.lower() for c in cells if c), "")
+            h = next((v for k, v in _BOE_ROWS.items() if label.startswith(k)), None)
+            if not cols or h is None:
+                continue
+            for suffix, stat in _BOE_STATS:
+                v = _num(row[cols[suffix]]) if suffix in cols and cols[suffix] < len(row) else None
+                if v is not None and -5 <= v <= 30:
+                    points.append((f"BOEMPS_{key}_{h}{suffix}",
+                                   f"Bank of England market survey: {name} {h[0]} year{'s' if h[0] != '1' else ''} "
+                                   f"ahead, {stat} (%)", day, v))
+    return points
+
+
+def _boe_months(today: date, n: int) -> list[tuple[int, int]]:
+    out, y, m = [], today.year, today.month
+    for _ in range(n):
+        out.append((y, m))
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    return out
+
+
+def fetch_boe_mps(today: Optional[date] = None, sleep=None) -> int:
+    import time
+    sleep = sleep or time.sleep
+    today = today or datetime.now(timezone.utc).date()
+    done = set((get_meta(_BOE_DONE_KEY) or "").split(",")) - {""}
+    months = _boe_months(today, 3 if done else _BOE_BACKFILL_MONTHS)
+    n = tried = 0
+    for year, month in months:
+        tag = f"{year}-{month:02d}"
+        if tag in done:
+            continue
+        if tried:
+            sleep(_BOE_PAUSE)
+        tried += 1
+        resp = requests.get(BOE_MPS_URL.format(year=year, month=_BOE_MONTHS[month - 1]), headers=HEADERS,
+                            timeout=_TIMEOUT, allow_redirects=False)
+        if resp.status_code != 200 or "spreadsheet" not in resp.headers.get("content-type", ""):
+            continue  # no survey that month (or not published yet)
+        points = parse_boe_mps(resp.content, f"{tag}-01")
+        if not points:
+            raise RuntimeError(f"Bank of England survey {tag}: nothing parsed (layout changed?)")
+        n += _store(points)
+        done.add(tag)
+    set_meta(_BOE_DONE_KEY, ",".join(sorted(done)))
+    logger.info("Bank of England survey: %d rows", n)
+    return n
+
+
 # Registered with the scheduler via tcreddata/sources.py (BUILTIN_MODULES).
 SOURCES = [
     Source(
@@ -588,5 +678,13 @@ SOURCES = [
         every_hours=168,
         description="Mean euro-area forecasts for inflation, growth and unemployment from the ECB's "
                     "quarterly forecaster survey (ECB Data Portal).",
+    ),
+    Source(
+        id="boe_mps",
+        label="Bank of England Market Participants Survey (UK)",
+        fetch=fetch_boe_mps,
+        every_hours=24,
+        description="Market participants' Bank Rate and CPI inflation expectations one and two years "
+                    "ahead, quartiles, from the workbook the Bank publishes with each MPC meeting.",
     ),
 ]

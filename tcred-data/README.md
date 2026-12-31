@@ -55,6 +55,8 @@ Interval jobs, so a Mac that slept just runs them late. Cadences in `config/data
 | `house_views` | 2 h | reads street research through `claude -p` and stores each piece's view as JSON (below) |
 | `fed_sep` | 24 h | the Fed's own median projections, dated by release (street consensus, below) |
 | `ecb_spf` | 7 d | ECB forecaster survey for the euro area (street consensus, below) |
+| `boe_mps` | 24 h | Bank of England market participants survey (street consensus, below) |
+| `cftc_positioning` | 24 h | CFTC futures positioning of leveraged funds and asset managers (below) |
 
 **History.** Scheduled EDGAR jobs only look back a few weeks. `scripts/backfill_history.sh [abs|pricing|bdc]`
 pulls the full history (30–90 min); each step is safe to re-run.
@@ -132,6 +134,12 @@ from the ECB Data Portal (dataflow `SPF`, one request), stored as
 `ECBSPF_<HICP|RGDP|UNEMP>_<CY|NY|LR>` from 2000 and dated the first day of the survey quarter's
 second month. The dashboard's global desk reads them.
 
+`boe_mps` is the UK one: the Bank of England's Market Participants Survey, one workbook per MPC
+meeting, giving quartiles for Bank Rate and CPI inflation one and two years ahead
+(`BOEMPS_<BANKRATE|CPI>_<1Y|2Y>` with `_P25`/`_P75`, dated the first of the survey's month). The Bank
+publishes no list of files, so the job tries each month's address: two years back on the first run,
+then the last three months (months already read are in `meta` under `consensus_boe_files`).
+
 Not available to a script (each refuses automated requests, so none is ingested): Fannie Mae's and
 the Mortgage Bankers Association's housing forecasts, and the IMF's DataMapper API. Kalshi's prediction-market API answers without a key, but its developer agreement limits the API to a member's own trading and forbids storing the data for anything else, so the recession-odds job that briefly existed was removed.
 
@@ -144,6 +152,15 @@ the Mortgage Bankers Association's housing forecasts, and the IMF's DataMapper A
 - The NY Fed job reads every file on the survey page the first time, then only new ones (the list of
   files already read is in `meta` under `consensus_sme_files`). Older surveys did not ask every
   question, so some series (10-year yield, the annual outlook questions) have gaps.
+
+## Positioning
+
+`positioning.py` (job `cftc_positioning`, daily; the data is weekly) reads the CFTC's Traders in
+Financial Futures report from the CFTC's own public API and stores, for ten contracts (SOFR, fed
+funds, 2/5/10-year and bond Treasuries, S&P 500, VIX, euro, yen), the net position of leveraged funds
+and of asset managers as a percent of open interest: `POS_<MKT>_<LEV|AM>_NET_PCT`, category
+`positioning`, from 2015, dated the report's Tuesday. Positive is net long. Leveraged funds' Treasury
+shorts are mostly the basis trade, so the change says more than the level.
 
 ## Private credit benchmarks
 

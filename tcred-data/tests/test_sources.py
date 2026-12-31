@@ -34,7 +34,7 @@ class TestBuiltins:
             "manheim", "cfpb", "trace", "sce", "sba", "nfib",
             "philly_cards", "fdic", "fdic_rates", "kcfed_sbls", "edgar_distress",
             "global_macro", "global_europe", "afme_securitisation", "global_apac", "global_latam",
-            "spf", "nyfed_sme", "fed_mpt", "fed_sep", "ecb_spf", "pcdi", "oaktree", "house_views",
+            "spf", "nyfed_sme", "fed_mpt", "fed_sep", "ecb_spf", "boe_mps", "pcdi", "oaktree", "house_views", "cftc_positioning",
         ]
         assert all(s.origin == "builtin" for s in found)
         cadence = {s.id: s.every_hours for s in found}
@@ -42,7 +42,7 @@ class TestBuiltins:
             "manheim": 24, "cfpb": 24, "trace": 12, "sce": 168, "sba": 168, "nfib": 168,
             "philly_cards": 168, "fdic": 168, "fdic_rates": 168, "kcfed_sbls": 168,
             "edgar_distress": 24, "global_macro": 24, "global_europe": 24, "afme_securitisation": 168, "global_apac": 24, "global_latam": 24,
-            "spf": 168, "nyfed_sme": 24, "fed_mpt": 24, "pcdi": 168, "oaktree": 24, "house_views": 2, "fed_sep": 24, "ecb_spf": 168,
+            "spf": 168, "nyfed_sme": 24, "fed_mpt": 24, "pcdi": 168, "oaktree": 24, "house_views": 2, "cftc_positioning": 24, "fed_sep": 24, "ecb_spf": 168, "boe_mps": 24,
         }
 
     def test_builtin_import_failure_is_logged_not_raised(self, caplog, tmp_path):
