@@ -141,7 +141,6 @@ TOPICS: tuple[Topic, ...] = (
         "recession", "Recession odds", "%",
         street=(Read("SME_US_RECESSION_6M", _SME + ": US in recession 6 months from now",
                      band=("SME_US_RECESSION_6M_P25", "SME_US_RECESSION_6M_P75")),
-                Read("PM_US_RECESSION_NY", "prediction market (Kalshi): a recession starts next calendar year"),
                 Read("SPF_RECESS_Q1", "Survey of Professional Forecasters, mean: GDP falls next quarter"),
                 Read("SPF_RECESS_Q4", "Survey of Professional Forecasters, mean: GDP falls four quarters ahead")),
         model=(Read("MACRO_ENS_RECESSION_PROB_12M_12M", _BOT + ": recession within 12 months", convert=_pct),

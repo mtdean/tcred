@@ -214,30 +214,6 @@ class TestMpt:
         assert _series("MPT_SOFR_12M") == [("2026-12-24", 4.75), ("2026-12-28", 4.75)]
 
 
-# ── Prediction markets ───────────────────────────────────────────────────────
-
-class TestPredictionMarkets:
-    def test_tight_quote_uses_midpoint_wide_quote_uses_last_trade(self):
-        tight = {"yes_bid_dollars": "0.2900", "yes_ask_dollars": "0.3000", "last_price_dollars": "0.4000"}
-        wide = {"yes_bid_dollars": "0.0600", "yes_ask_dollars": "0.7900", "last_price_dollars": "0.7600"}
-        assert consensus.kalshi_probability(tight) == pytest.approx(29.5)
-        assert consensus.kalshi_probability(wide) == pytest.approx(76.0)
-        assert consensus.kalshi_probability({}) is None
-
-    def test_recession_markets_map_to_this_year_and_next(self):
-        from datetime import date
-        payload = {"markets": [
-            {"event_ticker": "KXRECSSNBER-26", "yes_bid_dollars": "0.0000", "yes_ask_dollars": "0.0100",
-             "last_price_dollars": "0.0100"},
-            {"event_ticker": "KXRECSSNBER-27", "yes_bid_dollars": "0.2900", "yes_ask_dollars": "0.3000",
-             "last_price_dollars": "0.3000"},
-            {"event_ticker": "KXRECSSNBER-29", "last_price_dollars": "0.5"},
-        ]}
-        pts = _as_dict(consensus.parse_kalshi_recession(payload, date(2026, 12, 31)))
-        assert pts == {("PM_US_RECESSION_CY", "2026-12-31"): pytest.approx(0.5),
-                       ("PM_US_RECESSION_NY", "2026-12-31"): pytest.approx(29.5)}
-
-
 class TestFedProjections:
     def test_points_are_dated_by_release_and_pick_the_right_years(self):
         by_year = {2026: 4.1, 2027: 4.6, 2028: 4.1}

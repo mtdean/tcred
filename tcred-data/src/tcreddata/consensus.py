@@ -17,10 +17,6 @@ them with macrobot's own forecasts:
              distribution of three-month average SOFR implied by CME options,
              about 3 and 12 months ahead, plus the implied odds of a rate
              above / below today's target range.
-  prediction_markets
-             Kalshi's public market-data API (no key): the traded odds that
-             a US recession starts this calendar year / next. One point a
-             day from the day the job first runs (no backfill).
 
 Dating. A point's date is when the view was GIVEN, never the period it is
 about: SPF = the 15th of the survey quarter's middle month (forecasts are
@@ -398,52 +394,6 @@ def fetch_mpt() -> int:
     return n
 
 
-# ── Prediction markets (Kalshi) ──────────────────────────────────────────────
-
-KALSHI_MARKETS_URL = "https://api.elections.kalshi.com/trade-api/v2/markets"
-_KALSHI_MAX_SPREAD = 0.10   # wider than this, the quote says little: use the last trade
-
-
-def _dollars(v) -> Optional[float]:
-    x = _num(v)
-    return x if x is not None and 0 <= x <= 1 else None
-
-
-def kalshi_probability(market: dict) -> Optional[float]:
-    """A binary market's implied probability in percent: the bid/ask midpoint
-    when the market is quoted tightly, else the last trade."""
-    bid, ask = _dollars(market.get("yes_bid_dollars")), _dollars(market.get("yes_ask_dollars"))
-    last = _dollars(market.get("last_price_dollars"))
-    if bid is not None and ask is not None and 0 < ask and ask - bid <= _KALSHI_MAX_SPREAD:
-        return (bid + ask) / 2 * 100
-    return last * 100 if last is not None else None
-
-
-def parse_kalshi_recession(payload: dict, today: date) -> list[tuple]:
-    by_event = {m.get("event_ticker"): m for m in payload.get("markets", [])}
-    out = []
-    for hz, year, word in (("CY", today.year, "this year"), ("NY", today.year + 1, "next year")):
-        m = by_event.get(f"KXRECSSNBER-{year % 100:02d}")
-        if m is None:
-            continue
-        out.append((f"PM_US_RECESSION_{hz}",
-                    f"Prediction market (Kalshi): odds a US recession starts {word} (%)",
-                    today.isoformat(), kalshi_probability(m)))
-    return out
-
-
-def fetch_prediction_markets() -> int:
-    resp = requests.get(KALSHI_MARKETS_URL, headers=HEADERS, timeout=_TIMEOUT,
-                        params={"series_ticker": "KXRECSSNBER", "limit": 100})
-    resp.raise_for_status()
-    points = parse_kalshi_recession(resp.json(), datetime.now(timezone.utc).date())
-    if not points:
-        raise RuntimeError("Kalshi: no recession market found (ticker change?)")
-    n = _store(points)
-    logger.info("Prediction markets: %d rows", n)
-    return n
-
-
 # ── FOMC Summary of Economic Projections ─────────────────────────────────────
 #
 # The Fed's own forecast: the median of committee participants' projections,
@@ -622,13 +572,6 @@ SOURCES = [
         every_hours=24,
         description="SOFR-options-implied rate distribution about 3 and 12 months ahead, "
                     "with the odds of a rate above or below today's target (daily, 2023+).",
-    ),
-    Source(
-        id="prediction_markets",
-        label="Prediction-market recession odds",
-        fetch=fetch_prediction_markets,
-        every_hours=24,
-        description="Kalshi traded odds that a US recession starts this year / next (daily from first run).",
     ),
     Source(
         id="fed_sep",

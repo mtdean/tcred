@@ -238,6 +238,20 @@ newsletter_feeds:
     platform: custom
     health_check: true
 
+  # Official-sector research (terms read 2026-12-31: BIS allows non-commercial
+  # reuse; Bank Underground is the Bank of England staff blog, feed offered).
+  - name: "BIS Research"
+    url: "https://www.bis.org/doclist/bis_fsi_publs.rss"
+    category: macro
+    platform: custom
+    health_check: true
+
+  - name: "Bank Underground (Bank of England)"
+    url: "https://bankunderground.co.uk/feed/"
+    category: macro
+    platform: custom
+    health_check: true
+
   - name: "Calculated Risk"
     url: "https://feeds2.feedburner.com/CalculatedRisk"
     category: macro

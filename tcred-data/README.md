@@ -49,7 +49,7 @@ Interval jobs, so a Mac that slept just runs them late. Cadences in `config/data
 | `article_dedup` | 30 min | near-duplicate story clusters |
 | `backup` | 24 h | store snapshot (below) |
 | plugin sources | their own | `manheim`, `cfpb`, `trace`, `sce`, `sba`, `nfib`, `corpcredit`, …: `tcred-data jobs` lists them |
-| `spf`, `nyfed_sme`, `fed_mpt`, `prediction_markets` | 7 d / 24 h / 24 h / 24 h | street consensus (below) |
+| `spf`, `nyfed_sme`, `fed_mpt` | 7 d / 24 h / 24 h | street consensus (below) |
 | `pcdi` | 7 d | Proskauer private credit default index (below) |
 | `oaktree` | 24 h | Oaktree memos and market commentary, as street research articles (below) |
 | `house_views` | 2 h | reads street research through `claude -p` and stores each piece's view as JSON (below) |
@@ -112,14 +112,13 @@ A piece that argues nothing is stored as `{"is_view": false}` and the desks skip
 
 `consensus.py` stores what forecasters and the market expect as ordinary series (category
 `consensus`), so the dashboard's desks can set them beside macrobot's forecasts
-(`situation-monitor/backend/data/consensus.py`). All four sources are free and need no key.
+(`situation-monitor/backend/data/consensus.py`). The sources are free; only `fed_sep` needs a key (FRED).
 
 | job | source | series | history |
 |---|---|---|---|
 | `spf` | Philadelphia Fed Survey of Professional Forecasters (`medianlevel.xlsx`, `prob.xlsx`) | `SPF_<VAR>_Q0/Q1/Q4`: growth, unemployment, CPI, core PCE, bill, 10-year, Baa yield, Baa-Treasury spread, probability GDP falls | quarterly, 1968+ |
 | `nyfed_sme` | New York Fed Survey of Market Expectations (one tidy xlsx per FOMC meeting) | `SME_FFR_3M/12M/LR`, `SME_UST10Y_*`, `SME_RGDP/UNEMP/COREPCE_CY/NY`, `SME_*_RECESSION_*`, each with `_P25` / `_P75` | per meeting, Jul 2023+ |
 | `fed_mpt` | Atlanta Fed Market Probability Tracker (SOFR options) | `MPT_SOFR_3M/12M` mean, `_P25`, `_P75`, `_PROB_HIKE`, `_PROB_CUT` | daily, Mar 2023+ |
-| `prediction_markets` | Kalshi public market-data API (no key) | `PM_US_RECESSION_CY/NY`: traded odds a US recession starts this year / next (bid/ask midpoint when the quote is within 10 points, else last trade) | daily from first run |
 
 `fed_sep` adds the FOMC's Summary of Economic Projections medians from FRED (needs `FRED_API_KEY`):
 `SEP_<FFR|RGDP|UNEMP|PCE|COREPCE>_<CY|NY|12M|LR>`. FRED dates these by the year the projection is
@@ -134,7 +133,7 @@ from the ECB Data Portal (dataflow `SPF`, one request), stored as
 second month. The dashboard's global desk reads them.
 
 Not available to a script (each refuses automated requests, so none is ingested): Fannie Mae's and
-the Mortgage Bankers Association's housing forecasts, and the IMF's DataMapper API.
+the Mortgage Bankers Association's housing forecasts, and the IMF's DataMapper API. Kalshi's prediction-market API answers without a key, but its developer agreement limits the API to a member's own trading and forbids storing the data for anything else, so the recession-odds job that briefly existed was removed.
 
 - **A point's date is when the view was given**, not the period it is about: the SPF is dated the
   15th of the survey quarter's middle month, the NY Fed survey its response deadline, the tracker
