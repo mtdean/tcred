@@ -982,6 +982,15 @@ def get_desk_run(run_id: str):
     return run
 
 
+# ── STREET CONSENSUS VS OUR MODELS (data/consensus.py) ─────
+@router.get("/consensus")
+def get_consensus(desk: Optional[str] = Query(default=None, pattern="^[a-z_]{2,20}$")):
+    """What forecasters and the market expect beside macrobot's forecasts, topic by topic
+    (optionally only the topics one desk reads)."""
+    from data.consensus import street_vs_models
+    return street_vs_models(desk)
+
+
 # ── GLOBAL CREDIT CYCLE (BIS + OECD, Global tab) ───────────
 @router.get("/global/overview")
 def get_global_overview_route():

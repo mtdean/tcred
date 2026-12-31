@@ -49,6 +49,8 @@ Interval jobs, so a Mac that slept just runs them late. Cadences in `config/data
 | `article_dedup` | 30 min | near-duplicate story clusters |
 | `backup` | 24 h | store snapshot (below) |
 | plugin sources | their own | `manheim`, `cfpb`, `trace`, `sce`, `sba`, `nfib`, `corpcredit`, …: `tcred-data jobs` lists them |
+| `spf`, `nyfed_sme`, `fed_mpt`, `prediction_markets` | 7 d / 24 h / 24 h / 24 h | street consensus (below) |
+| `pcdi` | 7 d | Proskauer private credit default index (below) |
 
 **History.** Scheduled EDGAR jobs only look back a few weeks. `scripts/backfill_history.sh [abs|pricing|bdc]`
 pulls the full history (30–90 min); each step is safe to re-run.
@@ -59,6 +61,53 @@ it and moves it to `data/sifma_drops/parsed/`.
 
 **Backups.** `backup` snapshots the store with SQLite's online backup (safe while both services run)
 into `data/backups/monitor-YYYY-MM-DD.db`, keeping 14 days. `tcred-data action backup_run` takes one now.
+
+## Street research feeds
+
+`config/feeds.yaml` has a third feed list, `street_feeds`: published research and house views from
+banks, asset managers and credit managers (Morgan Stanley's daily research podcast with full
+transcripts, Goldman Sachs Exchanges, RBC Economics, Bridgewater, Lincoln International, Loomis Sayles,
+Churchill, Flat Rock Global, Angel Oak). They ride the ordinary `feeds` job (same scoring, summaries
+and de-duplication) but are stored with `source_type = 'street'`, which is what the dashboard's desks
+key on to read them over days and weeks rather than the 36-hour news window. Two things differ from
+other feeds: a podcast entry with no page link is identified by its audio address, and its body is
+taken from the description when that is where the transcript sits. Only public syndication feeds are
+listed, each checked for items and against robots.txt when added; houses that publish only as web
+pages (Goldman Insights, BofA Institute, BlackRock, Oaktree, KKR) are not ingested.
+
+## Street consensus
+
+`consensus.py` stores what forecasters and the market expect as ordinary series (category
+`consensus`), so the dashboard's desks can set them beside macrobot's forecasts
+(`situation-monitor/backend/data/consensus.py`). All four sources are free and need no key.
+
+| job | source | series | history |
+|---|---|---|---|
+| `spf` | Philadelphia Fed Survey of Professional Forecasters (`medianlevel.xlsx`, `prob.xlsx`) | `SPF_<VAR>_Q0/Q1/Q4`: growth, unemployment, CPI, core PCE, bill, 10-year, Baa yield, Baa-Treasury spread, probability GDP falls | quarterly, 1968+ |
+| `nyfed_sme` | New York Fed Survey of Market Expectations (one tidy xlsx per FOMC meeting) | `SME_FFR_3M/12M/LR`, `SME_UST10Y_*`, `SME_RGDP/UNEMP/COREPCE_CY/NY`, `SME_*_RECESSION_*`, each with `_P25` / `_P75` | per meeting, Jul 2023+ |
+| `fed_mpt` | Atlanta Fed Market Probability Tracker (SOFR options) | `MPT_SOFR_3M/12M` mean, `_P25`, `_P75`, `_PROB_HIKE`, `_PROB_CUT` | daily, Mar 2023+ |
+| `prediction_markets` | Kalshi public market-data API (no key) | `PM_US_RECESSION_CY/NY`: traded odds a US recession starts this year / next (bid/ask midpoint when the quote is within 10 points, else last trade) | daily from first run |
+
+- **A point's date is when the view was given**, not the period it is about: the SPF is dated the
+  15th of the survey quarter's middle month, the NY Fed survey its response deadline, the tracker
+  the trading day. The horizon is in the series id (`Q4` = four quarters ahead, `12M`, `NY` = Q4 of
+  next year, `LR` = longer run).
+- **Everything is in percent.** SPF growth is computed from the median GDP level path and
+  annualised; the NY Fed file's fractions and the tracker's basis points are converted.
+- The NY Fed job reads every file on the survey page the first time, then only new ones (the list of
+  files already read is in `meta` under `consensus_sme_files`). Older surveys did not ask every
+  question, so some series (10-year yield, the annual outlook questions) have gaps.
+
+## Private credit benchmarks
+
+`private_credit.py` (job `pcdi`, weekly) turns the Proskauer Private Credit Default Index into a
+series, `PCDI_DEFAULT_RATE` (category `private_credit`, quarterly, dated the first day of the quarter
+covered). Only the headline rate is public; the full report goes to the firm's clients. There is no
+feed and every release has its own address, so releases are found through the site's sitemap and each
+is read once (`meta` key `pcdi_pages`). The rate is taken from the release's address when it carries
+one and the text states the same figure, else from the first stated "default rate of X%". Quarters
+with no release page of their own are filled from the comparison a later release quotes ("from 2.51%
+in Q2 2026", read only from the text before the borrower-size breakdown) and never overwrite a release. The 2020 releases carry no date and are skipped.
 
 ## BDC data
 

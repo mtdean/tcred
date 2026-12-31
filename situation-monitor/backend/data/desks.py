@@ -60,7 +60,7 @@ DESKS: list[Desk] = [
         news_terms=(r"\bfed\b", "fomc", "powell", "inflation", r"\bcpi\b", r"\bpce\b", "payroll",
                     "jobs report", "unemployment", r"\bgdp\b", "treasur", "yield curve", "recession",
                     "rate cut", "rate hike", "jobless", "retail sales", "ism ", "tariff"),
-        blocks=("recession_models",),
+        blocks=("recession_models", "street_us_macro"),
         tools=("get_indicator_history", "get_market_history", "search_articles"),
     ),
     Desk(
@@ -70,14 +70,15 @@ DESKS: list[Desk] = [
                  "standards and C&I credit, private credit/BDC marks and non-accruals, defaults and "
                  "bankruptcies, CLOs, small-business credit. Judge where the default cycle is heading."),
         categories=("credit", "spreads", "corporate_credit", "edgar_distress", "lending",
-                    "h8_bank_credit", "kcfed_sbls", "small_business", "sba", "nfib"),
+                    "h8_bank_credit", "kcfed_sbls", "small_business", "sba", "nfib", "private_credit"),
         series_prefixes=("CC_",),
         tickers=("HYG", "JNK", "LQD", "BKLN", "JBBB", "CLOA"),
         news_terms=("high.yield", "junk", "leveraged loan", "private credit", r"\bbdc", "direct lend",
                     "default", "bankrupt", "chapter 11", "distress", "downgrade", "credit spread",
                     "investment.grade", r"\bclo\b", "covenant", "restructur", "non-?accrual",
                     "small business", "c&i loan"),
-        blocks=("scorecard_leveraged", "scorecard_smb", "bdc_state", "bdc_sectors", "clo_proxy"),
+        blocks=("scorecard_leveraged", "scorecard_smb", "bdc_state", "bdc_sectors", "clo_proxy",
+                "street_credit"),
         tools=("get_indicator_history", "get_bdc_summary", "get_sector_trend", "get_recent_filings",
                "get_market_history", "search_articles"),
         event_kinds=("bdc_filing",),
@@ -95,7 +96,7 @@ DESKS: list[Desk] = [
         news_terms=("consumer", "household", "credit card", "auto loan", "car loan", "student loan",
                     "delinquen", "charge.off", r"\bbnpl\b", "buy now", "subprime", "mortgage",
                     "personal loan", "fico", "savings rate", "paycheck"),
-        blocks=("scorecard_consumer", "card_trusts"),
+        blocks=("scorecard_consumer", "card_trusts", "street_consumer"),
         tools=("get_indicator_history", "search_articles"),
     ),
     Desk(
@@ -140,7 +141,7 @@ DESKS: list[Desk] = [
         series=("RECESSION_RISK_ENSEMBLE", "RECESSION_RISK_ENSEMBLE_EW", "NYFED_RECESSION_PROB",
                 "EBP_REC_PROB", "NTFS_REC_PROB", "SAHMREALTIME"),
         categories=("macro_forecasts", "macro_regime"),
-        blocks=("macrobot",),
+        blocks=("macrobot", "street_models"),
         tools=("get_indicator_history",),
         period_series=False,
     ),
@@ -284,6 +285,46 @@ def route_articles(hours: int, min_score: int = 4, limit: int = 400) -> dict[str
         if not hit or (_PATTERNS["news_policy"] and _PATTERNS["news_policy"].search(text)):
             routed["news_policy"].append(item)
     return routed
+
+
+# ── Street research ──────────────────────────────────────────────────────────
+
+# Research and house views from banks and managers (articles.source_type
+# 'street', tcred-data feeds.yaml street_feeds). A house view stays relevant
+# far longer than a headline, so it is read on its own, longer window rather
+# than through the 36-hour news routing.
+_STREET_DAYS = {"daily": 4, "period": 21}
+_STREET_LIMIT = {"daily": 4, "period": 8}
+
+
+def street_research(desk: Desk, lens: str, min_score: int = 3) -> list[dict]:
+    """Recent street research on this desk's topics, newest first."""
+    pat = _PATTERNS.get(desk.id)
+    if pat is None or desk.id == "news_policy":
+        return []
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=_STREET_DAYS[lens])).isoformat()
+    with db.get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, feed_name, title, snippet, ai_summary, published_at, fetched_at
+            FROM articles
+            WHERE source_type = 'street' AND COALESCE(relevance_score, 0) >= ?
+              AND COALESCE(published_at, fetched_at) >= ? AND duplicate_of IS NULL
+            ORDER BY COALESCE(published_at, fetched_at) DESC LIMIT 200
+            """,
+            (min_score, cutoff),
+        ).fetchall()
+    out = []
+    for r in rows:
+        summary = (r["ai_summary"] or r["snippet"] or "").strip()
+        if not pat.search(f"{r['title']} {summary}"):
+            continue
+        out.append({"id": r["id"], "house": r["feed_name"],
+                    "date": (r["published_at"] or r["fetched_at"] or "")[:10],
+                    "title": r["title"], "summary": summary[:700]})
+        if len(out) >= _STREET_LIMIT[lens]:
+            break
+    return out
 
 
 # ── Domain blocks ────────────────────────────────────────────────────────────
@@ -433,6 +474,15 @@ def _block_macrobot(lens: str) -> dict:
     return {"macrobot": out}
 
 
+def _block_street(desk_id: str):
+    """What forecasters and the market expect, next to our models, for one desk."""
+    def block(lens: str) -> dict:
+        from data.consensus import street_vs_models
+        v = street_vs_models(desk_id)
+        return {"street_vs_models": v} if v["available"] else {}
+    return block
+
+
 def _block_regulatory(lens: str) -> dict:
     from data.analyst import _regulatory_recent
     return {"regulatory_recent": _regulatory_recent(days=2 if lens == "daily" else 30)}
@@ -462,10 +512,15 @@ BLOCKS: dict[str, Callable[[str], dict]] = {
     "global_overview": _block_global_overview,
     "macrobot": _block_macrobot,
     "regulatory": _block_regulatory,
+    "street_us_macro": _block_street("us_macro"),
+    "street_credit": _block_street("credit"),
+    "street_consumer": _block_street("consumer"),
+    "street_models": _block_street("models"),
     "watchlist_hits": _block_watchlist_hits,
 }
 # Blocks cheap and relevant enough to include on a daily run too.
-_DAILY_BLOCKS = {"recession_models", "abs_deals", "regulatory", "watchlist_hits", "kbra"}
+_DAILY_BLOCKS = {"recession_models", "abs_deals", "regulatory", "watchlist_hits", "kbra",
+                 "street_us_macro", "street_models"}
 
 
 # ── Context assembly ─────────────────────────────────────────────────────────
@@ -508,6 +563,13 @@ def build_context(desk: Desk, lens: str, routed_news: Optional[dict] = None,
 
     news = (routed_news or {}).get(desk.id, [])[: _NEWS_LIMIT[lens]]
     ctx["news"] = news
+    try:
+        street = street_research(desk, lens)
+    except Exception as e:  # never sink a desk over an optional read
+        logger.warning("desk %s: street research failed: %s", desk.id, e)
+        street = []
+    if street:
+        ctx["street_research"] = street
     return ctx
 
 

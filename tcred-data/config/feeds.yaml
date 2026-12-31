@@ -350,6 +350,62 @@ newsletter_feeds:
     platform: substack
     health_check: true
 
+# ── STREET RESEARCH ─────────────────────────────────────────
+# Published research and house views from banks, asset managers and credit
+# managers: what the street is saying, as opposed to what the press reports.
+# Articles get source_type 'street'; the dashboard's desks read them on a
+# longer window than news (data/desks.py street_research). Public syndication
+# feeds only, each checked for items and for robots.txt on 2026-12-31.
+street_feeds:
+  # Daily research podcast; the feed carries the full transcript. Macro, rates,
+  # credit (Andrew Sheets, Vishy Tirupattur), housing, securitized products.
+  - name: "Morgan Stanley: Thoughts on the Market"
+    url: "https://rss.art19.com/thoughts-on-the-market"
+    category: macro
+    health_check: true
+
+  # Twice weekly; episode key takeaways only (no transcript).
+  - name: "Goldman Sachs: Exchanges"
+    url: "https://feeds.megaphone.fm/GLD9218176758"
+    category: macro
+    health_check: true
+
+  - name: "RBC Economics"
+    url: "https://www.rbc.com/en/economics/feed/"
+    category: macro
+    health_check: true
+
+  - name: "Bridgewater: Research & Insights"
+    url: "https://www.bridgewater.com/research-and-insights.rss"
+    category: macro
+    health_check: true
+
+  # Private-market valuations: the monthly Lincoln Private Market Index.
+  - name: "Lincoln International"
+    url: "https://www.lincolninternational.com/feed/"
+    category: credit
+    health_check: true
+
+  - name: "Loomis Sayles"
+    url: "https://www.loomissayles.com/feed/"
+    category: credit
+    health_check: true
+
+  - name: "Churchill (Nuveen private capital)"
+    url: "https://www.churchillam.com/feed/"
+    category: credit
+    health_check: true
+
+  - name: "Flat Rock Global (CLO)"
+    url: "https://flatrockglobal.com/feed/"
+    category: structured_finance
+    health_check: true
+
+  - name: "Angel Oak Capital"
+    url: "https://angeloakcapital.com/feed/"
+    category: structured_finance
+    health_check: true
+
 # ── CATEGORIES (used for frontend filtering) ────────────────
 categories:
   macro:

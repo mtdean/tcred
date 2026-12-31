@@ -359,6 +359,37 @@ class TestFetchFeed:
         # id is the URL hash
         assert a1["id"] == f._hash_url("https://example.com/one")
 
+    async def test_street_feed_gets_its_own_type_and_keeps_a_podcast_transcript(self, mocked_aiohttp):
+        url = "https://example.com/podcast"
+        transcript = "Our credit strategist expects spreads to widen. " * 40
+        rss = f"""<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>
+          <item><title>Credit in 2027</title>
+          <enclosure url="https://example.com/ep1.mp3" type="audio/mpeg" length="1"/>
+          <description><![CDATA[<p>{transcript}</p>]]></description></item></channel></rss>"""
+        mocked_aiohttp.get(url, body=rss, status=200)
+        mocked_aiohttp.get(url, body=rss, status=200)
+
+        import aiohttp
+        async with aiohttp.ClientSession() as session:
+            cfg = {"name": "Morgan Stanley: Thoughts on the Market", "url": url, "category": "macro"}
+            street = await f._fetch_feed(session, cfg, kind="street")
+            news = await f._fetch_feed(session, cfg, kind="news")
+        assert street[0]["source_type"] == "street"
+        # no <link>: the episode's audio address stands in for it
+        assert street[0]["url"] == "https://example.com/ep1.mp3"
+        assert "expects spreads to widen" in street[0]["content_text"]
+        # an ordinary feed still takes its body only from the content element
+        assert news[0]["content_text"] is None
+
+    def test_configured_street_feeds_are_well_formed(self):
+        from tcreddata.config import load_feeds
+        feeds = load_feeds().get("street_feeds", [])
+        assert len(feeds) >= 5
+        names = [x["name"] for x in feeds]
+        assert len(set(names)) == len(names)
+        for x in feeds:
+            assert x["url"].startswith("https://") and x["category"] in load_feeds()["categories"]
+
     async def test_kind_letter_overrides_source_type(self, mocked_aiohttp):
         url = "https://example.com/letter"
         mocked_aiohttp.get(url, body=SAMPLE_RSS, status=200)

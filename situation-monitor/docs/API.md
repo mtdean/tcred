@@ -89,6 +89,12 @@ data service (`../tcred-data`, control API on 127.0.0.1:8001) to do it.
 | GET | `/api/clo/filings` | Recent CLO-tagged EDGAR filings (matched via asset_class_keywords). |
 | GET | `/api/clo/spread-proxy` | Daily JBBB/JAAA price-ratio as a CLO mezz-vs-AAA stress proxy. |
 
+## consensus
+
+| method | path | what |
+|---|---|---|
+| GET | `/api/consensus` | What forecasters and the market expect beside macrobot's forecasts, topic by topic |
+
 ## desks
 
 | method | path | what |

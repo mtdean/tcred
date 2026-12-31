@@ -88,6 +88,9 @@ def derive_source_type(feed_name: str, kind: str = "news") -> str:
     'research' and 'restructuring' sub-groups by name (see _LETTER_SUBGROUPS),
     with the rest collapsing under 'letter'.
     """
+    if kind == "street":
+        # Bank, asset-manager and credit-manager research (feeds.yaml street_feeds).
+        return "street"
     if kind == "letter":
         name_l = feed_name.lower()
         for sub, slug in _LETTER_SUBGROUPS:
@@ -114,6 +117,8 @@ def backfill_source_types() -> int:
         name_to_slug[f["name"]] = derive_source_type(f["name"], "news")
     for f in cfg.get("newsletter_feeds", []):
         name_to_slug[f["name"]] = derive_source_type(f["name"], "letter")
+    for f in cfg.get("street_feeds", []):
+        name_to_slug[f["name"]] = derive_source_type(f["name"], "street")
 
     from tcreddata.store import get_conn
 
@@ -230,7 +235,7 @@ MIN_FULL_TEXT_CHARS = 800
 
 MAX_FULL_TEXT_CHARS = 25_000
 
-def extract_full_text(entry) -> Optional[str]:
+def extract_full_text(entry, description_fallback: bool = False) -> Optional[str]:
     """Return the entry's full-text body as clean text, or None.
 
     Full-content feeds (Substack, WordPress, Kill the Newsletter) ship the body
@@ -240,6 +245,11 @@ def extract_full_text(entry) -> Optional[str]:
     """
     blocks = getattr(entry, "content", None) or []
     raw = max((b.get("value", "") for b in blocks), key=len, default="")
+    if description_fallback:
+        # Podcast feeds (e.g. a bank's daily research podcast) put the whole
+        # transcript in the description instead.
+        desc = getattr(entry, "summary", "") or getattr(entry, "description", "") or ""
+        raw = max(raw, desc, key=len)
     text = html_to_text(raw)
     if len(text) < MIN_FULL_TEXT_CHARS:
         return None
@@ -262,7 +272,7 @@ async def _fetch_feed(
 ) -> list[dict]:
     """Fetch a single RSS feed and return parsed article dicts.
 
-    `kind` is the structural family — 'news' or 'letter'. The per-article
+    `kind` is the structural family — 'news', 'letter' or 'street'. The per-article
     source_type slug is derived from the feed name (see derive_source_type).
     """
     url = feed_cfg.get("url", "")
@@ -295,6 +305,11 @@ async def _fetch_feed(
     for entry in parsed.entries[:20]:  # cap at 20 per fetch
         link = getattr(entry, "link", None)
         if not link:
+            # Podcast episodes often have no page of their own: the audio file
+            # is the only address, and it is stable, so it identifies the item.
+            link = next((l.get("href") for l in getattr(entry, "links", []) or []
+                         if l.get("rel") == "enclosure" and l.get("href")), None)
+        if not link:
             continue
         title = strip_html(getattr(entry, "title", ""))
         publisher = None
@@ -317,7 +332,7 @@ async def _fetch_feed(
                 "published_at": _parse_date(entry),
                 "fetched_at": now,
                 "source_type": source_type,
-                "content_text": extract_full_text(entry),
+                "content_text": extract_full_text(entry, description_fallback=(kind == "street")),
                 "publisher": publisher,
             }
         )
@@ -380,7 +395,8 @@ async def _check_feed_health(
 async def run_health_checks() -> dict:
     """Check all feeds and persist results. Returns summary."""
     cfg = load_feeds()
-    all_feeds = cfg.get("news_feeds", []) + cfg.get("newsletter_feeds", [])
+    all_feeds = (cfg.get("news_feeds", []) + cfg.get("newsletter_feeds", [])
+                 + cfg.get("street_feeds", []))
 
     async with aiohttp.ClientSession() as session:
         tasks = [_check_feed_health(session, f) for f in all_feeds]
@@ -421,7 +437,7 @@ async def fetch_all_feeds() -> int:
     cfg = load_feeds()
     tagged = [(f, "news") for f in cfg.get("news_feeds", [])] + [
         (f, "letter") for f in cfg.get("newsletter_feeds", [])
-    ]
+    ] + [(f, "street") for f in cfg.get("street_feeds", [])]
 
     async with aiohttp.ClientSession() as session:
         tasks = [_fetch_feed(session, f, kind) for f, kind in tagged]

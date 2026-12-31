@@ -39,6 +39,7 @@ export type SourceType =
   | 'reuters'
   | 'research'      // economist / central-bank research-blog newsletters
   | 'restructuring' // distressed / restructuring credit letters
+  | 'street'        // bank / asset-manager / credit-manager research (street_feeds)
   | 'letter'
   | 'news'; // catch-all for aggregator feeds (e.g. Google News queries)
 

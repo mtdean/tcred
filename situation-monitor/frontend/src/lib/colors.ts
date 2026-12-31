@@ -64,6 +64,7 @@ const SOURCE_SLUG_COLOR: Record<string, string> = {
   nyt:         '#c9c9c9',
   reuters:     '#ff7676',
   research:     '#5dade2',
+  street:       '#f1c40f',
   restructuring: '#e74c3c',
   letter:      '#9b59b6',
   news:        '#1abc9c',

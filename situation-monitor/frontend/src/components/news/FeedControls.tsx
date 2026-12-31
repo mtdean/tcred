@@ -22,6 +22,7 @@ export const SOURCE_OPTIONS: readonly { value: SourceType; label: string }[] = [
   { value: 'cnbc',        label: 'CNBC' },
   { value: 'nyt',         label: 'NYT' },
   { value: 'reuters',     label: 'REUTERS' },
+  { value: 'street',      label: 'STREET' },
   { value: 'research',    label: 'RESEARCH' },
   { value: 'restructuring', label: 'DISTRESSED' },
   { value: 'letter',      label: 'LETTERS' },

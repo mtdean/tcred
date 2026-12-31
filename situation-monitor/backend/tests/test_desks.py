@@ -337,3 +337,111 @@ def test_morning_brief_leads_with_new_warnings(fresh_db, stub_claude, monkeypatc
     daily_brief.run_morning_brief()
     title, body, priority = pushes[0]
     assert body.startswith("⚠ NEW: HY") and priority == "high"
+
+
+# ── Street consensus versus our models (data/consensus.py) ──────────────────
+
+def _put(series_id: str, d: str, value: float, category: str = "consensus") -> None:
+    with db.get_conn() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO metrics (series_id, label, category, date, value, fetched_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)", (series_id, series_id, category, d, value, d))
+
+
+def test_street_vs_models_gap_band_and_unit_conversion(fresh_db):
+    from datetime import date
+    from data.consensus import street_vs_models
+
+    _put("SME_FFR_12M", "2026-10-19", 4.13)
+    _put("SME_FFR_12M", "2026-11-30", 4.38)
+    _put("SME_FFR_12M_P25", "2026-11-30", 4.13)
+    _put("SME_FFR_12M_P75", "2026-11-30", 4.63)
+    _put("MACRO_ENS_POLICY_RATE_12M", "2026-12-31", 3.86, "macro_forecasts")
+    _put("MACRO_ENS_POLICY_RATE_12M_SD", "2026-12-31", 0.22, "macro_forecasts")
+    _put("SPF_RGDP_Q4", "2026-11-15", 2.15)
+    _put("MACRO_ENS_GDP_GROWTH_12M", "2026-12-31", 0.5, "macro_forecasts")   # % per quarter
+    _put("SPF_BAA_SPREAD_Q0", "2026-11-15", 1.60)
+    _put("SPF_BAA_SPREAD_Q4", "2026-11-15", 1.75)
+
+    out = street_vs_models(today=date(2026, 12, 31))
+    by = {t["topic"]: t for t in out["topics"]}
+
+    rate = by["policy_rate_12m"]
+    assert rate["street"][0] == {
+        "id": "SME_FFR_12M", "source": rate["street"][0]["source"], "date": "2026-11-30",
+        "value": 4.38, "age_days": 31, "change_from_previous": 0.25,
+        "previous_date": "2026-10-19", "middle_half": [4.13, 4.63]}
+    assert rate["models"][0]["model_disagreement_1sd"] == 0.22
+    assert rate["model_minus_street"] == -0.52
+    assert rate["model_inside_street_middle_half"] is False
+
+    gdp = by["gdp_12m"]                       # model is per quarter, street annualised
+    assert gdp["models"][0]["value"] == 0.5
+    assert gdp["models"][0]["comparable"] == pytest.approx(2.015, abs=1e-3)
+    assert gdp["model_minus_street"] == pytest.approx(-0.135, abs=1e-3)
+
+    spread = by["ig_spread_change_12m"]       # expected change, no model read → no gap
+    assert spread["street"][0]["comparable"] == 0.15
+    assert "model_minus_street" not in spread
+    assert "unemployment_12m" not in by       # nothing stored → topic left out
+
+    assert {t["topic"] for t in street_vs_models("consumer", today=date(2026, 12, 31))["topics"]} == set()
+    assert "policy_rate_12m" not in {t["topic"] for t in street_vs_models("credit")["topics"]}
+
+
+def test_street_block_reaches_desk_context_and_evidence_verifies(fresh_db):
+    _put("SME_FFR_12M", "2026-11-30", 4.38)
+    _put("MACRO_ENS_POLICY_RATE_12M", "2026-12-31", 3.86, "macro_forecasts")
+    ctx = dk.build_context(dk.DESK_BY_ID["us_macro"], "daily", routed_news={}, movers={})
+    topic = ctx["street_vs_models"]["topics"][0]
+    assert topic["topic"] == "policy_rate_12m" and topic["model_minus_street"] == -0.52
+    # a desk quoting the street read passes the code check
+    memo = _memo("us_macro")
+    memo["key_points"][0]["evidence"] = [
+        {"series_id": "SME_FFR_12M", "kind": "level", "value": 4.38, "date": "2026-11-30", "note": ""}]
+    report = de.verify_memo(memo)
+    assert report["mismatch"] == 0 and report["verified"] == 1
+    # no consensus data → the block adds nothing
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM metrics")
+    assert "street_vs_models" not in dk.build_context(
+        dk.DESK_BY_ID["us_macro"], "daily", routed_news={}, movers={})
+
+
+def test_consensus_route(api_client, fresh_db):
+    _put("SME_FFR_12M", "2026-11-30", 4.38)
+    body = api_client.get("/api/consensus?desk=us_macro").json()
+    assert body["available"] and body["topics"][0]["street"][0]["id"] == "SME_FFR_12M"
+    assert api_client.get("/api/consensus").json()["available"]
+
+
+# ── Street research: house views on a longer window than news ───────────────
+
+def _street(id_, title, days_ago, summary="", score=4, source_type="street", feed="Morgan Stanley: Thoughts on the Market"):
+    ts = (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat()
+    with db.get_conn() as conn:
+        conn.execute(
+            "INSERT INTO articles (id, feed_name, feed_category, title, snippet, url, published_at, "
+            "fetched_at, relevance_score, source_type, ai_summary) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (id_, feed, "macro", title, "", f"https://x/{id_}", ts, ts, score, source_type, summary))
+
+
+def test_street_research_window_topic_match_and_limits(fresh_db):
+    _street("a", "Why high yield spreads should widen in 2027", 2, "Default risk is rising.")
+    _street("b", "Leveraged loan defaults: our forecast", 12)
+    _street("c", "Private credit outlook", 30)                       # older than any window
+    _street("d", "The Fed's next move", 1)                           # macro, not credit
+    _street("e", "Junk bond issuance", 1, score=2)                   # scored irrelevant
+    _street("f", "High yield wrap", 1, source_type="news")           # ordinary news
+
+    credit = dk.DESK_BY_ID["credit"]
+    daily = dk.street_research(credit, "daily")
+    assert [x["id"] for x in daily] == ["a"]
+    assert daily[0]["house"].startswith("Morgan Stanley") and daily[0]["summary"] == "Default risk is rising."
+    assert [x["id"] for x in dk.street_research(credit, "period")] == ["a", "b"]
+    assert [x["id"] for x in dk.street_research(dk.DESK_BY_ID["us_macro"], "daily")] == ["d"]
+    assert dk.street_research(dk.DESK_BY_ID["news_policy"], "period") == []
+
+    ctx = dk.build_context(credit, "period", routed_news={})
+    assert [x["id"] for x in ctx["street_research"]] == ["a", "b"]
+    assert "street_research" not in dk.build_context(dk.DESK_BY_ID["sf_abf"], "period", routed_news={})
