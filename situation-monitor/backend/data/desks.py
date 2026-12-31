@@ -296,6 +296,10 @@ def route_articles(hours: int, min_score: int = 4, limit: int = 400) -> dict[str
 # than through the 36-hour news routing.
 _STREET_DAYS = {"daily": 4, "period": 21}
 _STREET_LIMIT = {"daily": 4, "period": 8}
+# Publishers that write rarely stay current for longer: a quarterly report to
+# Treasury or a monthly memo is still the house's standing view weeks later.
+# Applies to the briefing lens only (feed name -> days).
+_STREET_SLOW = {"Treasury Borrowing Advisory Committee": 100, "Oaktree Capital": 60}
 
 
 def _house_view(raw: Optional[str]) -> Optional[dict]:
@@ -340,7 +344,11 @@ def street_research(desk: Desk, lens: str, min_score: int = 3) -> list[dict]:
     pat = _PATTERNS.get(desk.id)
     if pat is None or desk.id == "news_policy":
         return []
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=_STREET_DAYS[lens])).isoformat()
+    now = datetime.now(timezone.utc)
+    days = _STREET_DAYS[lens]
+    recent = (now - timedelta(days=days)).isoformat()
+    slow = {f: (now - timedelta(days=d)).isoformat() for f, d in _STREET_SLOW.items()} if lens == "period" else {}
+    cutoff = min([recent, *slow.values()])
     with db.get_conn() as conn:
         rows = conn.execute(
             """
@@ -354,6 +362,8 @@ def street_research(desk: Desk, lens: str, min_score: int = 3) -> list[dict]:
         ).fetchall()
     out = []
     for r in rows:
+        if (r["published_at"] or r["fetched_at"] or "") < slow.get(r["feed_name"], recent):
+            continue
         summary = (r["ai_summary"] or r["snippet"] or "").strip()
         view = _house_view(r["house_view"])
         if view is not None and not view.get("is_view"):

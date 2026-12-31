@@ -493,3 +493,13 @@ def test_uk_survey_reads_carry_their_middle_half(fresh_db):
 
 def test_us_macro_desk_reads_positioning():
     assert "positioning" in dk.DESK_BY_ID["us_macro"].categories
+
+
+def test_slow_publishers_stay_in_the_briefing_window_longer(fresh_db):
+    tbac = "Treasury Borrowing Advisory Committee"
+    _street("q", "TBAC Report to Secretary: Treasury yields and the Fed", 55, feed=tbac)
+    _street("old", "TBAC Report to Secretary: Treasury yields and the Fed", 130, feed=tbac)
+    _street("ms", "The Fed and Treasury yields", 55)                  # an ordinary house: 21 days
+    macro = dk.DESK_BY_ID["us_macro"]
+    assert [x["id"] for x in dk.street_research(macro, "period")] == ["q"]
+    assert dk.street_research(macro, "daily") == []

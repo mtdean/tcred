@@ -52,6 +52,7 @@ Interval jobs, so a Mac that slept just runs them late. Cadences in `config/data
 | `spf`, `nyfed_sme`, `fed_mpt` | 7 d / 24 h / 24 h | street consensus (below) |
 | `pcdi` | 7 d | Proskauer private credit default index (below) |
 | `oaktree` | 24 h | Oaktree memos and market commentary, as street research articles (below) |
+| `tbac` | 24 h | Treasury Borrowing Advisory Committee report and minutes, as street research articles (below) |
 | `house_views` | 2 h | reads street research through `claude -p` and stores each piece's view as JSON (below) |
 | `fed_sep` | 24 h | the Fed's own median projections, dated by release (street consensus, below) |
 | `ecb_spf` | 7 d | ECB forecaster survey for the euro area (street consensus, below) |
@@ -90,6 +91,13 @@ copyright notice kept, and say nothing against automated reading. Job `oaktree` 
 page once a day (the page carries the whole list), fetches each new written piece once (`meta` key
 `street_pages_oaktree`), and stores it as a `street` article with its notice intact. It is kept slow
 on purpose: at most six pages a run, five seconds apart, nothing older than 120 days.
+
+Job `tbac` in the same module stores the Treasury Borrowing Advisory Committee's quarterly report
+to the Secretary and its minutes: the dealers' and investors' own read of rates, demand and issuance,
+given to Treasury. Treasury keeps one page listing the latest quarter's documents; both are press
+releases linked from it and each is read once (`meta` key `street_pages_tbac`). The dashboard keeps
+these, and Oaktree's memos, in the desks' briefing window for longer than ordinary research
+(`_STREET_SLOW` in its `data/desks.py`).
 
 **Before running this anywhere but a personal machine:** every house's terms that were read grant
 use for personal, non-commercial purposes only. Running these feeds inside a firm is a different use

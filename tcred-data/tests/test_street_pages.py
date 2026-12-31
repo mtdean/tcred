@@ -114,3 +114,47 @@ class TestFetch:
         self._wire(monkeypatch, pages)
         assert sp.fetch_oaktree(NOW) == sp.MAX_PAGES_PER_RUN
         assert sp.fetch_oaktree(NOW) == 9 - sp.MAX_PAGES_PER_RUN
+
+
+class TestTbac:
+    INDEX = """<html><body><main>
+      <a href="/news/press-releases/sb0675">Financing Estimates: 2026 - 4th Quarter</a>
+      <a href="/news/press-releases/sb0679">TBAC Report to Secretary: 2026 - 4th Quarter</a>
+      <a href="/news/press-releases/sb0680">TBAC Minutes: 2026 - 4th Quarter​</a>
+      <a href="/system/files/221/TBACCharge1Q42026.pdf">TBAC Presentation to Treasury: (Charge 1</a>
+      <a href="/news/press-releases/sb0679">TBAC Report to Secretary: 2026 - 4th Quarter</a>
+    </main></body></html>"""
+
+    @staticmethod
+    def _release(text):
+        body = "".join(f"<p>{text} {i}.</p>" for i in range(30))
+        return (f"<html><body><time datetime='2026-11-04T13:30:00Z'>November 4, 2026</time>"
+                f"<div class='field--name-field-news-body'>{body}</div><footer><p>Footer</p></footer></body></html>")
+
+    def test_index_keeps_the_report_and_minutes_only(self):
+        items = sp.parse_tbac_index(self.INDEX)
+        assert [(i["title"], i["url"]) for i in items] == [
+            ("TBAC Report to Secretary: 2026 - 4th Quarter", sp.TBAC_BASE + "/news/press-releases/sb0679"),
+            ("TBAC Minutes: 2026 - 4th Quarter", sp.TBAC_BASE + "/news/press-releases/sb0680")]
+
+    def test_stores_each_document_once_with_its_release_time(self, fresh_db, monkeypatch):
+        pages = {sp.TBAC_INDEX: self.INDEX,
+                 sp.TBAC_BASE + "/news/press-releases/sb0679": self._release("Dealers expect coupon sizes to rise"),
+                 sp.TBAC_BASE + "/news/press-releases/sb0680": self._release("The Committee discussed bill supply")}
+        fetched = []
+
+        def fake_get(url):
+            fetched.append(url)
+            return pages[url]
+
+        monkeypatch.setattr(sp, "_get", fake_get)
+        monkeypatch.setattr(sp.time, "sleep", lambda s: None)
+        assert sp.fetch_tbac(NOW) == 2
+        with db.get_conn() as conn:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT title, feed_name, source_type, published_at, content_text FROM articles ORDER BY title")]
+        assert [r["title"] for r in rows] == ["TBAC Minutes: 2026 - 4th Quarter", "TBAC Report to Secretary: 2026 - 4th Quarter"]
+        assert all(r["source_type"] == "street" and r["published_at"] == "2026-11-04T13:30:00+00:00" for r in rows)
+        assert "Footer" not in rows[1]["content_text"] and "coupon sizes" in rows[1]["content_text"]
+        fetched.clear()
+        assert sp.fetch_tbac(NOW) == 0 and fetched == [sp.TBAC_INDEX]
