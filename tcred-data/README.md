@@ -51,6 +51,7 @@ Interval jobs, so a Mac that slept just runs them late. Cadences in `config/data
 | plugin sources | their own | `manheim`, `cfpb`, `trace`, `sce`, `sba`, `nfib`, `corpcredit`, …: `tcred-data jobs` lists them |
 | `spf`, `nyfed_sme`, `fed_mpt`, `prediction_markets` | 7 d / 24 h / 24 h / 24 h | street consensus (below) |
 | `pcdi` | 7 d | Proskauer private credit default index (below) |
+| `oaktree` | 24 h | Oaktree memos and market commentary, as street research articles (below) |
 
 **History.** Scheduled EDGAR jobs only look back a few weeks. `scripts/backfill_history.sh [abs|pricing|bdc]`
 pulls the full history (30–90 min); each step is safe to re-run.
@@ -77,6 +78,17 @@ listed, each checked for items, against robots.txt, and against the site's terms
 robots.txt also disallows its feed), Angel Oak, BlackRock, KKR and TD Economics. Not read, so not
 ingested: Goldman Sachs Insights (the site refuses scripted requests). Before adding a house, read its
 terms for a clause on robots, spiders or automated access.
+
+**Houses with no feed** (`street_pages.py`). Oaktree publishes Howard Marks's memos and its market
+commentary only as web pages; its terms allow downloading for personal, non-commercial use with the
+copyright notice kept, and say nothing against automated reading. Job `oaktree` reads the insights
+page once a day (the page carries the whole list), fetches each new written piece once (`meta` key
+`street_pages_oaktree`), and stores it as a `street` article with its notice intact. It is kept slow
+on purpose: at most six pages a run, five seconds apart, nothing older than 120 days.
+
+**Before running this anywhere but a personal machine:** every house's terms that were read grant
+use for personal, non-commercial purposes only. Running these feeds inside a firm is a different use
+and needs its own check (or the firm's own research subscriptions).
 
 ## Street consensus
 
