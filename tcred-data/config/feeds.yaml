@@ -375,11 +375,6 @@ street_feeds:
     category: macro
     health_check: true
 
-  - name: "Bridgewater: Research & Insights"
-    url: "https://www.bridgewater.com/research-and-insights.rss"
-    category: macro
-    health_check: true
-
   # Private-market valuations: the monthly Lincoln Private Market Index.
   - name: "Lincoln International"
     url: "https://www.lincolninternational.com/feed/"
@@ -391,18 +386,8 @@ street_feeds:
     category: credit
     health_check: true
 
-  - name: "Churchill (Nuveen private capital)"
-    url: "https://www.churchillam.com/feed/"
-    category: credit
-    health_check: true
-
   - name: "Flat Rock Global (CLO)"
     url: "https://flatrockglobal.com/feed/"
-    category: structured_finance
-    health_check: true
-
-  - name: "Angel Oak Capital"
-    url: "https://angeloakcapital.com/feed/"
     category: structured_finance
     health_check: true
 
