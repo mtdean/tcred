@@ -236,3 +236,44 @@ class TestPredictionMarkets:
         pts = _as_dict(consensus.parse_kalshi_recession(payload, date(2026, 12, 31)))
         assert pts == {("PM_US_RECESSION_CY", "2026-12-31"): pytest.approx(0.5),
                        ("PM_US_RECESSION_NY", "2026-12-31"): pytest.approx(29.5)}
+
+
+class TestFedProjections:
+    def test_points_are_dated_by_release_and_pick_the_right_years(self):
+        by_year = {2026: 4.1, 2027: 4.6, 2028: 4.1}
+        dec = {p[0]: p for p in consensus.sep_points("FFR", "2026-12-09", by_year, 3.4)}
+        assert {k: v[3] for k, v in dec.items()} == {
+            "SEP_FFR_CY": 4.1, "SEP_FFR_NY": 4.6, "SEP_FFR_12M": 4.6, "SEP_FFR_LR": 3.4}
+        assert all(p[2] == "2026-12-09" for p in dec.values())
+        # in March the nearer year-end is this year's; with no longer-run value none is stored
+        mar = {p[0]: p[3] for p in consensus.sep_points("COREPCE", "2027-03-17", {2027: 2.7, 2028: 2.4}, None)}
+        assert mar == {"SEP_COREPCE_CY": 2.7, "SEP_COREPCE_NY": 2.4, "SEP_COREPCE_12M": 2.7}
+
+    def test_fetch_reads_each_release_once(self, fresh_db, monkeypatch):
+        from tcreddata.config import settings
+        monkeypatch.setattr(settings, "FRED_API_KEY", "k")
+        calls = []
+
+        def fake(path, api_key, **params):
+            calls.append((path, params.get("series_id"), params.get("realtime_start")))
+            if path == "series/vintagedates":
+                return {"vintage_dates": ["2026-09-16", "2026-12-09"]}
+            year = int(params["realtime_start"][:4])
+            return {"observations": [{"date": f"{year}-01-01", "value": "4.1"},
+                                     {"date": f"{year + 1}-01-01", "value": "."}]}
+
+        monkeypatch.setattr(consensus, "_fred", fake)
+        n = consensus.fetch_sep(sleep=lambda s: None)
+        assert n == 2 * (5 + 4)   # per release: this year's value for five variables, a longer run for four
+        with db.get_conn() as conn:
+            rows = conn.execute("SELECT series_id, date, value FROM metrics WHERE series_id = 'SEP_UNEMP_CY' "
+                                "ORDER BY date").fetchall()
+        assert [(r["date"], r["value"]) for r in rows] == [("2026-09-16", 4.1), ("2026-12-09", 4.1)]
+        calls.clear()
+        assert consensus.fetch_sep(sleep=lambda s: None) == 0
+        assert [x[0] for x in calls] == ["series/vintagedates"]
+
+    def test_no_key_means_no_fetch(self, fresh_db, monkeypatch):
+        from tcreddata.config import settings
+        monkeypatch.setattr(settings, "FRED_API_KEY", "")
+        assert consensus.fetch_sep() == 0

@@ -268,6 +268,12 @@ data service (`../tcred-data`, control API on 127.0.0.1:8001) to do it.
 |---|---|---|
 | GET | `/api/status` | System health: DB row counts, last fetch times, last job-run summary. |
 
+## street
+
+| method | path | what |
+|---|---|---|
+| GET | `/api/street/views` | Recent bank and manager research with the view extracted from each piece (call, stance, |
+
 ## trust-performance
 
 | method | path | what |

@@ -67,12 +67,14 @@ _SME = "NY Fed survey of dealers and market participants, median"
 _SPF = "Survey of Professional Forecasters, median"
 _MPT = "SOFR options, market-implied mean"
 _BOT = "macrobot ensemble"
+_SEP = "FOMC participants' own median projection (year-end nearest 12 months ahead)"
 
 TOPICS: tuple[Topic, ...] = (
     Topic(
         "policy_rate_12m", "Policy rate about 12 months ahead", "%",
         street=(Read("SME_FFR_12M", _SME, band=("SME_FFR_12M_P25", "SME_FFR_12M_P75")),
-                Read("MPT_SOFR_12M", _MPT, band=("MPT_SOFR_12M_P25", "MPT_SOFR_12M_P75"))),
+                Read("MPT_SOFR_12M", _MPT, band=("MPT_SOFR_12M_P25", "MPT_SOFR_12M_P75")),
+                Read("SEP_FFR_12M", _SEP)),
         model=(Read("MACRO_ENS_POLICY_RATE_12M", _BOT, sd="MACRO_ENS_POLICY_RATE_12M_SD"),),
         desks=("us_macro", "models"),
         note="The survey is the target-range midpoint, the market read is 3-month average SOFR "
@@ -102,7 +104,8 @@ TOPICS: tuple[Topic, ...] = (
     Topic(
         "unemployment_12m", "Unemployment rate about 12 months ahead", "%",
         street=(Read("SPF_UNEMP_Q4", _SPF),
-                Read("SME_UNEMP_NY", _SME + " (Q4 next year)", band=("SME_UNEMP_NY_P25", "SME_UNEMP_NY_P75"))),
+                Read("SME_UNEMP_NY", _SME + " (Q4 next year)", band=("SME_UNEMP_NY_P25", "SME_UNEMP_NY_P75")),
+                Read("SEP_UNEMP_12M", _SEP)),
         model=(Read("MACRO_ENS_UNEMPLOYMENT_12M", _BOT, sd="MACRO_ENS_UNEMPLOYMENT_12M_SD"),),
         desks=("us_macro", "models", "consumer"),
     ),
@@ -117,7 +120,8 @@ TOPICS: tuple[Topic, ...] = (
     Topic(
         "gdp_12m", "Real GDP growth four quarters ahead", "% annualised",
         street=(Read("SPF_RGDP_Q4", _SPF),
-                Read("SME_RGDP_NY", _SME + " (Q4/Q4 next year)", band=("SME_RGDP_NY_P25", "SME_RGDP_NY_P75"))),
+                Read("SME_RGDP_NY", _SME + " (Q4/Q4 next year)", band=("SME_RGDP_NY_P25", "SME_RGDP_NY_P75")),
+                Read("SEP_RGDP_12M", _SEP + ", Q4/Q4")),
         model=(Read("MACRO_ENS_GDP_GROWTH_12M", _BOT, sd="MACRO_ENS_GDP_GROWTH_12M_SD", convert=_annualise),),
         desks=("us_macro", "models"),
     ),
@@ -126,7 +130,8 @@ TOPICS: tuple[Topic, ...] = (
         street=(Read("SPF_CPI_Q4", _SPF + " (CPI)"),
                 Read("SPF_COREPCE_Q4", _SPF + " (core PCE)"),
                 Read("SME_COREPCE_NY", _SME + " (core PCE, Q4/Q4 next year)",
-                     band=("SME_COREPCE_NY_P25", "SME_COREPCE_NY_P75"))),
+                     band=("SME_COREPCE_NY_P25", "SME_COREPCE_NY_P75")),
+                Read("SEP_PCE_12M", _SEP + ", PCE inflation Q4/Q4")),
         model=(Read("MACRO_ENS_INFLATION_12M", _BOT, sd="MACRO_ENS_INFLATION_12M_SD", convert=_annualise),),
         desks=("us_macro", "models"),
         note="Gap is against SPF CPI; the model series is a CPI/deflator blend.",

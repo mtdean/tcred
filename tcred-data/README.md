@@ -52,6 +52,8 @@ Interval jobs, so a Mac that slept just runs them late. Cadences in `config/data
 | `spf`, `nyfed_sme`, `fed_mpt`, `prediction_markets` | 7 d / 24 h / 24 h / 24 h | street consensus (below) |
 | `pcdi` | 7 d | Proskauer private credit default index (below) |
 | `oaktree` | 24 h | Oaktree memos and market commentary, as street research articles (below) |
+| `house_views` | 2 h | reads street research through `claude -p` and stores each piece's view as JSON (below) |
+| `fed_sep` | 24 h | the Fed's own median projections, dated by release (street consensus, below) |
 
 **History.** Scheduled EDGAR jobs only look back a few weeks. `scripts/backfill_history.sh [abs|pricing|bdc]`
 pulls the full history (30–90 min); each step is safe to re-run.
@@ -90,6 +92,21 @@ on purpose: at most six pages a run, five seconds apart, nothing older than 120 
 use for personal, non-commercial purposes only. Running these feeds inside a firm is a different use
 and needs its own check (or the firm's own research subscriptions).
 
+**House views** (`house_views.py`, job `house_views`, every 2 h, six pieces a run). The ordinary
+summary is two or three sentences, which loses most of a research transcript. This job reads each
+street piece that has a body and a relevance score of 3 or more and stores, in `articles.house_view`
+(JSON; `house_view_at` is when): the call in one sentence, stance, horizon, forecasts as stated,
+the reasoning, what would prove it wrong, and whether the piece says it is above or below consensus.
+A piece that argues nothing is stored as `{"is_view": false}` and the desks skip it.
+
+- It calls the Claude Code command line in headless mode (`claude -p`), not the API, so it needs the
+  `claude` program installed and signed in for the user the service runs as (`CLAUDE_BIN` overrides
+  the path). If it is missing the job logs a warning and does nothing.
+- The article text is someone else's writing, so the call runs with all tools off, no settings or
+  MCP servers, from an empty directory, and only a reply that parses as the expected JSON is kept.
+- `HOUSE_VIEW_MODEL` (default `sonnet`) and `HOUSE_VIEW_BATCH` (default 6) are environment settings.
+  To work off a backlog at once: `HOUSE_VIEW_BATCH=50 .venv/bin/tcred-data run house_views`.
+
 ## Street consensus
 
 `consensus.py` stores what forecasters and the market expect as ordinary series (category
@@ -102,6 +119,13 @@ and needs its own check (or the firm's own research subscriptions).
 | `nyfed_sme` | New York Fed Survey of Market Expectations (one tidy xlsx per FOMC meeting) | `SME_FFR_3M/12M/LR`, `SME_UST10Y_*`, `SME_RGDP/UNEMP/COREPCE_CY/NY`, `SME_*_RECESSION_*`, each with `_P25` / `_P75` | per meeting, Jul 2023+ |
 | `fed_mpt` | Atlanta Fed Market Probability Tracker (SOFR options) | `MPT_SOFR_3M/12M` mean, `_P25`, `_P75`, `_PROB_HIKE`, `_PROB_CUT` | daily, Mar 2023+ |
 | `prediction_markets` | Kalshi public market-data API (no key) | `PM_US_RECESSION_CY/NY`: traded odds a US recession starts this year / next (bid/ask midpoint when the quote is within 10 points, else last trade) | daily from first run |
+
+`fed_sep` adds the FOMC's Summary of Economic Projections medians from FRED (needs `FRED_API_KEY`):
+`SEP_<FFR|RGDP|UNEMP|PCE|COREPCE>_<CY|NY|12M|LR>`. FRED dates these by the year the projection is
+for; here each is dated the day it was published (the FRED vintage date) and the target is in the id
+(`CY` release year, `NY` the year after, `12M` whichever year-end is nearer 12 months out, `LR`
+longer run). The first run reads the last eight releases, later runs only new ones (`meta` key
+`consensus_sep_vintages`).
 
 - **A point's date is when the view was given**, not the period it is about: the SPF is dated the
   15th of the survey quarter's middle month, the NY Fed survey its response deadline, the tracker

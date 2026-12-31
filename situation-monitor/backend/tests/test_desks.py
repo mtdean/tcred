@@ -445,3 +445,26 @@ def test_street_research_window_topic_match_and_limits(fresh_db):
     ctx = dk.build_context(credit, "period", routed_news={})
     assert [x["id"] for x in ctx["street_research"]] == ["a", "b"]
     assert "street_research" not in dk.build_context(dk.DESK_BY_ID["sf_abf"], "period", routed_news={})
+
+
+def test_street_research_carries_the_extracted_view_and_skips_non_views(fresh_db, api_client):
+    _street("v", "Thoughts for the new year", 2)                      # title says nothing about credit
+    _street("p", "High yield webinar: register now", 1)               # read, argues nothing
+    _street("s", "High yield wrap", 3, "Spreads tightened.")          # not read yet
+    view = {"is_view": True, "house": "Morgan Stanley", "speaker": None, "topics": ["credit spreads"],
+            "call": "High yield spreads widen 75bp in 2027.", "stance": "bearish", "horizon": "2027",
+            "forecasts": [{"what": "HY spread", "value": "+75bp", "by": "end-2027"}],
+            "reasoning": "Supply.", "risks": None, "versus_consensus": "not stated"}
+    with db.get_conn() as conn:
+        conn.execute("UPDATE articles SET house_view = ? WHERE id = 'v'", (json.dumps(view),))
+        conn.execute("UPDATE articles SET house_view = ? WHERE id = 'p'", ('{"is_view": false}',))
+
+    got = {x["id"]: x for x in dk.street_research(dk.DESK_BY_ID["credit"], "daily")}
+    assert set(got) == {"v", "s"}                                     # matched on the view's call, promo dropped
+    assert got["v"]["view"]["call"].startswith("High yield spreads widen") and "summary" not in got["v"]
+    assert "risks" not in got["v"]["view"] and "is_view" not in got["v"]["view"]
+    assert got["s"]["summary"] == "Spreads tightened."
+
+    listed = api_client.get("/api/street/views").json()["views"]
+    assert [x["id"] for x in listed] == ["v"]
+    assert listed[0]["stance"] == "bearish" and listed[0]["source"].startswith("Morgan Stanley")

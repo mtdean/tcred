@@ -494,6 +494,10 @@ def _migrate(conn) -> None:
     # suffix / <source> element). NULL for direct feeds — the feed IS the
     # publisher there. Drives quality tiering (see feeds.publisher_tier).
     _add_column_if_missing(conn, "articles", "publisher", "TEXT")
+    # Street research: the house's view extracted from a piece (JSON: call, stance,
+    # horizon, forecasts, reasoning, risks), written by tcred-data's house_views job.
+    _add_column_if_missing(conn, "articles", "house_view", "TEXT")
+    _add_column_if_missing(conn, "articles", "house_view_at", "TEXT")
     # Desk layer: digests/briefings link to the desk run that wrote them.
     _add_column_if_missing(conn, "digests", "desk_run_id", "TEXT")
     _add_column_if_missing(conn, "briefings", "desk_run_id", "TEXT")

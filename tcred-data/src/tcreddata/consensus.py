@@ -444,6 +444,101 @@ def fetch_prediction_markets() -> int:
     return n
 
 
+# ── FOMC Summary of Economic Projections ─────────────────────────────────────
+#
+# The Fed's own forecast: the median of committee participants' projections,
+# published four times a year. FRED carries them as annual series dated by the
+# year the projection is FOR (the 1st of January of that year), and keeps every
+# release as a vintage. A point here is dated the day the projection was
+# PUBLISHED (the vintage date), like every other series in this module, and
+# the year it is for goes in the id:
+#   _CY  the year of the release        _NY  the year after
+#   _12M whichever year-end is nearer to 12 months after the release
+#   _LR  the longer-run value
+# Policy rate and unemployment are year-end / fourth-quarter levels; growth
+# and inflation are fourth quarter over fourth quarter.
+
+FRED_API = "https://api.stlouisfed.org/fred"
+_SEP_DONE_KEY = "consensus_sep_vintages"
+_SEP_BACKFILL = 8   # releases read on the first run (two years)
+_SEP_VARS = {
+    # ours: (FRED median series, FRED longer-run series or None, label)
+    "FFR": ("FEDTARMD", "FEDTARMDLR", "federal funds rate"),
+    "RGDP": ("GDPC1MD", "GDPC1MDLR", "real GDP growth"),
+    "UNEMP": ("UNRATEMD", "UNRATEMDLR", "unemployment rate"),
+    "PCE": ("PCECTPIMD", "PCECTPIMDLR", "PCE inflation"),
+    "COREPCE": ("JCXFEMD", None, "core PCE inflation"),
+}
+_SEP_HORIZON_TEXT = {"CY": "the release year", "NY": "the year after the release",
+                     "12M": "the year-end nearest 12 months ahead", "LR": "longer run"}
+
+
+def sep_points(var: str, vintage: str, by_year: dict[int, float], longer_run: Optional[float]) -> list[tuple]:
+    """One release of one variable as (series_id, label, date, value) points.
+    `by_year` is {target year: median projection}."""
+    label_name = _SEP_VARS[var][2]
+    released = date.fromisoformat(vintage)
+    ahead = released + timedelta(days=365)
+    # year-end nearest to 12 months after the release
+    near = min((released.year, released.year + 1), key=lambda y: abs((date(y, 12, 31) - ahead).days))
+    picks = {"CY": by_year.get(released.year), "NY": by_year.get(released.year + 1),
+             "12M": by_year.get(near), "LR": longer_run}
+    return [(f"SEP_{var}_{h}", f"FOMC projections: median {label_name}, {_SEP_HORIZON_TEXT[h]} (%)", vintage, v)
+            for h, v in picks.items() if v is not None]
+
+
+def _fred(path: str, api_key: str, **params) -> dict:
+    resp = requests.get(f"{FRED_API}/{path}", timeout=_TIMEOUT,
+                        params={"api_key": api_key, "file_type": "json", **params})
+    resp.raise_for_status()
+    return resp.json()
+
+
+def _fred_obs(series_id: str, vintage: str, api_key: str) -> dict[int, float]:
+    obs = _fred("series/observations", api_key, series_id=series_id,
+                realtime_start=vintage, realtime_end=vintage).get("observations", [])
+    out = {}
+    for o in obs:
+        v = _num(o.get("value"))
+        if v is not None:
+            out[int(o["date"][:4])] = v
+    return out
+
+
+def fetch_sep(sleep=None) -> int:
+    from tcreddata.config import settings
+    import time
+    sleep = sleep or time.sleep
+    key = settings.FRED_API_KEY
+    if not key:
+        logger.warning("FRED_API_KEY not set; skipping the FOMC projections")
+        return 0
+    vintages = _fred("series/vintagedates", key, series_id="FEDTARMD").get("vintage_dates", [])
+    if not vintages:
+        raise RuntimeError("FRED returned no release dates for the FOMC projections")
+    done = set((get_meta(_SEP_DONE_KEY) or "").split(",")) - {""}
+    todo = [v for v in vintages[-_SEP_BACKFILL:] if v not in done]
+    n = 0
+    for vintage in todo:
+        points = []
+        for var, (median_id, lr_id, _) in _SEP_VARS.items():
+            by_year = _fred_obs(median_id, vintage, key)
+            sleep(0.6)
+            lr = None
+            if lr_id:
+                lr_obs = _fred_obs(lr_id, vintage, key)
+                sleep(0.6)
+                lr = lr_obs[max(lr_obs)] if lr_obs else None
+            points += sep_points(var, vintage, by_year, lr)
+        if not points:
+            raise RuntimeError(f"FOMC projections: nothing parsed for the {vintage} release")
+        n += _store(points)
+        done.add(vintage)
+        set_meta(_SEP_DONE_KEY, ",".join(sorted(done)))
+    logger.info("FOMC projections: %d rows from %d release(s)", n, len(todo))
+    return n
+
+
 # Registered with the scheduler via tcreddata/sources.py (BUILTIN_MODULES).
 SOURCES = [
     Source(
@@ -476,5 +571,13 @@ SOURCES = [
         fetch=fetch_prediction_markets,
         every_hours=24,
         description="Kalshi traded odds that a US recession starts this year / next (daily from first run).",
+    ),
+    Source(
+        id="fed_sep",
+        label="FOMC Summary of Economic Projections (medians)",
+        fetch=fetch_sep,
+        every_hours=24,
+        description="The Fed's own median projections for the policy rate, growth, unemployment and "
+                    "inflation, dated the day each set was published (FRED vintages).",
     ),
 ]

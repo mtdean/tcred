@@ -38,6 +38,7 @@ import AbfPlaybookPanel from '../components/macro/AbfPlaybookPanel';
 import StressLabPanel from '../components/macro/StressLabPanel';
 import BeigeBookTopicsPanel from '../components/macro/BeigeBookTopicsPanel';
 import FomcStancePanel from '../components/macro/FomcStancePanel';
+import StreetPanel from '../components/macro/StreetPanel';
 import FedSpeechesPanel from '../components/macro/FedSpeechesPanel';
 import EarningsTonePanel from '../components/macro/EarningsTonePanel';
 import ScenarioChainPanel from '../components/macro/ScenarioChainPanel';
@@ -428,6 +429,7 @@ const VIEWS = [
   { key: 'overview', label: 'Overview' },
   { key: 'credit', label: 'Credit' },
   { key: 'rates', label: 'Rates & Macro' },
+  { key: 'street', label: 'Street' },
   { key: 'stress', label: 'Stress Lab' },
   { key: 'playbook', label: 'ABF Playbook' },
   { key: 'consumer', label: 'Consumer Watch' },
@@ -504,6 +506,11 @@ export default function ForecastsPage() {
         <div className="grid-2">
           {fans.map((c) => <FanChart key={c.key} concept={c} />)}
         </div>
+      </Tabs.Content>
+
+      {/* What forecasters, the market and research houses expect, beside our models. */}
+      <Tabs.Content value="street" className="stack">
+        <StreetPanel />
       </Tabs.Content>
 
       <Tabs.Content value="stress" className="stack">

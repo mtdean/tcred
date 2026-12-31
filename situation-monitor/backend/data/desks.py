@@ -297,6 +297,43 @@ _STREET_DAYS = {"daily": 4, "period": 21}
 _STREET_LIMIT = {"daily": 4, "period": 8}
 
 
+def _house_view(raw: Optional[str]) -> Optional[dict]:
+    """A piece's extracted view (tcred-data house_views job), or None if not read yet."""
+    if not raw:
+        return None
+    try:
+        v = json.loads(raw)
+    except ValueError:
+        return None
+    return v if isinstance(v, dict) else None
+
+
+def street_views(days: int = 30, limit: int = 40) -> list[dict]:
+    """Recent street pieces that carry an extracted view, newest first (the Street panel)."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    with db.get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, feed_name, title, url, house_view, published_at, fetched_at
+            FROM articles
+            WHERE source_type = 'street' AND house_view IS NOT NULL
+              AND COALESCE(published_at, fetched_at) >= ? AND duplicate_of IS NULL
+            ORDER BY COALESCE(published_at, fetched_at) DESC LIMIT 400
+            """,
+            (cutoff,),
+        ).fetchall()
+    out = []
+    for r in rows:
+        view = _house_view(r["house_view"])
+        if not view or not view.get("is_view"):
+            continue
+        out.append({"id": r["id"], "source": r["feed_name"], "title": r["title"], "url": r["url"],
+                    "date": (r["published_at"] or r["fetched_at"] or "")[:10], **view})
+        if len(out) >= limit:
+            break
+    return out
+
+
 def street_research(desk: Desk, lens: str, min_score: int = 3) -> list[dict]:
     """Recent street research on this desk's topics, newest first."""
     pat = _PATTERNS.get(desk.id)
@@ -306,7 +343,7 @@ def street_research(desk: Desk, lens: str, min_score: int = 3) -> list[dict]:
     with db.get_conn() as conn:
         rows = conn.execute(
             """
-            SELECT id, feed_name, title, snippet, ai_summary, published_at, fetched_at
+            SELECT id, feed_name, title, snippet, ai_summary, house_view, published_at, fetched_at
             FROM articles
             WHERE source_type = 'street' AND COALESCE(relevance_score, 0) >= ?
               AND COALESCE(published_at, fetched_at) >= ? AND duplicate_of IS NULL
@@ -317,11 +354,22 @@ def street_research(desk: Desk, lens: str, min_score: int = 3) -> list[dict]:
     out = []
     for r in rows:
         summary = (r["ai_summary"] or r["snippet"] or "").strip()
-        if not pat.search(f"{r['title']} {summary}"):
+        view = _house_view(r["house_view"])
+        if view is not None and not view.get("is_view"):
+            continue  # read and found to argue nothing (an event notice, a product page)
+        hay = f"{r['title']} {summary}"
+        if view:
+            hay += f" {view.get('call') or ''} {' '.join(view.get('topics') or [])}"
+        if not pat.search(hay):
             continue
-        out.append({"id": r["id"], "house": r["feed_name"],
-                    "date": (r["published_at"] or r["fetched_at"] or "")[:10],
-                    "title": r["title"], "summary": summary[:700]})
+        item = {"id": r["id"], "house": r["feed_name"],
+                "date": (r["published_at"] or r["fetched_at"] or "")[:10], "title": r["title"]}
+        if view:
+            # the extracted view replaces the short summary: who, which way, by when, what numbers
+            item["view"] = {k: v for k, v in view.items() if k != "is_view" and v not in (None, "", [])}
+        else:
+            item["summary"] = summary[:700]
+        out.append(item)
         if len(out) >= _STREET_LIMIT[lens]:
             break
     return out

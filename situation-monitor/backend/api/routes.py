@@ -991,6 +991,14 @@ def get_consensus(desk: Optional[str] = Query(default=None, pattern="^[a-z_]{2,2
     return street_vs_models(desk)
 
 
+@router.get("/street/views")
+def get_street_views(days: int = Query(default=30, ge=1, le=180), limit: int = Query(default=40, ge=1, le=200)):
+    """Recent bank and manager research with the view extracted from each piece (call, stance,
+    horizon, forecasts, reasoning, risks)."""
+    from data.desks import street_views
+    return {"views": street_views(days, limit)}
+
+
 # ── GLOBAL CREDIT CYCLE (BIS + OECD, Global tab) ───────────
 @router.get("/global/overview")
 def get_global_overview_route():

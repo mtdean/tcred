@@ -511,6 +511,9 @@ export const getFredHistory = (seriesId: string, limit = 260) =>
 export const getForwardCurve = () => api.get<ForwardCurveData>('/fred/forward-curve');
 export const getMacroForecasts = () => api.get<MacroForecasts>('/macro/forecasts');
 export const getMacroViews = () => api.get<MacroViews>('/macro/forecasts/views');
+export const getConsensus = () => api.get<import('../components/macro/StreetPanel').Consensus>('/consensus');
+export const getStreetViews = (days = 30) =>
+  api.get<{ views: import('../components/macro/StreetPanel').HouseView[] }>('/street/views', { params: { days, limit: 60 } });
 export const getGlobalOverview = () => api.get<GlobalOverview>('/global/overview');
 export const getDeskRun = (id: string) => api.get<DeskRun>(`/desks/runs/${id}`);
 export const getSofrRates = (limit = 300) =>

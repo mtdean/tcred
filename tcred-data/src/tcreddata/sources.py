@@ -68,6 +68,7 @@ BUILTIN_MODULES = [
     "tcreddata.consensus",
     "tcreddata.private_credit",
     "tcreddata.street_pages",
+    "tcreddata.house_views",
 ]
 
 # Core scheduler jobs a source id may not shadow (data/scheduler.py).
