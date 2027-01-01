@@ -407,6 +407,33 @@ street_feeds:
     category: macro
     health_check: true
 
+  # Added 2026-12-31 on the owner's decision (personal, private use). CRED iQ
+  # carries full text; the podcasts carry show notes, not transcripts.
+  - name: "CRED iQ"
+    url: "https://cred-iq.com/blog/feed/"
+    category: structured_finance
+    health_check: true
+
+  - name: "J.P. Morgan: Notes on the Week Ahead"
+    url: "https://feed.podbean.com/notesontheweekahead/feed.xml"
+    category: macro
+    health_check: true
+
+  - name: "J.P. Morgan: Eye on the Market"
+    url: "https://feed.podbean.com/eyeonthemarket/feed.xml"
+    category: macro
+    health_check: true
+
+  - name: "Goldman Sachs: The Markets"
+    url: "https://feeds.megaphone.fm/GLD9322922848"
+    category: macro
+    health_check: true
+
+  - name: "DoubleLine Minutes"
+    url: "https://feed.podbean.com/dline-minutes/feed.xml"
+    category: credit
+    health_check: true
+
   # Private-market valuations: the monthly Lincoln Private Market Index.
   - name: "Lincoln International"
     url: "https://www.lincolninternational.com/feed/"
