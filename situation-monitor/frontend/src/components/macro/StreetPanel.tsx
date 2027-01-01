@@ -1,8 +1,8 @@
 // Street — what forecasters, the market and research houses expect, beside our models.
 //
-// Top: one block per question (policy rate, unemployment, growth, inflation, recession
-// odds…). Every read is a row; the strip on the right puts them on one scale so the
-// distance between the street and macrobot is visible at a glance. Backend: /api/consensus
+// Top: one card per question (policy rate, unemployment, growth, inflation, recession
+// odds…), grouped by region. Every read is a line with its marker on the card's shared
+// scale, so the distance between the street and macrobot is visible at a glance. Backend: /api/consensus
 // (data/consensus.py), fed by tcred-data's consensus sources.
 //
 // Bottom: the view extracted from each recent piece of bank and manager research
@@ -10,6 +10,7 @@
 // stance, horizon, forecasts, reasoning and risks).
 
 import { useState } from 'react';
+import type React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getConsensus, getStreetViews } from '../../lib/api';
 import { COLORS } from '../../lib/colors';
@@ -40,151 +41,163 @@ const MODEL = COLORS.accent;
 const shown = (r: ConsensusRead) => r.comparable ?? r.value;
 const fmt = (x: number) => (Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(2));
 const signed = (x: number) => `${x >= 0 ? '+' : ''}${fmt(x)}`;
-const head = (t: string) => (
-  <div className="muted" style={{ fontSize: 9, letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 4 }}>{t}</div>
+const label = (t: string, color: string = COLORS.textSecondary) => (
+  <div style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color, margin: '10px 0 4px' }}>{t}</div>
 );
+const CARD: React.CSSProperties = {
+  border: `1px solid ${COLORS.border}`, borderRadius: 4, padding: '12px 14px', background: 'rgba(255,255,255,0.015)',
+};
+const GRID = (min: number): React.CSSProperties => ({
+  display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(min(${min}px, 100%), 1fr))`, gap: 12, alignItems: 'start',
+});
 
-// All of a topic's reads on one scale: street as ticks (with the survey's middle half as a
-// band), our models as diamonds (with ±1 sd of model disagreement as a whisker).
 type FullTopic = ConsensusTopic & { street: ConsensusRead[]; models: ConsensusRead[] };
+type Scale = (v: number) => number;   // value -> percent across the track
 
-function Strip({ topic }: { topic: FullTopic }) {
+// One scale per topic, shared by every row in the card, so positions compare down the card.
+function scaleFor(topic: FullTopic): Scale {
   const pts: number[] = [];
   for (const r of topic.street) { pts.push(shown(r)); if (r.middle_half) pts.push(...r.middle_half); }
   for (const r of topic.models) {
     pts.push(shown(r));
     if (r.model_disagreement_1sd != null) pts.push(shown(r) - r.model_disagreement_1sd, shown(r) + r.model_disagreement_1sd);
   }
-  if (pts.length < 2) return null;
   const lo = Math.min(...pts), hi = Math.max(...pts);
-  const pad = (hi - lo || 1) * 0.08;
-  const W = 260, H = 34, x = (v: number) => 6 + ((v - (lo - pad)) / (hi - lo + 2 * pad)) * (W - 12);
-  return (
-    <svg width={W} height={H} role="img" aria-label={`${topic.question}: street and model reads on one scale`}>
-      <line x1={6} x2={W - 6} y1={16} y2={16} stroke={COLORS.border} />
-      {topic.street.map((r) => r.middle_half && (
-        <rect key={`b${r.id}`} x={x(r.middle_half[0])} width={Math.max(x(r.middle_half[1]) - x(r.middle_half[0]), 1)}
-          y={11} height={10} fill={STREET} opacity={0.18} />
-      ))}
-      {topic.models.map((r) => r.model_disagreement_1sd != null && (
-        <line key={`w${r.id}`} x1={x(shown(r) - r.model_disagreement_1sd)} x2={x(shown(r) + r.model_disagreement_1sd)}
-          y1={16} y2={16} stroke={MODEL} strokeWidth={2} opacity={0.55} />
-      ))}
-      {topic.street.map((r) => (
-        <line key={r.id} x1={x(shown(r))} x2={x(shown(r))} y1={8} y2={24} stroke={STREET} strokeWidth={2}>
-          <title>{`${r.source}: ${fmt(shown(r))}`}</title>
-        </line>
-      ))}
-      {topic.models.map((r) => (
-        <path key={r.id} d={`M${x(shown(r))} 10 l5 6 l-5 6 l-5 -6 z`} fill={MODEL}>
-          <title>{`${r.source}: ${fmt(shown(r))}`}</title>
-        </path>
-      ))}
-      <text x={6} y={33} fontSize={9} fill={COLORS.textSecondary}>{fmt(lo)}</text>
-      <text x={W - 6} y={33} fontSize={9} fill={COLORS.textSecondary} textAnchor="end">{fmt(hi)}</text>
-    </svg>
-  );
+  const pad = (hi - lo || 1) * 0.12;
+  return (v) => Math.min(100, Math.max(0, ((v - (lo - pad)) / (hi - lo + 2 * pad)) * 100));
 }
 
-function ReadRow({ r, side, unit }: { r: ConsensusRead; side: 'street' | 'model'; unit: string }) {
+// A read is one line: who said it (and when), where it sits on the card's scale, the number.
+function ReadRow({ r, side, unit, x }: { r: ConsensusRead; side: 'street' | 'model'; unit: string; x: Scale }) {
+  const color = side === 'street' ? STREET : MODEL;
   const stale = (r.age_days ?? 0) > 60;
+  const v = shown(r);
+  const band: [number, number] | null = r.middle_half
+    ?? (r.model_disagreement_1sd != null ? [v - r.model_disagreement_1sd, v + r.model_disagreement_1sd] : null);
+  const range = r.middle_half ? `middle half of forecasters ${fmt(r.middle_half[0])} to ${fmt(r.middle_half[1])}`
+    : r.model_disagreement_1sd != null ? `models disagree by ±${fmt(r.model_disagreement_1sd)}` : '';
+  const moved = r.change_from_previous != null && r.change_from_previous !== 0
+    ? `${signed(r.change_from_previous)} vs prior` : '';
+  const movedFull = moved ? `${signed(r.change_from_previous as number)} since ${r.previous_date}` : '';
   return (
-    <tr>
-      <td style={{ width: 54, color: side === 'street' ? STREET : MODEL, fontSize: 9, letterSpacing: '0.1em' }}>
-        {side === 'street' ? 'STREET' : 'OURS'}
-      </td>
-      <td>{r.source}</td>
-      <td style={{ textAlign: 'right', fontWeight: 700, color: COLORS.textPrimary, whiteSpace: 'nowrap' }}>
-        {fmt(shown(r))}{unit.startsWith('%') ? '%' : ''}
-      </td>
-      <td className="muted" style={{ whiteSpace: 'nowrap' }}>
-        {r.middle_half ? `middle half ${fmt(r.middle_half[0])}–${fmt(r.middle_half[1])}`
-          : r.model_disagreement_1sd != null ? `models disagree ±${fmt(r.model_disagreement_1sd)}` : ''}
-      </td>
-      <td className="muted" style={{ whiteSpace: 'nowrap' }}>
-        {r.change_from_previous != null && r.change_from_previous !== 0 ? `${signed(r.change_from_previous)} since ${r.previous_date}` : ''}
-      </td>
-      <td style={{ whiteSpace: 'nowrap', color: stale ? COLORS.negative : COLORS.textSecondary }}>
-        {r.date}{r.age_days != null ? ` · ${r.age_days}d old` : ''}
-      </td>
-    </tr>
-  );
-}
-
-function TopicBlock({ topic }: { topic: FullTopic }) {
-  const gap = topic.model_minus_street;
-  const inside = topic.model_inside_street_middle_half;
-  return (
-    <div style={{ borderTop: `1px solid ${COLORS.border}`, padding: '10px 0' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-        <div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.textPrimary }}>{topic.question}</div>
-          <div style={{ fontSize: 10 }}>
-            <span className="muted">{topic.unit}</span>
-            {gap != null && (
-              <span style={{ marginLeft: 10, color: inside === false ? COLORS.accent : COLORS.textSecondary }}>
-                our model is {signed(gap)} vs the street
-                {inside === true ? ' · inside the street’s middle half' : inside === false ? ' · outside the street’s middle half' : ''}
-              </span>
-            )}
-          </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 110px 62px', gap: 10, alignItems: 'center', padding: '5px 0' }}
+      title={[range, movedFull].filter(Boolean).join(' · ') || undefined}>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 12, color: COLORS.textPrimary, lineHeight: 1.35 }}>{r.source}</div>
+        <div style={{ fontSize: 10, color: COLORS.textSecondary, whiteSpace: 'nowrap' }}>
+          <span style={{ color: stale ? COLORS.negative : undefined }}>
+            {r.date}{r.age_days != null ? ` · ${r.age_days}d old` : ''}
+          </span>
+          {moved ? ` · ${moved}` : ''}
         </div>
-        <Strip topic={topic} />
       </div>
-      <table className="data-table" style={{ marginTop: 6, fontSize: 10 }}>
-        <tbody>
-          {topic.street.map((r) => <ReadRow key={r.id} r={r} side="street" unit={topic.unit} />)}
-          {topic.models.map((r) => <ReadRow key={r.id} r={r} side="model" unit={topic.unit} />)}
-        </tbody>
-      </table>
-      {topic.note && <div className="muted" style={{ fontSize: 9, marginTop: 4 }}>{topic.note}</div>}
+      <div style={{ position: 'relative', height: 14 }} aria-hidden="true">
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 6.5, height: 1, background: COLORS.border }} />
+        {band && (
+          <div style={{ position: 'absolute', top: 3, height: 8, borderRadius: 2, background: color, opacity: 0.22,
+            left: `${x(band[0])}%`, width: `${Math.max(x(band[1]) - x(band[0]), 1)}%` }} />
+        )}
+        <div style={{ position: 'absolute', top: 2, width: 10, height: 10, marginLeft: -5, left: `${x(v)}%`, background: color,
+          borderRadius: side === 'street' ? '50%' : 1, transform: side === 'street' ? undefined : 'rotate(45deg) scale(0.8)' }} />
+      </div>
+      <div style={{ textAlign: 'right', fontSize: 14, fontWeight: 700, color: COLORS.textPrimary, fontVariantNumeric: 'tabular-nums' }}>
+        {fmt(v)}{unit.startsWith('%') ? '%' : ''}
+      </div>
     </div>
   );
 }
 
+function TopicCard({ topic }: { topic: FullTopic }) {
+  const gap = topic.model_minus_street;
+  const inside = topic.model_inside_street_middle_half;
+  const x = scaleFor(topic);
+  return (
+    <div style={CARD}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.textPrimary, lineHeight: 1.35 }}>{topic.question}</div>
+      <div style={{ fontSize: 10, color: COLORS.textSecondary, marginTop: 2 }}>{topic.unit}</div>
+      {gap != null && (
+        <div style={{ marginTop: 8, fontSize: 12, color: inside === false ? COLORS.accent : COLORS.textPrimary }}>
+          Our model is <strong>{signed(gap)}</strong> against the street
+          <span style={{ color: COLORS.textSecondary }}>
+            {inside === true ? ' · inside the range most forecasters gave' : inside === false ? ' · outside the range most forecasters gave' : ''}
+          </span>
+        </div>
+      )}
+      {topic.street.length > 0 && label('Street', STREET)}
+      {topic.street.map((r) => <ReadRow key={r.id} r={r} side="street" unit={topic.unit} x={x} />)}
+      {topic.models.length > 0 && label('Ours', MODEL)}
+      {topic.models.map((r) => <ReadRow key={r.id} r={r} side="model" unit={topic.unit} x={x} />)}
+      {topic.note && (
+        <div style={{ fontSize: 10, color: COLORS.textSecondary, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${COLORS.border}`, lineHeight: 1.5 }}>
+          {topic.note}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Topic ids carry their region as a prefix (ea_, uk_); everything else is the United States.
+const REGIONS: { name: string; match: (id: string) => boolean }[] = [
+  { name: 'United States', match: (id) => !/^(ea|uk)_/.test(id) },
+  { name: 'Euro area', match: (id) => id.startsWith('ea_') },
+  { name: 'United Kingdom', match: (id) => id.startsWith('uk_') },
+];
+
 const STANCE_COLOR: Record<HouseView['stance'], string> = {
   bullish: COLORS.positive, bearish: COLORS.negative, neutral: COLORS.textSecondary, mixed: COLORS.textSecondary,
 };
+const chip = (text: string, color: string) => (
+  <span style={{ border: `1px solid ${color}`, color, borderRadius: 3, padding: '1px 6px', fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>{text}</span>
+);
 
 function ViewCard({ v }: { v: HouseView }) {
   const [open, setOpen] = useState(false);
   const forecasts = v.forecasts ?? [];
+  const more = Boolean(v.reasoning || v.risks || forecasts.length);
   return (
-    <div style={{ borderTop: `1px solid ${COLORS.border}`, padding: '8px 0', fontSize: 11 }}>
-      <div className="muted" style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-        {v.date} · {v.house ?? v.source}{v.speaker ? ` · ${v.speaker}` : ''}
-        <span style={{ color: STANCE_COLOR[v.stance], marginLeft: 8 }}>{v.stance}</span>
-        {v.horizon ? <span style={{ marginLeft: 8 }}>{v.horizon}</span> : null}
-        {v.versus_consensus && v.versus_consensus !== 'not stated'
-          ? <span style={{ marginLeft: 8, color: COLORS.accent }}>{v.versus_consensus} consensus</span> : null}
+    <div style={CARD}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.textPrimary }}>
+          {v.house ?? v.source}
+          {v.speaker ? <span style={{ fontWeight: 400, color: COLORS.textSecondary }}> · {v.speaker}</span> : null}
+        </div>
+        <div style={{ fontSize: 10, color: COLORS.textSecondary, whiteSpace: 'nowrap' }}>{v.date}</div>
       </div>
-      <div style={{ color: COLORS.textPrimary, marginTop: 2 }}>{v.call}</div>
-      <div style={{ marginTop: 3 }}>
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-          style={{ background: 'none', border: 'none', padding: 0, color: COLORS.accent, cursor: 'pointer', fontSize: 10, fontFamily: 'inherit' }}>
-          {open ? '− less' : `+ reasoning${forecasts.length ? ` and ${forecasts.length} forecast${forecasts.length > 1 ? 's' : ''}` : ''}`}
-        </button>
-        <a href={v.url} target="_blank" rel="noreferrer" className="muted" style={{ marginLeft: 12, fontSize: 10 }}>{v.title} ↗</a>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+        {chip(v.stance, STANCE_COLOR[v.stance])}
+        {v.horizon ? chip(v.horizon, COLORS.textSecondary) : null}
+        {v.versus_consensus && v.versus_consensus !== 'not stated' ? chip(`${v.versus_consensus} consensus`, COLORS.accent) : null}
       </div>
+      <div style={{ fontSize: 13, lineHeight: 1.55, color: COLORS.textPrimary, marginTop: 8 }}>{v.call}</div>
       {open && (
-        <div style={{ marginTop: 6, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14, fontSize: 10 }}>
-          <div>
-            {v.reasoning && <>{head('Reasoning')}<div>{v.reasoning}</div></>}
-            {v.risks && <div style={{ marginTop: 6 }}>{head('What would prove it wrong')}<div>{v.risks}</div></div>}
-          </div>
+        <div style={{ fontSize: 12, lineHeight: 1.55 }}>
+          {v.reasoning && <>{label('Reasoning')}<div>{v.reasoning}</div></>}
+          {v.risks && <>{label('What would prove it wrong')}<div>{v.risks}</div></>}
           {forecasts.length > 0 && (
-            <div>
-              {head('Forecasts as stated')}
+            <>
+              {label('Forecasts as stated')}
               {forecasts.map((f) => (
-                <div key={f.what} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0', borderBottom: `1px solid ${COLORS.border}` }}>
+                <div key={f.what} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 12, padding: '4px 0', borderTop: `1px solid ${COLORS.border}` }}>
                   <span>{f.what}</span>
-                  <span style={{ color: COLORS.textPrimary, textAlign: 'right' }}>{f.value}{f.by ? <span className="muted"> · {f.by}</span> : null}</span>
+                  <span style={{ color: COLORS.textPrimary, textAlign: 'right', fontWeight: 700 }}>
+                    {f.value}{f.by ? <span style={{ fontWeight: 400, color: COLORS.textSecondary }}> · {f.by}</span> : null}
+                  </span>
                 </div>
               ))}
-            </div>
+            </>
           )}
         </div>
       )}
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 10, fontSize: 11 }}>
+        {more ? (
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+            style={{ background: 'none', border: 'none', padding: 0, color: COLORS.accent, cursor: 'pointer', fontSize: 11, fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
+            {open ? 'Show less' : 'Show reasoning'}
+          </button>
+        ) : <span />}
+        <a href={v.url} target="_blank" rel="noreferrer" title={v.title}
+          style={{ color: COLORS.textSecondary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{v.title} ↗</a>
+      </div>
     </div>
   );
 }
@@ -196,22 +209,31 @@ export default function StreetPanel() {
   const all = views.data ?? [];
   const houses = [...new Set(all.map((v) => v.source))].sort();
   const list = house === 'all' ? all : all.filter((v) => v.source === house);
+  const topics: FullTopic[] = (consensus.data?.topics ?? []).map((t) => ({ ...t, street: t.street ?? [], models: t.models ?? [] }));
 
   return (
     <>
       <Panel title="Street vs Our Models"
-        subtitle={<>surveys of forecasters, market pricing and the Fed&apos;s own projections beside macrobot · <span style={{ color: STREET }}>┃</span> street <span style={{ color: MODEL }}>◆</span> ours · band = the survey&apos;s middle half</>}>
+        subtitle="surveys of forecasters, market pricing and central banks' own projections beside macrobot">
         {consensus.isLoading ? <LoadingCursor /> : !consensus.data?.available ? (
-          <div className="muted" style={{ fontSize: 11 }}>No consensus series in the store yet (tcred-data jobs spf, nyfed_sme, fed_mpt, fed_sep).</div>
+          <div className="muted" style={{ fontSize: 12 }}>No consensus series in the store yet (tcred-data jobs spf, nyfed_sme, fed_mpt, fed_sep).</div>
         ) : (
           <div>
-            <div className="muted" style={{ fontSize: 10, marginBottom: 8 }}>
-              Each read is dated when the view was given, so an old survey is flagged in red. Sources define things
-              differently; the note under a block says how.
+            <div style={{ fontSize: 11, color: COLORS.textSecondary, lineHeight: 1.6, maxWidth: 820 }}>
+              <span style={{ color: STREET }}>●</span> street &nbsp; <span style={{ color: MODEL }}>◆</span> ours &nbsp;·&nbsp; the
+              shaded bar is the range the middle half of forecasters gave, or how far our models disagree. Markers in a card
+              share one scale. Each read is dated when the view was given; one older than 60 days is in red.
             </div>
-            {consensus.data.topics.map((t) => (
-              <TopicBlock key={t.topic} topic={{ ...t, street: t.street ?? [], models: t.models ?? [] }} />
-            ))}
+            {REGIONS.map((region) => {
+              const rows = topics.filter((t) => region.match(t.topic));
+              if (!rows.length) return null;
+              return (
+                <section key={region.name}>
+                  <h3 style={{ fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: COLORS.textPrimary, margin: '18px 0 8px' }}>{region.name}</h3>
+                  <div style={GRID(400)}>{rows.map((t) => <TopicCard key={t.topic} topic={t} />)}</div>
+                </section>
+              );
+            })}
           </div>
         )}
       </Panel>
@@ -220,14 +242,14 @@ export default function StreetPanel() {
         subtitle="the call in each recent piece of bank and manager research, extracted by a model from the published text"
         actions={houses.length > 1 ? (
           <select value={house} onChange={(e) => setHouse(e.target.value)} aria-label="Filter by house"
-            style={{ background: COLORS.bgPanel, color: COLORS.textPrimary, border: `1px solid ${COLORS.border}`, fontSize: 10, fontFamily: 'inherit' }}>
+            style={{ background: COLORS.bgPanel, color: COLORS.textPrimary, border: `1px solid ${COLORS.border}`, fontSize: 11, fontFamily: 'inherit', width: 'auto' }}>
             <option value="all">All houses</option>
             {houses.map((h) => <option key={h} value={h}>{h}</option>)}
           </select>
         ) : undefined}>
         {views.isLoading ? <LoadingCursor /> : list.length === 0 ? (
-          <div className="muted" style={{ fontSize: 11 }}>No extracted views yet (tcred-data job house_views).</div>
-        ) : list.map((v) => <ViewCard key={v.id} v={v} />)}
+          <div className="muted" style={{ fontSize: 12 }}>No extracted views yet (tcred-data job house_views).</div>
+        ) : <div style={GRID(440)}>{list.map((v) => <ViewCard key={v.id} v={v} />)}</div>}
       </Panel>
     </>
   );
